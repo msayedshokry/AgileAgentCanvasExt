@@ -124,6 +124,8 @@ export interface VisualPlan {
   targets?: string[];
   sections: PlanSection[];
   comments: PlanComment[];
+  /** Why a failed plan was never written (what its agent said). */
+  error?: string;
 }
 
 // ── Generation request ───────────────────────────────────────────────────────

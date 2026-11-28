@@ -68,6 +68,7 @@ function normalizePlan(raw: unknown, fallbackId: string): VisualPlan | null {
     targets: Array.isArray(o.targets) ? (o.targets as string[]) : undefined,
     sections: Array.isArray(o.sections) ? (o.sections as VisualPlan['sections']) : [],
     comments: Array.isArray(o.comments) ? (o.comments as VisualPlan['comments']) : [],
+    error: asString(o.error),
   };
 }
 

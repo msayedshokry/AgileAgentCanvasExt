@@ -1014,8 +1014,8 @@ export function VisualPlanSections(props: VisualPlanSectionsProps) {
           <div className="vp-generating-title">This plan was never written</div>
           <div className="vp-generating-goal">"{plan.goal}"</div>
           <div className="vp-generating-hint">
-            The agent asked to write it stopped before saving anything.
-            {onRetry && ' Retry sends the same goal to the agent you have selected.'}
+            {plan.error ?? 'The agent asked to write it stopped before saving anything.'}
+            {onRetry && " Retry sends the same goal to the board's agent."}
           </div>
           {(onRetry || onDelete) && (
             <div className="vp-state-actions">

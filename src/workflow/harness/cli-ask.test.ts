@@ -36,9 +36,16 @@ describe('asking an agent CLI one question', { timeout: 30_000 }, () => {
   });
 
   it('says what went wrong when the CLI fails', async () => {
-    const fail = script('fail.js', `console.error('not signed in'); process.exit(2);`);
+    // Coloured, as CLIs print errors even into a pipe; the message is plain text.
+    const fail = script('fail.js', `console.error('\\u001b[91m\\u001b[1mnot signed in\\u001b[0m'); process.exit(2);`);
     const result = await askCli({ adapter: fake('pointer', () => [fail]), binary: 'node', prompt: 'x' });
     expect(result).toEqual({ ok: false, error: 'Fake CLI gave no answer: not signed in' });
+  });
+
+  it('reports the error line, not the stack trace after it', async () => {
+    const fail = script('trace.js', `console.error('Loaded cached credentials.\\nError authenticating: this client is no longer supported\\n    at setup (file:///x/setup.js:202:15)\\n    at main (file:///x/main.js:1:1)\\n}'); process.exit(1);`);
+    const result = await askCli({ adapter: fake('pointer', () => [fail]), binary: 'node', prompt: 'x' });
+    expect(result).toEqual({ ok: false, error: 'Fake CLI gave no answer: Error authenticating: this client is no longer supported' });
   });
 
   it('gives up after the timeout', async () => {

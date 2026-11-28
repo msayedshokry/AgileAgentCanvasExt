@@ -35,8 +35,12 @@ export function withAnswerFile(prompt: string, answerPath: string): string {
 
 /** The launch for one question, with the prompt delivered the way the adapter expects. */
 export function askLaunch(adapter: HarnessAdapter, binary: string, dir: string): LaunchSpec {
-  const promptFile = path.join(dir, 'prompt.md');
-  const spec = adapter.buildLaunch({ binary, promptFile, resultPath: path.join(dir, ANSWER_FILE), posture: 'sandboxed', workspaceDir: dir });
+  return sandboxedLaunch(adapter, binary, path.join(dir, 'prompt.md'), path.join(dir, ANSWER_FILE), dir);
+}
+
+/** The adapter's sandboxed launch, with the prompt on stdin for stdin CLIs. */
+function sandboxedLaunch(adapter: HarnessAdapter, binary: string, promptFile: string, resultPath: string, workspaceDir: string): LaunchSpec {
+  const spec = adapter.buildLaunch({ binary, promptFile, resultPath, posture: 'sandboxed', workspaceDir });
   return adapter.delivery === 'stdin' ? { ...spec, stdinFile: promptFile } : spec;
 }
 
@@ -57,38 +61,97 @@ function shellFor(platform: NodeJS.Platform): { kind: ShellKind; exe: string; ar
     : { kind: 'posix', exe: '/bin/sh', args: (line) => ['-c', line] };
 }
 
+/** How one CLI run ended. */
+export interface CliRun {
+  readonly code: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly timedOut: boolean;
+  /** Stopped through the signal (a deleted or retried plan, say). */
+  readonly aborted: boolean;
+}
+
+export interface CliRunOptions {
+  readonly adapter: HarnessAdapter;
+  readonly binary: string;
+  /** Where the prompt is; the adapter decides how the CLI gets it. */
+  readonly promptFile: string;
+  /** The file the CLI is told to write. */
+  readonly resultPath: string;
+  /** The folder the CLI runs in, and the only one the sandbox lets it write. */
+  readonly workspaceDir: string;
+  readonly timeoutMs: number;
+  readonly signal?: AbortSignal;
+  readonly platform?: NodeJS.Platform;
+}
+
+/** Run the CLI once with the sandboxed posture, in the background. Never throws. */
+export function runCli(opts: CliRunOptions): Promise<CliRun> {
+  const platform = opts.platform ?? process.platform;
+  const shell = shellFor(platform);
+  const line = buildCommandLine(sandboxedLaunch(opts.adapter, opts.binary, opts.promptFile, opts.resultPath, opts.workspaceDir), shell.kind);
+  return new Promise<CliRun>((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    let child: cp.ChildProcess | undefined;
+    const finish = (code: number | null, timedOut: boolean, aborted: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', onAbort);
+      resolve({ code, stdout, stderr, timedOut, aborted });
+    };
+    // On timeout or abort, answer now: a CLI holding the pipes open would delay 'close'.
+    const stop = (timedOut: boolean) => { if (child) killTree(child, platform); finish(null, timedOut, !timedOut); };
+    const onAbort = () => stop(false);
+    const timer = setTimeout(() => stop(true), opts.timeoutMs);
+    if (opts.signal?.aborted) { finish(null, false, true); return; }
+    opts.signal?.addEventListener('abort', onAbort);
+    try {
+      // Its own process group on posix, so a timeout can stop the whole tree.
+      child = cp.spawn(shell.exe, shell.args(line), { cwd: opts.workspaceDir, windowsHide: true, detached: platform !== 'win32' });
+    } catch (err) {
+      stderr = err instanceof Error ? err.message : String(err);
+      finish(null, false, false);
+      return;
+    }
+    child.stdout?.on('data', (d) => { stdout += String(d); });
+    child.stderr?.on('data', (d) => { stderr += String(d); });
+    child.on('error', (err) => { stderr += err.message; });
+    child.on('close', (code) => finish(code, false, false));
+  });
+}
+
+/** Terminal colour and cursor codes, which CLIs print even into a pipe. */
+const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, 'g');
+
+/**
+ * What a failed CLI said, short enough for a message: its first error line
+ * (CLIs print a stack trace or more chatter after it), else its last lines.
+ * Colour codes and stack frames are dropped.
+ */
+export function failureDetail(run: CliRun): string {
+  const lines = (run.stderr || run.stdout).replace(ANSI_ESCAPE, '').split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^at\s/.test(l));
+  const errorLine = lines.find((l) => /\berror\b/i.test(l));
+  return (errorLine ?? lines.slice(-3).join(' ')).slice(0, 300);
+}
+
 /** Ask once; resolves with the answer file's text (or what the CLI printed). Never throws. */
 export async function askCli(opts: CliAskOptions): Promise<CliAskResult> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-ask-'));
   const answerPath = path.join(dir, ANSWER_FILE);
+  const promptFile = path.join(dir, 'prompt.md');
+  const timeoutMs = opts.timeoutMs ?? CLI_ASK_TIMEOUT_MS;
   try {
-    fs.writeFileSync(path.join(dir, 'prompt.md'), withAnswerFile(opts.prompt, answerPath), 'utf-8');
-    const platform = opts.platform ?? process.platform;
-    const shell = shellFor(platform);
-    const line = buildCommandLine(askLaunch(opts.adapter, opts.binary, dir), shell.kind);
-    const run = await new Promise<{ code: number | null; stdout: string; stderr: string; timedOut: boolean }>((resolve) => {
-      // Its own process group on posix, so a timeout can stop the whole tree.
-      const child = cp.spawn(shell.exe, shell.args(line), { cwd: dir, windowsHide: true, detached: platform !== 'win32' });
-      let stdout = '';
-      let stderr = '';
-      let settled = false;
-      const finish = (code: number | null, timedOut: boolean) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve({ code, stdout, stderr, timedOut });
-      };
-      // On timeout, answer now: a CLI holding the pipes open would delay 'close'.
-      const timer = setTimeout(() => { killTree(child, platform); finish(null, true); }, opts.timeoutMs ?? CLI_ASK_TIMEOUT_MS);
-      child.stdout?.on('data', (d) => { stdout += String(d); });
-      child.stderr?.on('data', (d) => { stderr += String(d); });
-      child.on('error', (err) => { stderr += err.message; });
-      child.on('close', (code) => finish(code, false));
-    });
+    fs.writeFileSync(promptFile, withAnswerFile(opts.prompt, answerPath), 'utf-8');
+    const run = await runCli({ adapter: opts.adapter, binary: opts.binary, promptFile, resultPath: answerPath, workspaceDir: dir, timeoutMs, platform: opts.platform });
     if (fs.existsSync(answerPath)) return { ok: true, text: fs.readFileSync(answerPath, 'utf-8') };
-    if (run.timedOut) return { ok: false, error: `${opts.adapter.label} did not answer within ${Math.round((opts.timeoutMs ?? CLI_ASK_TIMEOUT_MS) / 1000)} seconds.` };
+    if (run.timedOut) return { ok: false, error: `${opts.adapter.label} did not answer within ${Math.round(timeoutMs / 1000)} seconds.` };
     if (run.code === 0 && run.stdout.trim()) return { ok: true, text: run.stdout };
-    const detail = (run.stderr || run.stdout).trim().split(/\r?\n/).slice(-3).join(' ').slice(0, 300);
+    const detail = failureDetail(run);
     return { ok: false, error: `${opts.adapter.label} gave no answer${detail ? `: ${detail}` : '.'}` };
   } catch (err) {
     return { ok: false, error: `${opts.adapter.label} could not be started: ${err instanceof Error ? err.message : String(err)}` };

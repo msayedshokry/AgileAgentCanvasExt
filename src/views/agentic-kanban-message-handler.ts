@@ -20,7 +20,9 @@ import { goalDecomposer } from '../workflow/goal-decomposer';
 import { visualPlanService } from '../workflow/visual-plan-service';
 import { readVerdictFile, resultFilePath, getOutputFolder } from '../workflow/kanban-verdict';
 import { visualPlanStore } from '../state/visual-plan-store';
-import { getSelectedProvider, openChatWithResult } from '../commands/chat-bridge';
+import { openChatWithResult } from '../commands/chat-bridge';
+import { agentRunBlockReason, resolveBoardHarness } from '../workflow/harness/board-harness';
+import { runPlanAgent, stopPlanAgent } from '../workflow/visual-plan-runner';
 import { isVisualPlanEnabled, VISUAL_PLAN_DISABLED_MESSAGE } from '../utils/visual-plan-config';
 import type { VisualPlan, VisualPlanGenerateRequest } from '../types/visual-plan';
 import { budgetEnforcer } from '../workflow/budget-enforcer';
@@ -328,12 +330,21 @@ function buildVisualPlanTerminalPrompt(plan: VisualPlan, filePath: string, sourc
   ].filter(Boolean).join('\n');
 }
 
+/** Mark a plan that was never written as failed, saying why (unless it was deleted). */
+async function failPlan(planId: string, error: string, webview?: vscode.Webview): Promise<void> {
+  const current = visualPlanStore.get(planId);
+  if (!current || current.status !== 'generating') return;
+  await visualPlanStore.save({ ...current, status: 'failed', error, updatedAt: Date.now() });
+  webview?.postMessage({ type: 'visualPlan:error', error });
+}
+
 /**
- * Start a plan through the provider chosen in the canvas dropdown (Copilot →
- * chat, Claude Code / OMP / … → terminal), matching how every other card
- * action routes. A 'generating' stub is saved so a card appears at once; the
- * agent writes the finished JSON to a known path, which the plans-dir watcher
- * ingests. Errors are posted to the webview, never thrown.
+ * Start a plan through the board's agent (the agent chip), like cards and
+ * Build with AI. A CLI agent runs in the background and can be stopped by
+ * Delete or Retry; VS Code's model gets the prompt in Copilot Chat. A
+ * 'generating' stub is saved so a card appears at once; the agent writes the
+ * finished JSON to a known path, which the plans-dir watcher ingests. Errors
+ * are posted to the webview, never thrown.
  */
 async function startPlanGeneration(request: VisualPlanGenerateRequest, store: ArtifactStore, webview?: vscode.Webview): Promise<void> {
   try {
@@ -350,12 +361,32 @@ async function startPlanGeneration(request: VisualPlanGenerateRequest, store: Ar
     webview?.postMessage({ type: 'visualPlan:generating', planId: plan.id, goal: request.goal });
 
     const prompt = buildVisualPlanTerminalPrompt(plan, filePath, sourceTitle);
-    const chatResult = await openChatWithResult({ provider: getSelectedProvider(), query: prompt });
-    // If the prompt landed on the clipboard (no provider available, no model
-    // configured, etc.), say so rather than leaving a silent spinner.
-    if (!chatResult.ok && chatResult.message) {
-      webview?.postMessage({ type: 'visualPlan:error', error: chatResult.message });
+    const harness = await resolveBoardHarness();
+    if (harness.kind === 'none') {
+      await failPlan(plan.id, harness.message, webview);
+      return;
     }
+    if (harness.kind === 'lm') {
+      const chatResult = await openChatWithResult({ provider: 'copilot', query: prompt });
+      // If the prompt landed on the clipboard (no model configured, etc.),
+      // say so rather than leaving a silent spinner.
+      if (!chatResult.ok && chatResult.message) await failPlan(plan.id, chatResult.message, webview);
+      return;
+    }
+    const blocked = agentRunBlockReason();
+    const workspaceDir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (blocked || !workspaceDir) {
+      await failPlan(plan.id, blocked ?? 'Open a workspace folder to generate a Visual Plan.', webview);
+      return;
+    }
+    // In the background: the plan's card shows progress, and Delete/Retry stop it.
+    void runPlanAgent({
+      planId: plan.id, adapter: harness.adapter, binary: harness.binary, prompt,
+      planFile: filePath, workspaceDir, outputFolder: getOutputFolder(),
+    }).then(async (outcome) => {
+      if (outcome.kind === 'failed') await failPlan(plan.id, outcome.error, webview);
+      logger.info(`[AgenticKanban] plan ${plan.id} agent ${outcome.kind}`);
+    });
   } catch (error) {
     logger.warn(`[AgenticKanban] plan generation failed: ${errMsg(error)}`);
     webview?.postMessage({ type: 'visualPlan:error', error: errMsg(error) });
@@ -1150,6 +1181,7 @@ export async function handleAgenticKanbanMessage(
         webview?.postMessage({ type: 'visualPlan:error', error: VISUAL_PLAN_DISABLED_MESSAGE });
         return true;
       }
+      stopPlanAgent(old.id);
       await visualPlanStore.delete(old.id);
       webview?.postMessage({ type: 'visualPlan:deleted', planId: old.id });
       await startPlanGeneration({ goal: old.goal, sourceArtifactId: old.sourceArtifactId }, store, webview);
@@ -1170,6 +1202,7 @@ export async function handleAgenticKanbanMessage(
         'Delete',
       );
       if (choice === 'Delete') {
+        stopPlanAgent(plan.id);
         await visualPlanStore.delete(plan.id);
         webview?.postMessage({ type: 'visualPlan:deleted', planId: plan.id });
       }

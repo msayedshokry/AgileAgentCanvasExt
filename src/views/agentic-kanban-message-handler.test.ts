@@ -27,8 +27,24 @@ vi.mock('../state/visual-plan-store', () => ({
   visualPlanStore: {
     planFilePath: vi.fn((id: string) => `/ws/.agileagentcanvas-context/plans/${id}.plan.json`),
     list: vi.fn(() => []),
+    get: vi.fn(),
+    save: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
   },
+}));
+// Plans go to the board's agent: a CLI runs in the background, VS Code's model
+// gets the prompt in Copilot Chat.
+vi.mock('../workflow/harness/board-harness', () => ({
+  resolveBoardHarness: vi.fn(async () => ({ kind: 'lm', reason: '' })),
+  agentRunBlockReason: vi.fn(() => undefined),
+}));
+vi.mock('../workflow/kanban-verdict', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../workflow/kanban-verdict')>()),
+  getOutputFolder: () => '/ws/.agileagentcanvas-context',
+}));
+vi.mock('../workflow/visual-plan-runner', () => ({
+  runPlanAgent: vi.fn(async () => ({ kind: 'written' })),
+  stopPlanAgent: vi.fn(() => true),
 }));
 vi.mock('../commands/chat-bridge', () => ({
   getSelectedProvider: vi.fn(() => 'claude'),
@@ -41,6 +57,9 @@ import { getTraceRecorder } from '../trace/trace-recorder';
 import { visualPlanService } from '../workflow/visual-plan-service';
 import { openChatWithResult } from '../commands/chat-bridge';
 import { visualPlanStore } from '../state/visual-plan-store';
+import { resolveBoardHarness } from '../workflow/harness/board-harness';
+import { runPlanAgent, stopPlanAgent } from '../workflow/visual-plan-runner';
+import { getHarnessAdapter } from '../workflow/harness/harness-adapters';
 import * as vscode from 'vscode';
 import type { ArtifactStore } from '../state/artifact-store';
 
@@ -411,7 +430,7 @@ describe('handleAgenticKanbanMessage — visualPlan:generate config gate', () =>
     expect(visualPlanService.generate).not.toHaveBeenCalled();
   });
 
-  it('routes plan generation to the selected provider when visualPlan.enabled is true', async () => {
+  it("sends the plan to Copilot Chat when the board runs on VS Code's model", async () => {
     setVisualPlanEnabled(true);
     vi.mocked(visualPlanService.createPendingPlan).mockResolvedValue({
       id: 'plan-abc-123', title: 'ship it', goal: 'ship it', status: 'generating',
@@ -433,11 +452,11 @@ describe('handleAgenticKanbanMessage — visualPlan:generate config gate', () =>
       sourceArtifactId: 'S-2',
       context: undefined,
     });
-    // The agent prompt was routed to the selected dropdown provider, and tells
-    // the agent to write the plan to the known file path.
+    // The prompt tells the agent to write the plan to the known file path.
     expect(openChatWithResult).toHaveBeenCalledTimes(1);
     const arg = vi.mocked(openChatWithResult).mock.calls[0][0]!;
-    expect(arg.provider).toBe('claude');
+    expect(arg.provider).toBe('copilot');
+    expect(runPlanAgent).not.toHaveBeenCalled();
     expect(arg.query).toContain('plan-abc-123.plan.json');
     // 'generating' status pushed to the webview
     expect(mockWebview.postMessage).toHaveBeenCalledWith({
@@ -481,7 +500,11 @@ describe('handleAgenticKanbanMessage — visualPlan:generate config gate', () =>
     // fix because the host has no chat-capable CHAT_COMMANDS entry) has no
     // panel/terminal/withQuery/openOnly handler, so the bridge silently drops
     // the prompt on the clipboard and returns { ok: false, message, ... }.
-    vi.mocked(openChatWithResult).mockResolvedValue({
+    vi.mocked(visualPlanStore.get).mockReturnValue({
+      id: 'plan-fallback-1', title: 'fallback test', goal: 'fallback test', status: 'generating',
+      createdAt: 1, updatedAt: 1, sections: [], comments: [],
+    });
+    vi.mocked(openChatWithResult).mockResolvedValueOnce({
       ok: false,
       provider: 'auto',
       usedTerminal: false,
@@ -517,6 +540,51 @@ describe('handleAgenticKanbanMessage — visualPlan:generate config gate', () =>
       type: 'visualPlan:error',
       error: 'Could not open Auto chat automatically — command copied to clipboard.',
     });
+    // ...and the card says it failed, with the reason, instead of spinning.
+    expect(visualPlanStore.save).toHaveBeenCalledWith(expect.objectContaining({
+      id: 'plan-fallback-1', status: 'failed', error: expect.stringContaining('copied to clipboard'),
+    }));
+  });
+
+  it("runs the board's agent CLI in the workspace, and marks the plan failed with what it said", async () => {
+    setVisualPlanEnabled(true);
+    const stub = { id: 'plan-cli-1', title: 'cli', goal: 'cli', status: 'generating' as const, createdAt: 1, updatedAt: 1, sections: [], comments: [] };
+    vi.mocked(visualPlanService.createPendingPlan).mockResolvedValue(stub);
+    vi.mocked(visualPlanStore.get).mockReturnValue(stub);
+    const adapter = getHarnessAdapter('codex')!;
+    vi.mocked(resolveBoardHarness).mockResolvedValueOnce({ kind: 'cli', adapter, binary: 'codex', reason: '' });
+    let finish!: (o: { kind: 'failed'; error: string }) => void;
+    vi.mocked(runPlanAgent).mockReturnValueOnce(new Promise((r) => { finish = r; }));
+    const ws = vscode.workspace as { workspaceFolders?: unknown };
+    ws.workspaceFolders = [{ uri: { fsPath: '/ws' } }];
+    try {
+      await handleAgenticKanbanMessage({ type: 'visualPlan:generate', goal: 'cli' }, mockStore, mockUri, mockWebview);
+      expect(openChatWithResult).not.toHaveBeenCalled();
+      expect(runPlanAgent).toHaveBeenCalledWith(expect.objectContaining({
+        planId: 'plan-cli-1', adapter, binary: 'codex', workspaceDir: '/ws',
+        planFile: '/ws/.agileagentcanvas-context/plans/plan-cli-1.plan.json',
+        prompt: expect.stringContaining('plan-cli-1.plan.json'),
+      }));
+      // The handler does not wait for the agent; the card fails when it does.
+      expect(visualPlanStore.save).not.toHaveBeenCalled();
+      finish({ kind: 'failed', error: 'OpenAI Codex CLI stopped without writing the plan: not signed in' });
+      await vi.waitFor(() => expect(visualPlanStore.save).toHaveBeenCalledWith(expect.objectContaining({
+        id: 'plan-cli-1', status: 'failed', error: 'OpenAI Codex CLI stopped without writing the plan: not signed in',
+      })));
+    } finally {
+      ws.workspaceFolders = undefined;
+    }
+  });
+
+  it('fails the plan at once when no agent is available', async () => {
+    setVisualPlanEnabled(true);
+    const stub = { id: 'plan-none', title: 'x', goal: 'x', status: 'generating' as const, createdAt: 1, updatedAt: 1, sections: [], comments: [] };
+    vi.mocked(visualPlanService.createPendingPlan).mockResolvedValue(stub);
+    vi.mocked(visualPlanStore.get).mockReturnValue(stub);
+    vi.mocked(resolveBoardHarness).mockResolvedValueOnce({ kind: 'none', message: 'Install Claude Code or Codex' });
+    await handleAgenticKanbanMessage({ type: 'visualPlan:generate', goal: 'x' }, mockStore, mockUri, mockWebview);
+    expect(runPlanAgent).not.toHaveBeenCalled();
+    expect(visualPlanStore.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed', error: 'Install Claude Code or Codex' }));
   });
 
   it('returns true even when webview is missing (no-op, no crash)', async () => {
@@ -552,6 +620,7 @@ describe('handleAgenticKanbanMessage — retry and delete a plan', () => {
   it('retry replaces the failed plan with a new one for the same goal and source', async () => {
     vi.mocked(visualPlanService.createPendingPlan).mockResolvedValue({ ...failed, id: 'plan-new', status: 'generating' });
     await handleAgenticKanbanMessage({ type: 'visualPlan:retry', planId: 'plan-old' }, store, {} as vscode.Uri, webview);
+    expect(stopPlanAgent).toHaveBeenCalledWith('plan-old');
     expect(visualPlanStore.delete).toHaveBeenCalledWith('plan-old');
     expect(visualPlanService.createPendingPlan).toHaveBeenCalledWith({ goal: 'Build the core loop', sourceArtifactId: 'S-9' });
     expect(vi.mocked(openChatWithResult).mock.calls[0][0]!.query).toContain('plan-new.plan.json');
@@ -560,8 +629,11 @@ describe('handleAgenticKanbanMessage — retry and delete a plan', () => {
   it('delete removes the plan only after the user confirms', async () => {
     await handleAgenticKanbanMessage({ type: 'visualPlan:delete', planId: 'plan-old' }, store, {} as vscode.Uri, webview);
     expect(visualPlanStore.delete).not.toHaveBeenCalled();
+    expect(stopPlanAgent).not.toHaveBeenCalled();
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Delete' as never);
     await handleAgenticKanbanMessage({ type: 'visualPlan:delete', planId: 'plan-old' }, store, {} as vscode.Uri, webview);
+    // Deleting a plan its agent is still writing stops that agent.
+    expect(stopPlanAgent).toHaveBeenCalledWith('plan-old');
     expect(visualPlanStore.delete).toHaveBeenCalledWith('plan-old');
   });
 });

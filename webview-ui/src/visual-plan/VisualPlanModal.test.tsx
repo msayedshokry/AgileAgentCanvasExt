@@ -367,6 +367,12 @@ describe('VisualPlanModal — a plan that was never written', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("says why, in the agent's words, when its agent reported a reason", () => {
+    render(<VisualPlanModal artifactId="plan-f" plan={{ ...failed, error: 'Claude Code stopped without writing the plan: not signed in' }} onClose={() => undefined} />);
+    expect(screen.getByTestId('vp-failed')).toHaveTextContent('not signed in');
+    expect(screen.getByTestId('vp-failed')).not.toHaveTextContent('stopped before saving anything');
+  });
+
   it('Delete works for any plan', () => {
     render(<VisualPlanModal artifactId="plan-1" plan={samplePlan} onClose={() => undefined} />);
     fireEvent.click(screen.getByTestId('vp-delete-btn'));
