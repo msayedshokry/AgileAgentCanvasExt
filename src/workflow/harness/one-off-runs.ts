@@ -36,11 +36,13 @@ export interface OneOffRun {
   /** For the estimate when the CLI keeps no usage log. */
   readonly promptChars: number;
   readonly outputChars: number;
+  /** The cost was already recorded (VS Code's model records its own); history only. */
+  readonly costRecorded?: boolean;
 }
 
 /** Record the run in history and its cost against the budget. Never throws. */
 export function recordOneOffRun(outputFolder: string, run: OneOffRun): void {
-  const usage = readCliUsage(run.harness, run.cwd, run.startedAt);
+  const usage = run.costRecorded ? undefined : readCliUsage(run.harness, run.cwd, run.startedAt);
   try {
     appendRunHistory(outputFolder, {
       runId: run.runId, artifactId: run.artifactId, workflowId: run.workflowId, harness: run.harness,
@@ -50,6 +52,7 @@ export function recordOneOffRun(outputFolder: string, run: OneOffRun): void {
   } catch (err) {
     logger.warn(`Could not record ${run.workflowId} run in history: ${errMsg(err)}`);
   }
+  if (run.costRecorded) return;
   try {
     if (usage) {
       costTracker.record(run.runId, usage.model, {

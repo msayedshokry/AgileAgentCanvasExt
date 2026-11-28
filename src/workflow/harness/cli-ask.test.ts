@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { askCli, askLaunch } from './cli-ask';
+import { askCli, askLaunch, failureDetail } from './cli-ask';
 import type { HarnessAdapter } from './harness-adapters';
 
 let scripts = '';
@@ -46,6 +46,17 @@ describe('asking an agent CLI one question', { timeout: 30_000 }, () => {
     const fail = script('trace.js', `console.error('Loaded cached credentials.\\nError authenticating: this client is no longer supported\\n    at setup (file:///x/setup.js:202:15)\\n    at main (file:///x/main.js:1:1)\\n}'); process.exit(1);`);
     const result = await askCli({ adapter: fake('pointer', () => [fail]), binary: 'node', prompt: 'x' });
     expect(result).toEqual({ ok: false, error: 'Fake CLI gave no answer: Error authenticating: this client is no longer supported' });
+  });
+
+  it("skips a CLI's timestamped internal logs and gives a JSON error's message", () => {
+    const stderr = [
+      'warning: Model metadata for `some-model` not found.',
+      '2026-11-28T21:14:24.022726Z ERROR rmcp::transport::worker: worker quit with fatal: AuthRequired',
+      'hook: UserPromptSubmit Failed',
+      'ERROR: {"type":"error","status":400,"error":{"type":"invalid_request_error","message":"The \'some-model\' model is not supported when using Codex with a ChatGPT account.","code":"model_not_found"}}',
+    ].join('\n');
+    expect(failureDetail({ code: 1, stdout: '', stderr, timedOut: false, aborted: false }))
+      .toBe("The 'some-model' model is not supported when using Codex with a ChatGPT account.");
   });
 
   it('gives up after the timeout', async () => {

@@ -64,6 +64,9 @@ describe('Build with AI', () => {
     vi.mocked(streamChatResponse).mockResolvedValue(reply as never);
     expect(await draft()).toMatchObject({ via: 'your AI model', draft: { role: 'Reviews PRs for accessibility' } });
     expect(askCli).not.toHaveBeenCalled();
+    // Its cost is recorded by the model call, under Build with AI; history gets the run without counting it twice.
+    expect(vi.mocked(streamChatResponse).mock.calls[0][4]).toEqual({ artifactId: 'build-with-ai', workflow: 'build-with-ai' });
+    expect(recordOneOffRun).toHaveBeenCalledWith(h.folder, expect.objectContaining({ harness: 'vscode-lm', verdict: 'COMPLETED', costRecorded: true }));
   });
 
   it('Stop ends the draft: the agent is told to stop and no draft is posted', async () => {

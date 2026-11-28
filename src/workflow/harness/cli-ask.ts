@@ -138,17 +138,22 @@ export function stripAnsi(text: string): string {
   return text.replace(ANSI_ESCAPE, '');
 }
 
+/** A log line that starts with an ISO timestamp (`2026-11-28T21:14:24.022Z ERROR …`). */
+const TIMESTAMPED_LOG = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
 /**
  * What a failed CLI said, short enough for a message: its first error line
  * (CLIs print a stack trace or more chatter after it), else its last lines.
- * Colour codes and stack frames are dropped.
+ * Colour codes, stack frames and timestamped internal log lines (Codex logs
+ * its MCP servers' errors that way) are dropped; a JSON error gives its message.
  */
 export function failureDetail(run: CliRun): string {
   const lines = stripAnsi(run.stderr || run.stdout).split(/\r?\n/)
     .map((l) => l.trim())
-    .filter((l) => l && !/^at\s/.test(l));
+    .filter((l) => l && !/^at\s/.test(l) && !TIMESTAMPED_LOG.test(l));
   const errorLine = lines.find((l) => /\berror\b/i.test(l));
-  return (errorLine ?? lines.slice(-3).join(' ')).slice(0, 300);
+  const jsonMessage = errorLine?.match(/"message"\s*:\s*"((?:[^"\\]|\\.)+)"/)?.[1];
+  return (jsonMessage ?? errorLine ?? lines.slice(-3).join(' ')).slice(0, 300);
 }
 
 /** Ask once; resolves with the answer file's text (or what the CLI printed). Never throws. */

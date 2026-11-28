@@ -45,6 +45,13 @@ describe('recording a plan or draft run', () => {
     expect(readRunHistory(folder)[0].usage).toEqual({ input: 1000, output: 300, cacheRead: 50, cacheWrite: 7 });
   });
 
+  it('records only history when the cost was already recorded (VS Code model drafts)', () => {
+    recordOneOffRun(folder, { ...run, harness: 'vscode-lm', costRecorded: true });
+    expect(readRunHistory(folder)[0]).toMatchObject({ harness: 'vscode-lm' });
+    expect(costTracker.record).not.toHaveBeenCalled();
+    expect(readCliUsage).not.toHaveBeenCalled();
+  });
+
   it('never throws, even when nothing can be written', () => {
     vi.mocked(costTracker.record).mockImplementation(() => { throw new Error('disk full'); });
     expect(() => recordOneOffRun(path.join(folder, 'missing', '\0bad'), run)).not.toThrow();

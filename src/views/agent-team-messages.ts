@@ -155,11 +155,20 @@ async function askLanguageModel(prompt: string, signal: AbortSignal): Promise<An
   const cancel = new vscode.CancellationTokenSource();
   const onAbort = () => cancel.cancel();
   signal.addEventListener('abort', onAbort);
+  const startedAt = Date.now();
+  // In run history like a CLI draft; streamChatResponse records the cost itself, under this workflow.
+  const record = (verdict: 'COMPLETED' | 'FAILED' | 'ABORTED', outputChars: number, summary?: string) => recordOneOffRun(getOutputFolder(), {
+    workflowId: DRAFT_WORKFLOW, artifactId: DRAFT_WORKFLOW, runId: `${DRAFT_WORKFLOW}-${startedAt}`, harness: 'vscode-lm', cwd: '',
+    startedAt, finishedAt: Date.now(), verdict, summary, promptChars: prompt.length, outputChars, costRecorded: true,
+  });
   try {
     const { stream } = createHeadlessStream();
-    const raw = await streamChatResponse(model, [{ role: 'user', content: prompt }], stream, cancel.token);
-    return { ok: true, text: String(raw ?? ''), via: 'your AI model' };
+    const raw = await streamChatResponse(model, [{ role: 'user', content: prompt }], stream, cancel.token, { artifactId: DRAFT_WORKFLOW, workflow: DRAFT_WORKFLOW });
+    const text = String(raw ?? '');
+    record('COMPLETED', text.length);
+    return { ok: true, text, via: 'your AI model' };
   } catch (err) {
+    record(signal.aborted ? 'ABORTED' : 'FAILED', 0, errMsg(err));
     return { ok: false, error: `The model could not draft the agent: ${errMsg(err)}` };
   } finally {
     signal.removeEventListener('abort', onAbort);
