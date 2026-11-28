@@ -18,12 +18,14 @@ vi.mock('../workflow/harness/board-harness', async (importOriginal) => ({
 }));
 vi.mock('../workflow/harness/cli-ask', () => ({ askCli: vi.fn() }));
 vi.mock('../chat/ai-provider', () => ({ selectModel: vi.fn(), streamChatResponse: vi.fn() }));
+vi.mock('../workflow/harness/one-off-runs', () => ({ DRAFT_WORKFLOW: 'build-with-ai', budgetBlockReason: vi.fn(() => undefined), recordOneOffRun: vi.fn() }));
 
 import { handleAgentTeamMessage } from './agent-team-messages';
 import { resolveBoardHarness } from '../workflow/harness/board-harness';
 import { askCli } from '../workflow/harness/cli-ask';
 import { selectModel, streamChatResponse } from '../chat/ai-provider';
 import { getHarnessAdapter } from '../workflow/harness/harness-adapters';
+import { budgetBlockReason, recordOneOffRun } from '../workflow/harness/one-off-runs';
 
 const reply = JSON.stringify({ name: 'A11y Reviewer', role: 'Reviews PRs for accessibility', instructions: 'Never edit code. Comment on the pull request with each problem and how to fix it.' });
 const posted: Array<Record<string, unknown>> = [];
@@ -93,6 +95,24 @@ describe('Build with AI', () => {
     await handleAgentTeamMessage({ type: 'kanban:cancelDraft' }, webview);
     await drafting;
     expect(posted.filter((m) => m.type === 'kanban:agentDraft')).toEqual([]);
+  });
+
+  it('records the CLI run in history and the budget', async () => {
+    vi.mocked(resolveBoardHarness).mockResolvedValue({ kind: 'cli', adapter: getHarnessAdapter('claude')!, binary: 'claude', reason: '' });
+    vi.mocked(askCli).mockImplementation(async ({ onFinished }) => {
+      onFinished?.({ run: { code: 0, stdout: 'x'.repeat(8), stderr: '', timedOut: false, aborted: false }, workspaceDir: '/tmp/aac-ask-1', promptChars: 100 });
+      return { ok: true, text: reply };
+    });
+    await draft();
+    expect(recordOneOffRun).toHaveBeenCalledWith(h.folder, expect.objectContaining({
+      workflowId: 'build-with-ai', harness: 'claude', cwd: '/tmp/aac-ask-1', verdict: 'COMPLETED', promptChars: 100, outputChars: 8,
+    }));
+  });
+
+  it('does not draft once the budget is spent', async () => {
+    vi.mocked(budgetBlockReason).mockReturnValueOnce('Budget exhausted: $25.0000 / $25 daily cap');
+    expect(await draft()).toMatchObject({ error: 'Budget exhausted: $25.0000 / $25 daily cap' });
+    expect(resolveBoardHarness).not.toHaveBeenCalled();
   });
 
   it('says how to get an agent when there is none and no model', async () => {

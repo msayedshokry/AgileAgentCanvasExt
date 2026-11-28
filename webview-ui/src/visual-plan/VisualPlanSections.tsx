@@ -10,6 +10,7 @@ import { useState, useCallback, useMemo } from 'react';
 import type { VisualPlan, PlanSection, FileMapEntry } from './types';
 import { Icon } from '../components/Icon';
 import type { IconName } from '../components/Icon';
+import { PlanProgressDetails, usePlanProgress } from './PlanProgress';
 import './VisualPlan.css';
 
 // ── Props ───────────────────────────────────────────────────────────────────
@@ -962,6 +963,18 @@ function DeleteButton({ onDelete }: { onDelete: () => void }) {
   );
 }
 
+/** A plan its agent is writing: who, what it printed last, or that it waits for a slot. */
+function PlanBeingWritten({ plan, onDelete }: { plan: VisualPlan; onDelete?: () => void }) {
+  const progress = usePlanProgress(plan.id);
+  return (
+    <div className="vp-generating" data-testid="vp-generating">
+      {progress?.state !== 'waiting' && <div className="vp-spinner" />}
+      <PlanProgressDetails progress={progress} goal={plan.goal} />
+      {onDelete && <div className="vp-state-actions"><DeleteButton onDelete={onDelete} /></div>}
+    </div>
+  );
+}
+
 /**
  * Empty, generating and never-written plans get a simple state; anything with
  * content goes to the review body. Keeping the early returns out of the body
@@ -992,16 +1005,7 @@ export function VisualPlanSections(props: VisualPlanSectionsProps) {
   if (plan.status === 'generating') {
     return (
       <div className="vp-panel">
-        <div className="vp-generating">
-          <div className="vp-spinner" />
-          <div className="vp-generating-title">Generating Visual Plan…</div>
-          <div className="vp-generating-goal">"{plan.goal}"</div>
-          <div className="vp-generating-hint">
-            The AI is analyzing your codebase and building a structured plan with
-            file maps, diagrams, API specs, and task breakdowns.
-          </div>
-          {onDelete && <div className="vp-state-actions"><DeleteButton onDelete={onDelete} /></div>}
-        </div>
+        <PlanBeingWritten plan={plan} onDelete={onDelete} />
       </div>
     );
   }

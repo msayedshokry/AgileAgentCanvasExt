@@ -23,6 +23,8 @@ export interface CliAskOptions {
   readonly timeoutMs?: number;
   /** Stops the CLI (the user pressed Stop); the result is then an error. */
   readonly signal?: AbortSignal;
+  /** Called once the CLI ends, before its folder is removed (to record the run). */
+  readonly onFinished?: (info: { readonly run: CliRun; readonly workspaceDir: string; readonly promptChars: number }) => void;
   readonly platform?: NodeJS.Platform;
 }
 
@@ -84,6 +86,8 @@ export interface CliRunOptions {
   readonly workspaceDir: string;
   readonly timeoutMs: number;
   readonly signal?: AbortSignal;
+  /** Everything the CLI prints, as it prints it (stdout and stderr). */
+  readonly onOutput?: (text: string) => void;
   readonly platform?: NodeJS.Platform;
 }
 
@@ -118,8 +122,9 @@ export function runCli(opts: CliRunOptions): Promise<CliRun> {
       finish(null, false, false);
       return;
     }
-    child.stdout?.on('data', (d) => { stdout += String(d); });
-    child.stderr?.on('data', (d) => { stderr += String(d); });
+    const output = (text: string) => { try { opts.onOutput?.(text); } catch { /* a listener never stops the run */ } };
+    child.stdout?.on('data', (d) => { stdout += String(d); output(String(d)); });
+    child.stderr?.on('data', (d) => { stderr += String(d); output(String(d)); });
     child.on('error', (err) => { stderr += err.message; });
     child.on('close', (code) => finish(code, false, false));
   });
@@ -128,13 +133,18 @@ export function runCli(opts: CliRunOptions): Promise<CliRun> {
 /** Terminal colour and cursor codes, which CLIs print even into a pipe. */
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, 'g');
 
+/** Text without terminal colour and cursor codes. */
+export function stripAnsi(text: string): string {
+  return text.replace(ANSI_ESCAPE, '');
+}
+
 /**
  * What a failed CLI said, short enough for a message: its first error line
  * (CLIs print a stack trace or more chatter after it), else its last lines.
  * Colour codes and stack frames are dropped.
  */
 export function failureDetail(run: CliRun): string {
-  const lines = (run.stderr || run.stdout).replace(ANSI_ESCAPE, '').split(/\r?\n/)
+  const lines = stripAnsi(run.stderr || run.stdout).split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l && !/^at\s/.test(l));
   const errorLine = lines.find((l) => /\berror\b/i.test(l));
@@ -148,8 +158,10 @@ export async function askCli(opts: CliAskOptions): Promise<CliAskResult> {
   const promptFile = path.join(dir, 'prompt.md');
   const timeoutMs = opts.timeoutMs ?? CLI_ASK_TIMEOUT_MS;
   try {
-    fs.writeFileSync(promptFile, withAnswerFile(opts.prompt, answerPath), 'utf-8');
+    const fullPrompt = withAnswerFile(opts.prompt, answerPath);
+    fs.writeFileSync(promptFile, fullPrompt, 'utf-8');
     const run = await runCli({ adapter: opts.adapter, binary: opts.binary, promptFile, resultPath: answerPath, workspaceDir: dir, timeoutMs, signal: opts.signal, platform: opts.platform });
+    try { opts.onFinished?.({ run, workspaceDir: dir, promptChars: fullPrompt.length }); } catch { /* recording never fails the answer */ }
     if (run.aborted) return { ok: false, error: `${opts.adapter.label} was stopped.` };
     if (fs.existsSync(answerPath)) return { ok: true, text: fs.readFileSync(answerPath, 'utf-8') };
     if (run.timedOut) return { ok: false, error: `${opts.adapter.label} did not answer within ${Math.round(timeoutMs / 1000)} seconds.` };

@@ -10,7 +10,7 @@
  *   - Generating plan shows the spinner (graceful fallback)
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { VisualPlanModal } from './VisualPlanModal';
 import type { VisualPlan } from './types';
 
@@ -394,5 +394,39 @@ describe('VisualPlanSections — a plan changing state on screen', () => {
     render(<VisualPlanSections plan={{ ...samplePlan, status: 'generating', sections: [] }} onDelete={onDelete} />);
     fireEvent.click(screen.getByTestId('vp-delete-btn'));
     expect(onDelete).toHaveBeenCalled();
+  });
+});
+
+describe('VisualPlanModal — a plan being written', () => {
+  const generating: VisualPlan = { ...samplePlan, id: 'plan-g', status: 'generating', sections: [] };
+  const send = (progress: Record<string, unknown>) => act(() => {
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'visualPlan:progress', progress: { planId: 'plan-g', agent: 'Claude Code', state: 'running', lines: [], stoppable: true, ...progress } } }));
+  });
+  beforeEach(() => postMessageMock.mockClear());
+
+  it("asks to watch the plan, then shows who is writing it and what it printed", () => {
+    render(<VisualPlanModal artifactId="plan-g" plan={generating} onClose={() => undefined} />);
+    expect(postMessageMock).toHaveBeenCalledWith({ type: 'visualPlan:watchProgress', planId: 'plan-g' });
+    send({ lines: ['Reading src/', 'Writing the plan file'] });
+    expect(screen.getByText('Claude Code is writing this plan')).toBeTruthy();
+    expect(screen.getByRole('log').textContent).toBe('Reading src/\nWriting the plan file');
+  });
+
+  it("ignores another plan's progress", () => {
+    render(<VisualPlanModal artifactId="plan-g" plan={generating} onClose={() => undefined} />);
+    send({ planId: 'plan-other', lines: ['nope'] });
+    expect(screen.queryByRole('log')).toBeNull();
+  });
+
+  it('says when it waits for another plan to finish', () => {
+    render(<VisualPlanModal artifactId="plan-g" plan={generating} onClose={() => undefined} />);
+    send({ state: 'waiting' });
+    expect(screen.getByTestId('vp-progress-waiting').textContent).toMatch(/Up to 2 plans are written at a time/);
+  });
+
+  it('says Delete does not stop a plan sent to Copilot Chat', () => {
+    render(<VisualPlanModal artifactId="plan-g" plan={generating} onClose={() => undefined} />);
+    send({ agent: 'Copilot Chat', stoppable: false });
+    expect(screen.getByTestId('vp-progress-chat').textContent).toMatch(/does not stop the chat/);
   });
 });

@@ -42,9 +42,15 @@ vi.mock('../workflow/kanban-verdict', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../workflow/kanban-verdict')>()),
   getOutputFolder: () => '/ws/.agileagentcanvas-context',
 }));
-vi.mock('../workflow/visual-plan-runner', () => ({
+vi.mock('../workflow/visual-plan-runner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../workflow/visual-plan-runner')>()),
   runPlanAgent: vi.fn(async () => ({ kind: 'written' })),
   stopPlanAgent: vi.fn(() => true),
+}));
+vi.mock('../workflow/harness/one-off-runs', () => ({
+  PLAN_WORKFLOW: 'visual-plan',
+  budgetBlockReason: vi.fn(() => undefined),
+  recordOneOffRun: vi.fn(),
 }));
 vi.mock('../commands/chat-bridge', () => ({
   getSelectedProvider: vi.fn(() => 'claude'),
@@ -58,7 +64,8 @@ import { visualPlanService } from '../workflow/visual-plan-service';
 import { openChatWithResult } from '../commands/chat-bridge';
 import { visualPlanStore } from '../state/visual-plan-store';
 import { resolveBoardHarness } from '../workflow/harness/board-harness';
-import { runPlanAgent, stopPlanAgent } from '../workflow/visual-plan-runner';
+import { runPlanAgent, stopPlanAgent, getPlanProgress, setPlanProgress, clearPlanProgress } from '../workflow/visual-plan-runner';
+import { budgetBlockReason, recordOneOffRun } from '../workflow/harness/one-off-runs';
 import { getHarnessAdapter } from '../workflow/harness/harness-adapters';
 import * as vscode from 'vscode';
 import type { ArtifactStore } from '../state/artifact-store';
@@ -576,6 +583,46 @@ describe('handleAgenticKanbanMessage — visualPlan:generate config gate', () =>
     }
   });
 
+  it('records the run in history and the budget once the agent ends', async () => {
+    setVisualPlanEnabled(true);
+    const stub = { id: 'plan-rec', title: 'r', goal: 'r', status: 'generating' as const, createdAt: 1, updatedAt: 1, sections: [], comments: [] };
+    vi.mocked(visualPlanService.createPendingPlan).mockResolvedValue(stub);
+    vi.mocked(resolveBoardHarness).mockResolvedValueOnce({ kind: 'cli', adapter: getHarnessAdapter('claude')!, binary: 'claude', reason: '' });
+    const ws = vscode.workspace as { workspaceFolders?: unknown };
+    ws.workspaceFolders = [{ uri: { fsPath: '/ws' } }];
+    try {
+      await handleAgenticKanbanMessage({ type: 'visualPlan:generate', goal: 'r' }, mockStore, mockUri, mockWebview);
+      const opts = vi.mocked(runPlanAgent).mock.calls[0][0];
+      opts.onFinished?.({ run: { code: 0, stdout: 'abcd', stderr: '', timedOut: false, aborted: false }, outcome: { kind: 'written' }, startedAt: 5, promptChars: 40 });
+      expect(recordOneOffRun).toHaveBeenCalledWith('/ws/.agileagentcanvas-context', expect.objectContaining({
+        workflowId: 'visual-plan', artifactId: 'plan-rec', harness: 'claude', cwd: '/ws', verdict: 'COMPLETED', startedAt: 5, promptChars: 40, outputChars: 4,
+      }));
+    } finally {
+      ws.workspaceFolders = undefined;
+    }
+  });
+
+  it('does not start a plan once the budget is spent, and says so on the card', async () => {
+    setVisualPlanEnabled(true);
+    const stub = { id: 'plan-budget', title: 'b', goal: 'b', status: 'generating' as const, createdAt: 1, updatedAt: 1, sections: [], comments: [] };
+    vi.mocked(visualPlanService.createPendingPlan).mockResolvedValue(stub);
+    vi.mocked(visualPlanStore.get).mockReturnValue(stub);
+    vi.mocked(budgetBlockReason).mockReturnValueOnce('Budget exhausted: $25.0000 / $25 daily cap');
+    await handleAgenticKanbanMessage({ type: 'visualPlan:generate', goal: 'b' }, mockStore, mockUri, mockWebview);
+    expect(openChatWithResult).not.toHaveBeenCalled();
+    expect(runPlanAgent).not.toHaveBeenCalled();
+    expect(visualPlanStore.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed', error: 'Budget exhausted: $25.0000 / $25 daily cap' }));
+  });
+
+  it('marks a plan sent to Copilot Chat as one nothing here can stop', async () => {
+    setVisualPlanEnabled(true);
+    vi.mocked(visualPlanService.createPendingPlan).mockResolvedValue({ id: 'plan-chat', title: 'c', goal: 'c', status: 'generating', createdAt: 1, updatedAt: 1, sections: [], comments: [] });
+    vi.mocked(openChatWithResult).mockResolvedValueOnce({ ok: true, provider: 'copilot', usedTerminal: false, fallback: 'none' } as never);
+    await handleAgenticKanbanMessage({ type: 'visualPlan:generate', goal: 'c' }, mockStore, mockUri, mockWebview);
+    expect(getPlanProgress('plan-chat')).toMatchObject({ agent: 'Copilot Chat', stoppable: false });
+    clearPlanProgress('plan-chat');
+  });
+
   it('fails the plan at once when no agent is available', async () => {
     setVisualPlanEnabled(true);
     const stub = { id: 'plan-none', title: 'x', goal: 'x', status: 'generating' as const, createdAt: 1, updatedAt: 1, sections: [], comments: [] };
@@ -635,6 +682,27 @@ describe('handleAgenticKanbanMessage — retry and delete a plan', () => {
     // Deleting a plan its agent is still writing stops that agent.
     expect(stopPlanAgent).toHaveBeenCalledWith('plan-old');
     expect(visualPlanStore.delete).toHaveBeenCalledWith('plan-old');
+  });
+});
+
+describe('handleAgenticKanbanMessage — plan progress', () => {
+  it('a view watching a plan gets its latest progress at once, then every update', async () => {
+    const view = { postMessage: vi.fn(async () => true) } as unknown as vscode.Webview;
+    setPlanProgress({ planId: 'plan-p', agent: 'Claude Code', state: 'running', lines: ['Reading src/'], stoppable: true });
+    await handleAgenticKanbanMessage({ type: 'visualPlan:watchProgress', planId: 'plan-p' }, {} as ArtifactStore, {} as vscode.Uri, view);
+    expect(view.postMessage).toHaveBeenCalledWith({ type: 'visualPlan:progress', progress: expect.objectContaining({ lines: ['Reading src/'] }) });
+    setPlanProgress({ planId: 'plan-p', agent: 'Claude Code', state: 'running', lines: ['Reading src/', 'Writing the plan'], stoppable: true });
+    expect(view.postMessage).toHaveBeenLastCalledWith({ type: 'visualPlan:progress', progress: expect.objectContaining({ lines: ['Reading src/', 'Writing the plan'] }) });
+    clearPlanProgress('plan-p');
+  });
+
+  it('deleting a plan Copilot Chat is writing says the chat keeps going', async () => {
+    vi.clearAllMocks();
+    vi.mocked(visualPlanService.get).mockReturnValue({ id: 'plan-c2', title: 'Chat plan', goal: 'g', status: 'generating', createdAt: 1, updatedAt: 1, sections: [], comments: [] });
+    setPlanProgress({ planId: 'plan-c2', agent: 'Copilot Chat', state: 'running', lines: [], stoppable: false });
+    await handleAgenticKanbanMessage({ type: 'visualPlan:delete', planId: 'plan-c2' }, {} as ArtifactStore, {} as vscode.Uri);
+    expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ detail: expect.stringContaining('Copilot Chat is still writing it') }), 'Delete');
+    clearPlanProgress('plan-c2');
   });
 });
 

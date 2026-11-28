@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { isPlanAgentRunning, isPlanWritten, runPlanAgent, stopPlanAgent } from './visual-plan-runner';
+import { getPlanProgress, isPlanAgentRunning, isPlanWritten, MAX_PLAN_RUNS, onPlanProgress, runPlanAgent, stopPlanAgent, tailLines, type PlanProgress } from './visual-plan-runner';
 import type { HarnessAdapter } from './harness/harness-adapters';
 
 let ws = '';
@@ -71,5 +71,68 @@ describe('isPlanWritten', () => {
     expect(isPlanWritten(path.join(ws, 'missing.json'))).toBe(false);
     fs.writeFileSync(planFile, '{ not json');
     expect(isPlanWritten(planFile)).toBe(false);
+  });
+});
+
+describe('plan runs at once, progress and recording', { timeout: 30_000 }, () => {
+  const hangingCli = (name: string, pidFile: string): HarnessAdapter => {
+    const file = path.join(ws, `${name}.js`);
+    fs.writeFileSync(file, `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); console.log('Reading the repository'); setTimeout(() => {}, 60_000);`);
+    return { ...fake(''), buildLaunch: () => ({ args: [process.execPath, file] }) };
+  };
+  const start = (id: string, adapter: HarnessAdapter) => runPlanAgent({
+    planId: id, adapter, binary: 'node', prompt: 'Plan it', planFile: path.join(outputFolder(), 'plans', `${id}.plan.json`),
+    workspaceDir: ws, outputFolder: outputFolder(),
+  });
+
+  it(`runs at most ${MAX_PLAN_RUNS} at once; the next waits, and can be stopped while waiting`, async () => {
+    const seen: PlanProgress[] = [];
+    const off = onPlanProgress((p) => seen.push(p));
+    const pids = ['a', 'b', 'c', 'd'].map((n) => path.join(ws, `${n}.pid`));
+    try {
+      const a = start('plan-a', hangingCli('a', pids[0]));
+      const b = start('plan-b', hangingCli('b', pids[1]));
+      const c = start('plan-c', hangingCli('c', pids[2]));
+      const d = start('plan-d', hangingCli('d', pids[3]));
+      await expect.poll(() => fs.existsSync(pids[0]) && fs.existsSync(pids[1]), { timeout: 10_000 }).toBe(true);
+      expect(getPlanProgress('plan-c')).toMatchObject({ state: 'waiting', agent: 'Fake CLI' });
+      expect(fs.existsSync(pids[2])).toBe(false);
+      // Stopped while waiting: it never starts, and does not take a slot.
+      stopPlanAgent('plan-d');
+      expect(await d).toEqual({ kind: 'stopped' });
+      // A slot frees up: the waiting plan starts.
+      stopPlanAgent('plan-a');
+      expect(await a).toEqual({ kind: 'stopped' });
+      await expect.poll(() => fs.existsSync(pids[2]), { timeout: 10_000 }).toBe(true);
+      expect(fs.existsSync(pids[3])).toBe(false);
+      // What the agent prints reaches the plan's views.
+      await expect.poll(() => getPlanProgress('plan-c')?.lines, { timeout: 10_000 }).toEqual(['Reading the repository']);
+      expect(seen.some((p) => p.planId === 'plan-c' && p.state === 'running')).toBe(true);
+      stopPlanAgent('plan-b');
+      stopPlanAgent('plan-c');
+      await Promise.all([b, c]);
+      expect(getPlanProgress('plan-c')).toBeUndefined();
+    } finally {
+      off();
+      for (const id of ['plan-a', 'plan-b', 'plan-c', 'plan-d']) stopPlanAgent(id);
+    }
+  });
+
+  it('reports the finished run for recording, with what was sent and printed', async () => {
+    const finished: Array<{ outcome: unknown; promptChars: number; out: number }> = [];
+    const adapter = fake(`console.log('hello'); process.exit(1);`);
+    await runPlanAgent({
+      planId: 'plan-1', adapter, binary: 'node', prompt: 'Plan it', planFile, workspaceDir: ws, outputFolder: outputFolder(),
+      onFinished: ({ run: r, outcome, promptChars }) => finished.push({ outcome, promptChars, out: r.stdout.length }),
+    });
+    expect(finished).toEqual([{ outcome: { kind: 'failed', error: 'Fake CLI stopped without writing the plan: hello' }, promptChars: 'Plan it'.length, out: expect.any(Number) }]);
+    expect(finished[0].out).toBeGreaterThan(0);
+  });
+});
+
+describe('tailLines', () => {
+  it('keeps the last non-empty lines, without colour codes or carriage-return redraws', () => {
+    const esc = String.fromCharCode(27);
+    expect(tailLines(`one\n\n${esc}[32mtwo${esc}[0m\r\nthree\rfour\n`, 3)).toEqual(['two', 'three', 'four']);
   });
 });
