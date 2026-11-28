@@ -58,6 +58,17 @@ describe('asking an agent CLI one question', { timeout: 30_000 }, () => {
     expect(() => process.kill(pid, 0)).toThrow();
   });
 
+  it('stops the CLI when the signal is aborted', async () => {
+    const pidFile = path.join(scripts, 'stop.pid');
+    const hang = script('stop.js', `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 60_000);`);
+    const controller = new AbortController();
+    const asking = askCli({ adapter: fake('pointer', () => [hang]), binary: 'node', prompt: 'x', signal: controller.signal });
+    await expect.poll(() => fs.existsSync(pidFile), { timeout: 10_000 }).toBe(true);
+    controller.abort();
+    expect(await asking).toEqual({ ok: false, error: 'Fake CLI was stopped.' });
+    expect(() => process.kill(Number(fs.readFileSync(pidFile, 'utf-8')), 0)).toThrow();
+  });
+
   it('always uses the sandboxed posture in the temporary folder', () => {
     let seen: { posture?: string; workspaceDir?: string } = {};
     const spy: HarnessAdapter = { ...fake('stdin', () => []), buildLaunch: (ctx) => { seen = ctx; return { args: ['x'] }; } };

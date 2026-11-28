@@ -170,6 +170,10 @@ function BuildWithAi({ form, onDraft }: { form: Draft; onDraft: (draft: AiDraft)
   const [request, setRequest] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ error: boolean; text: string }>();
+  const busyRef = useRef(false);
+  busyRef.current = busy;
+  // Closing the editor mid-draft stops the agent instead of leaving it running.
+  useEffect(() => () => { if (busyRef.current) vscode.postMessage({ type: 'kanban:cancelDraft' }); }, []);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       const msg = event.data;
@@ -185,6 +189,11 @@ function BuildWithAi({ form, onDraft }: { form: Draft; onDraft: (draft: AiDraft)
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [onDraft]);
+  const stop = () => {
+    vscode.postMessage({ type: 'kanban:cancelDraft' });
+    setBusy(false);
+    setNote({ error: false, text: 'Stopped. Nothing in the form was changed.' });
+  };
   const ask = () => {
     if (!request.trim() || busy) return;
     setBusy(true);
@@ -210,9 +219,13 @@ function BuildWithAi({ form, onDraft }: { form: Draft; onDraft: (draft: AiDraft)
         <span className={`agent-builder-note${note?.error ? ' is-error' : ''}`} role="status">
           {busy ? "Drafting with the board's agent… a CLI agent can take a minute." : note?.text ?? 'Fills in name, role, instructions, skills and CLI. Nothing is saved until you press Add agent.'}
         </span>
-        <button type="button" className="agent-editor-btn" onClick={ask} disabled={!request.trim() || busy}>
-          {busy ? 'Drafting…' : form.instructions || form.role ? 'Redraft with AI' : 'Draft with AI'}
-        </button>
+        {busy
+          ? <button type="button" className="agent-editor-btn" onClick={stop}>Stop</button>
+          : (
+            <button type="button" className="agent-editor-btn" onClick={ask} disabled={!request.trim()}>
+              {form.instructions || form.role ? 'Redraft with AI' : 'Draft with AI'}
+            </button>
+          )}
       </div>
     </section>
   );

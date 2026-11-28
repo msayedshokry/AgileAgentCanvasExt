@@ -33,7 +33,7 @@ const logger = createLogger('agent-team-messages');
 const HANDLED = new Set([
   'kanban:getAgentTeam', 'kanban:assignAgent', 'kanban:editAgentTeam', 'kanban:listModels', 'kanban:saveAgent', 'kanban:deleteAgent', 'kanban:draftAgent',
   'kanban:getAgentLibrary', 'kanban:saveToLibrary', 'kanban:addFromLibrary', 'kanban:removeFromLibrary',
-  'kanban:listSkills', 'kanban:getUsage', 'kanban:previewBrief',
+  'kanban:listSkills', 'kanban:getUsage', 'kanban:previewBrief', 'kanban:cancelDraft',
 ]);
 
 type Post = (message: Record<string, unknown>) => void;
@@ -148,10 +148,12 @@ const NO_MODEL = "No agent or AI model is available. Pick an installed agent in 
 type Answer = { ok: true; text: string; via: string } | { ok: false; error: string };
 
 /** VS Code's language model (Copilot or the configured API provider). */
-async function askLanguageModel(prompt: string): Promise<Answer> {
+async function askLanguageModel(prompt: string, signal: AbortSignal): Promise<Answer> {
   const model = await selectModel();
   if (!model) return { ok: false, error: NO_MODEL };
   const cancel = new vscode.CancellationTokenSource();
+  const onAbort = () => cancel.cancel();
+  signal.addEventListener('abort', onAbort);
   try {
     const { stream } = createHeadlessStream();
     const raw = await streamChatResponse(model, [{ role: 'user', content: prompt }], stream, cancel.token);
@@ -159,16 +161,26 @@ async function askLanguageModel(prompt: string): Promise<Answer> {
   } catch (err) {
     return { ok: false, error: `The model could not draft the agent: ${errMsg(err)}` };
   } finally {
+    signal.removeEventListener('abort', onAbort);
     cancel.dispose();
   }
 }
 
 /** Ask the agent the board runs (its agent chip); VS Code's model when that is the choice or nothing else is installed. */
-async function askBoardAgent(prompt: string): Promise<Answer> {
+async function askBoardAgent(prompt: string, signal: AbortSignal): Promise<Answer> {
   const resolved = await resolveBoardHarness();
-  if (resolved.kind !== 'cli') return askLanguageModel(prompt);
-  const answer = await askCli({ adapter: resolved.adapter, binary: resolved.binary, prompt });
+  if (resolved.kind !== 'cli') return askLanguageModel(prompt, signal);
+  const answer = await askCli({ adapter: resolved.adapter, binary: resolved.binary, prompt, signal });
   return answer.ok ? { ...answer, via: resolved.adapter.label } : answer;
+}
+
+/** The draft in progress, so Stop (or closing the editor) can end it. */
+let currentDraft: AbortController | undefined;
+
+/** Stop the draft in progress, if any. */
+export function cancelDraft(): void {
+  currentDraft?.abort();
+  currentDraft = undefined;
 }
 
 /** Draft an agent from a one-line description with the board's agent ("Build with AI"). */
@@ -184,7 +196,13 @@ async function draftAgent(message: Record<string, unknown>, post: Post): Promise
   const { team } = readAgentTeam(getOutputFolder());
   const current = (message.draft && typeof message.draft === 'object' ? message.draft : {}) as AgentDraft;
   const prompt = agentBuilderPrompt({ request, draft: current, team: team.agents.map((a) => ({ name: a.name, role: a.role })), skills, clis });
-  const answer = await askBoardAgent(prompt);
+  cancelDraft();
+  const controller = new AbortController();
+  currentDraft = controller;
+  const answer = await askBoardAgent(prompt, controller.signal);
+  if (currentDraft === controller) currentDraft = undefined;
+  // Stopped: the editor already moved on, so say nothing.
+  if (controller.signal.aborted) return;
   if (!answer.ok) {
     post({ type: 'kanban:agentDraft', error: answer.error });
     return;
@@ -264,6 +282,9 @@ export async function handleAgentTeamMessage(
       }
       case 'kanban:draftAgent':
         await draftAgent(message, post);
+        break;
+      case 'kanban:cancelDraft':
+        cancelDraft();
         break;
       case 'kanban:previewBrief':
         post(previewBrief(message.agent));

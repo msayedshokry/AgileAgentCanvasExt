@@ -21,6 +21,8 @@ export interface CliAskOptions {
   readonly binary: string;
   readonly prompt: string;
   readonly timeoutMs?: number;
+  /** Stops the CLI (the user pressed Stop); the result is then an error. */
+  readonly signal?: AbortSignal;
   readonly platform?: NodeJS.Platform;
 }
 
@@ -147,7 +149,8 @@ export async function askCli(opts: CliAskOptions): Promise<CliAskResult> {
   const timeoutMs = opts.timeoutMs ?? CLI_ASK_TIMEOUT_MS;
   try {
     fs.writeFileSync(promptFile, withAnswerFile(opts.prompt, answerPath), 'utf-8');
-    const run = await runCli({ adapter: opts.adapter, binary: opts.binary, promptFile, resultPath: answerPath, workspaceDir: dir, timeoutMs, platform: opts.platform });
+    const run = await runCli({ adapter: opts.adapter, binary: opts.binary, promptFile, resultPath: answerPath, workspaceDir: dir, timeoutMs, signal: opts.signal, platform: opts.platform });
+    if (run.aborted) return { ok: false, error: `${opts.adapter.label} was stopped.` };
     if (fs.existsSync(answerPath)) return { ok: true, text: fs.readFileSync(answerPath, 'utf-8') };
     if (run.timedOut) return { ok: false, error: `${opts.adapter.label} did not answer within ${Math.round(timeoutMs / 1000)} seconds.` };
     if (run.code === 0 && run.stdout.trim()) return { ok: true, text: run.stdout };

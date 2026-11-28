@@ -64,6 +64,37 @@ describe('Build with AI', () => {
     expect(askCli).not.toHaveBeenCalled();
   });
 
+  it('Stop ends the draft: the agent is told to stop and no draft is posted', async () => {
+    vi.mocked(resolveBoardHarness).mockResolvedValue({ kind: 'cli', adapter: getHarnessAdapter('claude')!, binary: 'claude', reason: '' });
+    let seen: AbortSignal | undefined;
+    vi.mocked(askCli).mockImplementation(({ signal }) => new Promise((resolve) => {
+      seen = signal;
+      signal?.addEventListener('abort', () => resolve({ ok: false, error: 'Claude Code was stopped.' }));
+    }));
+    const drafting = handleAgentTeamMessage({ type: 'kanban:draftAgent', request: 'Review PRs' }, webview);
+    await vi.waitFor(() => expect(seen).toBeDefined());
+    await handleAgentTeamMessage({ type: 'kanban:cancelDraft' }, webview);
+    await drafting;
+    expect(seen?.aborted).toBe(true);
+    expect(posted.filter((m) => m.type === 'kanban:agentDraft')).toEqual([]);
+  });
+
+  it("Stop also cancels VS Code's model", async () => {
+    vi.mocked(resolveBoardHarness).mockResolvedValue({ kind: 'lm', reason: '' });
+    vi.mocked(selectModel).mockResolvedValue({ id: 'copilot' } as never);
+    let token: vscode.CancellationToken | undefined;
+    vi.mocked(streamChatResponse).mockImplementation(async (_m, _msgs, _s, t) => {
+      token = t;
+      await vi.waitFor(() => expect(t.isCancellationRequested).toBe(true));
+      throw new Error('cancelled');
+    });
+    const drafting = handleAgentTeamMessage({ type: 'kanban:draftAgent', request: 'Review PRs' }, webview);
+    await vi.waitFor(() => expect(token).toBeDefined());
+    await handleAgentTeamMessage({ type: 'kanban:cancelDraft' }, webview);
+    await drafting;
+    expect(posted.filter((m) => m.type === 'kanban:agentDraft')).toEqual([]);
+  });
+
   it('says how to get an agent when there is none and no model', async () => {
     vi.mocked(resolveBoardHarness).mockResolvedValue({ kind: 'none', message: 'none installed' });
     vi.mocked(selectModel).mockResolvedValue(null as never);

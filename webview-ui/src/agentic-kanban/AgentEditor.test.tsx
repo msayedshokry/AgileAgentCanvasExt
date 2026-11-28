@@ -199,7 +199,7 @@ describe('AgentEditor — build with AI', () => {
     const sent = posted.find((m) => m.type === 'kanban:draftAgent') as { request: string; draft: { harness: string } };
     expect(sent.request).toBe('Review frontend PRs; never edit code');
     expect(sent.draft.harness).toBe('claude');
-    expect(screen.getByRole('button', { name: 'Drafting…' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
 
     deliver({ type: 'kanban:agentDraft', draft: { name: 'Frontend Reviewer', role: 'Reviews frontend PRs', instructions: 'Read the diff first.' } });
     expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Frontend Reviewer');
@@ -215,6 +215,36 @@ describe('AgentEditor — build with AI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Draft with AI' }));
     deliver({ type: 'kanban:agentDraft', error: 'No AI model is available.' });
     expect(screen.getByText('No AI model is available.')).toBeTruthy();
+  });
+
+  it('Stop ends the draft and leaves the form as it was', () => {
+    render(<AgentEditor team={TEAM} onClose={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'New agent' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Build with AI' }), { target: { value: 'anything' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Draft with AI' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(posted).toContainEqual({ type: 'kanban:cancelDraft' });
+    expect(screen.getByText(/Stopped. Nothing in the form was changed/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Draft with AI' })).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('');
+  });
+
+  it('closing the editor mid-draft stops the agent', () => {
+    render(<AgentEditor team={TEAM} onClose={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'New agent' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Build with AI' }), { target: { value: 'anything' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Draft with AI' }));
+    posted.length = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(posted).toContainEqual({ type: 'kanban:cancelDraft' });
+  });
+
+  it('closing the editor with no draft running sends nothing', () => {
+    render(<AgentEditor team={TEAM} onClose={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'New agent' }));
+    posted.length = 0;
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(posted.filter((m) => m.type === 'kanban:cancelDraft')).toEqual([]);
   });
 });
 
