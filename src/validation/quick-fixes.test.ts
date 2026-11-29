@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { BmadArtifacts } from '../types';
-import { findingForDiagnostic, removeReferenceChanges } from './quick-fixes';
+import { findingForDiagnostic, removeReferenceChanges, storeUpdate } from './quick-fixes';
 import { validateProject } from './validate';
 
 describe('removeReferenceChanges', () => {
@@ -44,5 +44,17 @@ describe('findingForDiagnostic', () => {
     const message = 'S-1.1: requirementRefs points to FR-9, which does not exist. Create FR-9, or fix or remove the reference in S-1.1.requirementRefs.';
     expect(findingForDiagnostic(findings, message)).toMatchObject({ ruleId: 'dangling-reference', ref: { field: 'requirementRefs', target: 'FR-9' } });
     expect(findingForDiagnostic(findings, 'S-1.1: something else')).toBeUndefined();
+  });
+});
+
+describe('storeUpdate', () => {
+  it('puts test-case link fields in metadata, where the test-case reducer applies them', () => {
+    expect(storeUpdate('test-case', { title: 'T', status: 'draft', relatedRequirements: ['FR-1'] }))
+      .toEqual({ title: 'T', status: 'draft', metadata: { relatedRequirements: ['FR-1'] } });
+    expect(storeUpdate('test-case', { relatedRequirements: [] })).toEqual({ metadata: { relatedRequirements: [] } });
+  });
+
+  it('passes epic and story changes through unchanged', () => {
+    expect(storeUpdate('story', { requirementRefs: ['FR-1'] })).toEqual({ requirementRefs: ['FR-1'] });
   });
 });

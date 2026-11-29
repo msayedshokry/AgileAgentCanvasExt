@@ -45,6 +45,16 @@ export function removeReferenceChanges(
   return null;
 }
 
+/**
+ * The ArtifactStore update for `changes`: the test-case reducer only applies
+ * title, status and `metadata`, so other test-case fields go in metadata.
+ */
+export function storeUpdate(kind: ArtifactKind, changes: Record<string, unknown>): Record<string, unknown> {
+  if (kind !== 'test-case') return changes;
+  const { title, status, ...rest } = changes;
+  return { ...(title !== undefined ? { title } : {}), ...(status !== undefined ? { status } : {}), metadata: rest };
+}
+
 /** The Problems-panel text for a finding. */
 export function diagnosticMessage(f: ValidationFinding): string {
   return `${f.artifactId}: ${f.message}. ${f.hint}`;
@@ -100,7 +110,7 @@ async function removeReference(store: ArtifactStore, kind: ArtifactKind, id: str
     void vscode.window.showInformationMessage(`${id} no longer refers to ${target}.`);
     return;
   }
-  await store.updateArtifact(kind, id, changes);
+  await store.updateArtifact(kind, id, storeUpdate(kind, changes));
 }
 
 /** Requirements a test case is being created for right now (a second click is ignored). */
@@ -121,7 +131,8 @@ async function createTestCase(store: ArtifactStore, outputUri: OutputUriGetter, 
     const title = typeof requirement?.title === 'string' && requirement.title ? requirement.title : requirementId;
     const tc = store.createTestCase();
     try {
-      await store.updateArtifact('test-case', tc.id, { title: `Verify ${title}`, status: 'draft', relatedRequirements: [requirementId] });
+      await store.updateArtifact('test-case', tc.id,
+        storeUpdate('test-case', { title: `Verify ${title}`, status: 'draft', relatedRequirements: [requirementId] }));
     } catch (err) {
       await store.deleteArtifact('test-case', tc.id).catch(() => undefined); // don't leave an empty test case behind
       throw err;
