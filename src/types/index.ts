@@ -523,6 +523,8 @@ export interface TestCase {
     expectedResult?: string;
     preconditions?: string[];
     tags?: string[];
+    /** When a test run last reported this test case's status (ISO time). */
+    lastRunAt?: string;
 }
 
 export interface TestStrategy {

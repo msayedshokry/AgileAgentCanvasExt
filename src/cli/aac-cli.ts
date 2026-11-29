@@ -17,6 +17,8 @@ import type { ValidationFinding } from '../validation/types';
 import { fileExistsUnder, parseRuleSettings, setValidationConfig } from '../validation/config';
 import { RULE_IDS } from '../validation/validate';
 import { RULES_ENV } from '../validation/hook-installer';
+import { matchResults, parseJUnit, withResults } from '../validation/test-results';
+import type { TestRunResult } from '../validation/test-results';
 
 export interface CliIo {
   stdout(text: string): void;
@@ -45,6 +47,8 @@ Commands:
 Options:
   --folder <path>          Artifacts folder (default: .agileagentcanvas-context found from here up)
   --json                   Machine-readable output
+  --results <file,...>     JUnit XML reports to count for this run (test cases named in a
+                           test's name or class name become passed/failed; files are not changed)
 
 Rule severities come from "agileagentcanvas.validation.rules" in .vscode/settings.json.
 `;
@@ -247,5 +251,26 @@ export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLo
     return 2;
   }
   applyProjectConfig(folder, io);
+  if (typeof args.flags.results === 'string') {
+    const withRun = applyResultFiles(state, args.flags.results, cwd, io);
+    if (!withRun) return 2;
+    state = withRun;
+  }
   return command(state, args, io);
+}
+
+/** The project with JUnit results counted (in memory only), or null when a report can't be read. */
+export function applyResultFiles(state: BmadArtifacts, list: string, cwd: string, io: CliIo): BmadArtifacts | null {
+  const results: TestRunResult[] = [];
+  for (const file of list.split(',').map(f => f.trim()).filter(Boolean)) {
+    try {
+      results.push(...parseJUnit(fs.readFileSync(path.resolve(cwd, file), 'utf8')));
+    } catch (err) {
+      io.stderr(`aac: could not read test results ${file}: ${err instanceof Error ? err.message : String(err)}\n`);
+      return null;
+    }
+  }
+  const { statuses, unmatched } = matchResults(state.testCases ?? [], results);
+  io.stderr(`aac: ${results.length} test results → ${statuses.size} test cases updated for this run${unmatched ? `, ${unmatched} named no test case` : ''}\n`);
+  return withResults(state, statuses);
 }

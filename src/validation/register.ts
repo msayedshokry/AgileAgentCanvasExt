@@ -27,6 +27,7 @@ import { getValidationConfig } from './config';
 import { registerNextUpView } from './next-up-view';
 import { registerSchedulerGate } from './scheduler-gate';
 import { diagnosticMessage, registerQuickFixes } from './quick-fixes';
+import { registerTestResultsImport } from './test-results-import';
 
 const logger = createLogger('validation');
 const REFRESH_DEBOUNCE_MS = 1000;
@@ -247,6 +248,7 @@ export function registerValidation(context: vscode.ExtensionContext, store: Arti
     registerNextUpView(context, store, outputUri);
     registerSchedulerGate(context, store);
     registerQuickFixes(context, store, outputUri, () => diagnostics.shownFindings);
+    registerTestResultsImport(context, store);
   } catch (err) {
     logger.warn(`[validation] Next Up view, scheduler gate or quick fixes unavailable: ${errMsg(err)}`);
   }
