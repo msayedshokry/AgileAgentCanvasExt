@@ -23,6 +23,7 @@ import { readJsonFiles } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
 import { LAUNCHER_FILE, buildLauncher, ensureGitignoreEntry, mergePreCommitHook } from './hook-installer';
 import { applyValidationSettings } from './vscode-config';
+import { getValidationConfig } from './config';
 import { registerNextUpView } from './next-up-view';
 import { registerSchedulerGate } from './scheduler-gate';
 import { diagnosticMessage, registerQuickFixes } from './quick-fixes';
@@ -130,8 +131,13 @@ async function readText(uri: vscode.Uri): Promise<string | undefined> {
   try { return Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8'); } catch { return undefined; }
 }
 
+/** The launcher with the rule severities VS Code currently uses. */
+function launcherText(cliPath: string): string {
+  return buildLauncher(cliPath, getValidationConfig().rules ?? {});
+}
+
 async function writeLauncher(root: string, cliPath: string): Promise<void> {
-  await vscode.workspace.fs.writeFile(vscode.Uri.file(path.join(root, LAUNCHER_FILE)), Buffer.from(buildLauncher(cliPath)));
+  await vscode.workspace.fs.writeFile(vscode.Uri.file(path.join(root, LAUNCHER_FILE)), Buffer.from(launcherText(cliPath)));
 }
 
 async function installHook(root: string, hooksDir: string, cliPath: string): Promise<string> {
@@ -162,7 +168,7 @@ const HOOK_ROOTS_KEY = 'agileagentcanvas.validationHookRoots';
 async function refreshInstalledLaunchers(state: vscode.Memento, cliPath: string): Promise<void> {
   const roots = state.get<string[]>(HOOK_ROOTS_KEY, []);
   if (!roots.length) return;
-  const expected = buildLauncher(cliPath);
+  const expected = launcherText(cliPath);
   const kept: string[] = [];
   for (const root of roots) {
     const current = await readText(vscode.Uri.file(path.join(root, LAUNCHER_FILE)));

@@ -58,6 +58,17 @@ const danglingReferences: Rule = (index) => {
       if (!index.requirements.has(id)) dangling(d.id, 'decision', 'relatedRequirements', id);
     }
   }
+  for (const e of index.linked.values()) {
+    for (const id of stringList(e.data.relatedRequirements)) {
+      if (!index.requirements.has(id)) dangling(e.id, e.kind, 'relatedRequirements', id);
+    }
+    for (const id of stringList(e.data.relatedStories)) {
+      if (!index.resolveStoryId(id)) dangling(e.id, e.kind, 'relatedStories', id);
+    }
+    if (typeof e.data.relatedEpic === 'string' && e.data.relatedEpic && !index.resolveEpicId(e.data.relatedEpic)) {
+      dangling(e.id, e.kind, 'relatedEpic', e.data.relatedEpic);
+    }
+  }
   return findings;
 };
 
@@ -229,7 +240,7 @@ export function validateIndex(index: ProjectIndex, config: ValidationConfig = ge
       error: findings.filter(f => f.severity === 'error').length,
       warning: findings.filter(f => f.severity === 'warning').length,
     },
-    artifactCount: index.requirements.size + index.epics.size + index.stories.size + index.testCases.size + index.decisions.size,
+    artifactCount: index.requirements.size + index.epics.size + index.stories.size + index.testCases.size + index.decisions.size + index.linked.size,
   };
 }
 

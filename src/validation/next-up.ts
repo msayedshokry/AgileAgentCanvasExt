@@ -58,6 +58,8 @@ const OWNER: Record<ArtifactKind, ProcessRole> = {
   story: 'pm',
   'test-case': 'tester',
   decision: 'architect',
+  'use-case': 'analyst',
+  risk: 'pm',
 };
 
 function fromRule(ruleId: ValidationRuleId) {

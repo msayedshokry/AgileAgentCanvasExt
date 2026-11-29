@@ -201,3 +201,31 @@ describe('file checks stay inside the workspace', () => {
     expect(ruleIds(state, { fileExists: () => false })).toEqual(['warning:done-story-without-code:S-1.1']);
   });
 });
+
+describe('use cases and risks', () => {
+  function withLinks(useCase: Record<string, unknown>, risk: Record<string, unknown>): BmadArtifacts {
+    const state = project();
+    return {
+      ...state,
+      epics: [{ ...state.epics![0], useCases: [{ id: 'UC-1', title: 'Order', ...useCase }] }],
+      risks: { id: 'risks', risks: [{ id: 'RISK-1', risk: 'Outage', ...risk }] },
+    } as unknown as BmadArtifacts;
+  }
+
+  it('reports links from use cases and risks that point at nothing', () => {
+    const state = withLinks({ relatedRequirements: ['FR-1', 'FR-9'], relatedStories: ['S-9.9'], relatedEpic: 'EPIC-7' }, { relatedRequirements: ['NFR-404'] });
+    expect(validateProject(state, {}).findings.filter(f => f.ruleId === 'dangling-reference').map(f => `${f.artifactType} ${f.artifactId} ${f.message}`)).toEqual([
+      'use-case UC-1 relatedRequirements points to FR-9, which does not exist',
+      'use-case UC-1 relatedStories points to S-9.9, which does not exist',
+      'use-case UC-1 relatedEpic points to EPIC-7, which does not exist',
+      'risk RISK-1 relatedRequirements points to NFR-404, which does not exist',
+    ]);
+  });
+
+  it('traces a requirement to the use cases and risks that name it', () => {
+    const index = buildProjectIndex(withLinks({ relatedRequirements: ['FR-1'] }, { relatedRequirements: ['FR-1'] }));
+    const down = traceElement(index, 'FR-1')!.filter(r => r.direction === 'downstream').map(r => `${r.id} ${r.type}`);
+    expect(down).toEqual(expect.arrayContaining(['UC-1 use-case', 'RISK-1 risk']));
+    expect(traceElement(index, 'UC-1')!.map(r => `${r.direction} ${r.id}`)).toEqual(['upstream FR-1', 'upstream EPIC-1']);
+  });
+});

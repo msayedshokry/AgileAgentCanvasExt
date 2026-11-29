@@ -10,6 +10,8 @@
 //   test case → requirement   (relatedRequirements)
 //   test case → story / epic  (storyId / epicId)
 //   decision → requirement    (architecture decision relatedRequirements)
+//   use case → requirement / story / epic  (relatedRequirements / relatedStories / its epic)
+//   risk → requirement        (risk relatedRequirements)
 
 import type { ArchitectureDecision, BmadArtifacts, Epic, Story, TestCase } from '../types';
 import type { ArtifactLookup } from '../harness/relational-guards';
@@ -41,6 +43,15 @@ export interface TraceEdge {
   kind: EdgeKind;
 }
 
+/** A use case (inside an epic) or a risk (risks artifact): elements that only link to others. */
+export interface LinkedEntry {
+  id: string;
+  kind: 'use-case' | 'risk';
+  data: Readonly<Record<string, unknown>>;
+  /** The epic a use case sits in. */
+  epicId?: string;
+}
+
 export interface DuplicateId {
   id: string;
   kind: 'epic' | 'story';
@@ -52,6 +63,8 @@ export interface ProjectIndex {
   stories: ReadonlyMap<string, StoryEntry>;
   testCases: ReadonlyMap<string, Readonly<TestCase>>;
   decisions: ReadonlyMap<string, Readonly<ArchitectureDecision>>;
+  /** Use cases and risks by id. */
+  linked: ReadonlyMap<string, LinkedEntry>;
   edges: readonly TraceEdge[];
   /** Epic or story ids defined more than once (only the first is indexed). */
   duplicates: readonly DuplicateId[];
@@ -124,6 +137,24 @@ function indexDecisions(state: Readonly<BmadArtifacts>): Map<string, Architectur
   return out;
 }
 
+function indexLinked(state: Readonly<BmadArtifacts>, epics: readonly Epic[]): Map<string, LinkedEntry> {
+  const out = new Map<string, LinkedEntry>();
+  const add = (data: unknown, kind: LinkedEntry['kind'], epicId?: string) => {
+    if (!data || typeof data !== 'object') return;
+    const id = (data as { id?: unknown }).id;
+    if (typeof id === 'string' && id && !out.has(id)) out.set(id, { id, kind, data: data as Record<string, unknown>, epicId });
+  };
+  for (const epic of epics) {
+    for (const uc of Array.isArray(epic.useCases) ? epic.useCases : []) add(uc, 'use-case', epic.id);
+  }
+  const risks = (state.risks as { risks?: unknown } | undefined)?.risks;
+  for (const r of Array.isArray(risks) ? risks : []) add(r, 'risk');
+  for (const epic of epics) {
+    for (const r of Array.isArray(epic.risks) ? epic.risks : []) add(r, 'risk', epic.id);
+  }
+  return out;
+}
+
 function indexRequirements(state: Readonly<BmadArtifacts>): Map<string, RequirementEntry> {
   const out = new Map<string, RequirementEntry>();
   const categories: RequirementCategory[] = ['functional', 'nonFunctional', 'additional'];
@@ -172,6 +203,7 @@ export function buildProjectIndex(state: Readonly<BmadArtifacts>): ProjectIndex 
   const stories = indexStories([...epics.values()], duplicates);
   const testCases = new Map((state.testCases ?? []).filter(t => t?.id).map(t => [t.id, t] as const));
   const decisions = indexDecisions(state);
+  const linked = indexLinked(state, [...epics.values()]);
 
   const resolveEpicId = (raw: string): string | null => {
     if (epics.has(raw)) return raw;
@@ -190,10 +222,10 @@ export function buildProjectIndex(state: Readonly<BmadArtifacts>): ProjectIndex 
     if (resolveStoryId(id)) return 'story';
     if (resolveEpicId(id)) return 'epic';
     if (decisions.has(id)) return 'decision';
-    return null;
+    return linked.get(id)?.kind ?? null;
   };
 
-  const edges = buildEdges({ requirements, epics, stories, testCases, decisions, resolveEpicId, resolveStoryId });
+  const edges = buildEdges({ requirements, epics, stories, testCases, decisions, linked, resolveEpicId, resolveStoryId });
 
   const lookup: ArtifactLookup = (id) => {
     const req = requirements.get(id);
@@ -208,10 +240,12 @@ export function buildProjectIndex(state: Readonly<BmadArtifacts>): ProjectIndex 
     const tc = testCases.get(id);
     if (tc) return { type: 'test-case', artifact: tc as unknown as Record<string, unknown> };
     const decision = decisions.get(id);
-    return decision ? { type: 'decision', artifact: decision as unknown as Record<string, unknown> } : null;
+    if (decision) return { type: 'decision', artifact: decision as unknown as Record<string, unknown> };
+    const entry = linked.get(id);
+    return entry ? { type: entry.kind, artifact: entry.data } : null;
   };
 
-  return { requirements, epics, stories, testCases, decisions, edges, duplicates, kindOf, resolveEpicId, resolveStoryId, lookup };
+  return { requirements, epics, stories, testCases, decisions, linked, edges, duplicates, kindOf, resolveEpicId, resolveStoryId, lookup };
 }
 
 interface EdgeSources {
@@ -220,6 +254,7 @@ interface EdgeSources {
   stories: ReadonlyMap<string, StoryEntry>;
   testCases: ReadonlyMap<string, Readonly<TestCase>>;
   decisions: ReadonlyMap<string, Readonly<ArchitectureDecision>>;
+  linked: ReadonlyMap<string, LinkedEntry>;
   resolveEpicId(raw: string): string | null;
   resolveStoryId(raw: string): string | null;
 }
@@ -264,6 +299,13 @@ function buildEdges(src: EdgeSources): TraceEdge[] {
   }
   for (const d of src.decisions.values()) {
     for (const id of stringList(d.relatedRequirements)) add(d.id, req(id), 'traces');
+  }
+  for (const e of src.linked.values()) {
+    for (const id of stringList(e.data.relatedRequirements)) add(e.id, req(id), 'traces');
+    for (const s of stringList(e.data.relatedStories)) add(e.id, src.resolveStoryId(s), 'traces');
+    const epicRef = typeof e.data.relatedEpic === 'string' ? src.resolveEpicId(e.data.relatedEpic) : null;
+    const epicId = epicRef ?? e.epicId ?? null;
+    if (epicId) add(e.id, epicId, 'contains');
   }
   return edges;
 }

@@ -16,6 +16,7 @@ import { QUERY_NAMES, runQueryTool, runTraceTool, runValidateTool } from '../val
 import type { ValidationFinding } from '../validation/types';
 import { fileExistsUnder, parseRuleSettings, setValidationConfig } from '../validation/config';
 import { RULE_IDS } from '../validation/validate';
+import { RULES_ENV } from '../validation/hook-installer';
 
 export interface CliIo {
   stdout(text: string): void;
@@ -124,14 +125,26 @@ export function findWorkspaceRoot(outputFolder: string): string {
   }
 }
 
+/** Rule severities passed in by the hook launcher (what VS Code resolved), if any. */
+function rulesFromEnv(env: NodeJS.ProcessEnv, io: CliIo): unknown {
+  const text = env[RULES_ENV];
+  if (!text) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    io.stderr(`aac: ignoring ${RULES_ENV}: not valid JSON\n`);
+    return undefined;
+  }
+}
+
 /**
- * The validation config the extension would use, as far as a command line can
- * see it: rule severities from the workspace's .vscode/settings.json (user
- * settings are not visible here), and file checks against the workspace root.
+ * The validation config the extension would use: rule severities from the
+ * hook launcher (VS Code's user + workspace settings) or else the workspace's
+ * .vscode/settings.json, and file checks against the workspace root.
  */
-export function applyProjectConfig(outputFolder: string, io: CliIo): void {
+export function applyProjectConfig(outputFolder: string, io: CliIo, env: NodeJS.ProcessEnv = process.env): void {
   const root = findWorkspaceRoot(outputFolder);
-  const raw = readWorkspaceSettings(root)?.['agileagentcanvas.validation.rules'];
+  const raw = rulesFromEnv(env, io) ?? readWorkspaceSettings(root)?.['agileagentcanvas.validation.rules'];
   const { rules, ignored } = parseRuleSettings(raw, RULE_IDS);
   if (ignored.length) io.stderr(`aac: ignoring agileagentcanvas.validation.rules entries: ${ignored.join(', ')}\n`);
   setValidationConfig({ rules, fileExists: fileExistsUnder(root) });

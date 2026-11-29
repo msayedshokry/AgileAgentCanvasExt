@@ -1,7 +1,7 @@
 // ─── Unit tests: pre-commit hook / launcher text generation ─────────────────
 
 import { describe, it, expect } from 'vitest';
-import { HOOK_BEGIN, HOOK_END, buildLauncher, ensureGitignoreEntry, mergePreCommitHook } from './hook-installer';
+import { HOOK_BEGIN, HOOK_END, RULES_ENV, buildLauncher, ensureGitignoreEntry, mergePreCommitHook } from './hook-installer';
 
 describe('mergePreCommitHook', () => {
   it('creates a new hook with a shebang and the validation block', () => {
@@ -70,5 +70,22 @@ describe('ensureGitignoreEntry', () => {
   it('returns null when already ignored', () => {
     expect(ensureGitignoreEntry('dist\n.agileagentcanvas/\n')).toBeNull();
     expect(ensureGitignoreEntry('/.agileagentcanvas\n')).toBeNull();
+  });
+});
+
+describe('buildLauncher with rule severities', () => {
+  it('hands VS Code\'s severities to the CLI unless the caller set them already', () => {
+    const launcher = buildLauncher('/x/dist/aac.js', { 'unverified-requirement': 'error' });
+    const env: Record<string, string | undefined> = {};
+    const setLine = launcher.split('\n').find(l => l.includes(RULES_ENV))!;
+    new Function('process', setLine)({ env });
+    expect(JSON.parse(env[RULES_ENV]!)).toEqual({ 'unverified-requirement': 'error' });
+    const preset = { [RULES_ENV]: '{"orphan-test-case":"off"}' };
+    new Function('process', setLine)({ env: preset });
+    expect(preset[RULES_ENV]).toBe('{"orphan-test-case":"off"}');
+  });
+
+  it('adds nothing when there are no overrides', () => {
+    expect(buildLauncher('/x/dist/aac.js')).not.toContain(RULES_ENV);
   });
 });

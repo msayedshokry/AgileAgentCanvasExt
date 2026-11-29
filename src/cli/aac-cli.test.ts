@@ -5,7 +5,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { BmadArtifacts } from '../types';
-import { findOutputFolder, findWorkspaceRoot, parseArgs, runCli } from './aac-cli';
+import { applyProjectConfig, findOutputFolder, findWorkspaceRoot, parseArgs, runCli } from './aac-cli';
+import { getValidationConfig, setValidationConfig } from '../validation/config';
 
 const state = {
   projectName: 'T',
@@ -183,5 +184,16 @@ describe('findWorkspaceRoot', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('applyProjectConfig', () => {
+  it('prefers the severities the hook launcher passes (VS Code user + workspace settings)', () => {
+    const c = capture();
+    applyProjectConfig(path.join(os.tmpdir(), 'no-such-project', '.ctx'), c.io, { AAC_VALIDATION_RULES: '{"failing-test-case":"error"}' });
+    expect(getValidationConfig().rules).toEqual({ 'failing-test-case': 'error' });
+    applyProjectConfig(path.join(os.tmpdir(), 'no-such-project', '.ctx'), c.io, { AAC_VALIDATION_RULES: 'not json' });
+    expect(c.err.join('')).toContain('AAC_VALIDATION_RULES: not valid JSON');
+    setValidationConfig({});
   });
 });
