@@ -3,6 +3,10 @@
 //   artifacts change (setting `agileagentcanvas.validation.showInProblems`).
 // • Command "Validate Project": refresh + summary.
 // • Command "Install Validation Pre-commit Hook": blocks commits with errors.
+// • Next Up view: what the process says to do next (next-up-view.ts).
+// • Auto scheduler only starts stories whose prerequisites are met (scheduler-gate.ts, on by default).
+// • Quick fixes on findings: remove a broken reference, create a test case (quick-fixes.ts).
+// • Rule severities from `agileagentcanvas.validation.rules` (vscode-config.ts).
 // • On activation, an installed hook's launcher is pointed at this version
 //   of the extension (the install path changes on every update).
 
@@ -13,44 +17,23 @@ import type { ArtifactStore } from '../state/artifact-store';
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 import { validateProject } from './validate';
-import type { ValidationReport } from './types';
+import type { ValidationFinding, ValidationReport } from './types';
 import { locateArtifactIds } from './locate';
-import type { FileText } from './locate';
+import { readJsonFiles } from './artifact-files';
+import type { OutputUriGetter } from './artifact-files';
 import { LAUNCHER_FILE, buildLauncher, ensureGitignoreEntry, mergePreCommitHook } from './hook-installer';
+import { applyValidationSettings } from './vscode-config';
+import { registerNextUpView } from './next-up-view';
+import { registerSchedulerGate } from './scheduler-gate';
+import { diagnosticMessage, registerQuickFixes } from './quick-fixes';
 
 const logger = createLogger('validation');
 const REFRESH_DEBOUNCE_MS = 1000;
-/** Folders searched first when an id appears in several files. */
-const PREFERRED_FOLDERS = ['solutioning', 'planning', 'testing'];
-
-type OutputUriGetter = () => vscode.Uri | null;
-
-async function readJsonFiles(root: vscode.Uri): Promise<FileText[]> {
-  const out: FileText[] = [];
-  const walk = async (dir: vscode.Uri): Promise<void> => {
-    let entries: [string, vscode.FileType][];
-    try { entries = await vscode.workspace.fs.readDirectory(dir); } catch { return; }
-    for (const [name, type] of entries) {
-      const child = vscode.Uri.joinPath(dir, name);
-      if (type === vscode.FileType.Directory && !name.startsWith('.') && name !== 'backups') await walk(child);
-      else if (type === vscode.FileType.File && name.endsWith('.json')) {
-        const bytes = await vscode.workspace.fs.readFile(child);
-        out.push({ path: child.fsPath, text: Buffer.from(bytes).toString('utf8') });
-      }
-    }
-  };
-  await walk(root);
-  const rank = (p: string) => {
-    const rel = path.relative(root.fsPath, p).split(path.sep)[0];
-    const i = PREFERRED_FOLDERS.indexOf(rel);
-    return i < 0 ? PREFERRED_FOLDERS.length : i;
-  };
-  return out.sort((a, b) => rank(a.path) - rank(b.path) || a.path.localeCompare(b.path));
-}
-
 class ValidationDiagnostics implements vscode.Disposable {
   private readonly collection = vscode.languages.createDiagnosticCollection('agileagentcanvas-validation');
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Findings behind the diagnostics now in the Problems panel (quick fixes match against these). */
+  shownFindings: readonly ValidationFinding[] = [];
 
   constructor(
     private readonly store: ArtifactStore,
@@ -67,6 +50,7 @@ class ValidationDiagnostics implements vscode.Disposable {
   async refresh(): Promise<ValidationReport | null> {
     let report: ValidationReport;
     try {
+      applyValidationSettings(this.outputUri()); // settings or output folder may have changed
       report = validateProject(this.store.getState());
     } catch (err) {
       logger.warn(`[validation] Validation failed: ${errMsg(err)}`);
@@ -75,7 +59,7 @@ class ValidationDiagnostics implements vscode.Disposable {
     await this.afterRefresh().catch(err => logger.warn(`[validation] ${errMsg(err)}`));
     const enabled = vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('validation.showInProblems', true);
     const root = this.outputUri();
-    if (!enabled || !root) { this.collection.clear(); return report; }
+    if (!enabled || !root) { this.collection.clear(); this.shownFindings = []; return report; }
     try {
       const files = await readJsonFiles(root);
       const locations = locateArtifactIds(files, report.findings.map(f => f.artifactId));
@@ -85,13 +69,14 @@ class ValidationDiagnostics implements vscode.Disposable {
         if (!loc) continue;
         const range = new vscode.Range(loc.line, loc.column, loc.line, loc.column + 4);
         const severity = f.severity === 'error' ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning;
-        const diagnostic = new vscode.Diagnostic(range, `${f.artifactId}: ${f.message}. ${f.hint}`, severity);
+        const diagnostic = new vscode.Diagnostic(range, diagnosticMessage(f), severity);
         diagnostic.source = 'aac';
         diagnostic.code = f.ruleId;
         byFile.set(loc.path, [...(byFile.get(loc.path) ?? []), diagnostic]);
       }
       this.collection.clear();
       for (const [file, diagnostics] of byFile) this.collection.set(vscode.Uri.file(file), diagnostics);
+      this.shownFindings = report.findings;
     } catch (err) {
       logger.warn(`[validation] Could not update Problems panel: ${errMsg(err)}`);
     }
@@ -204,12 +189,15 @@ export function registerValidation(context: vscode.ExtensionContext, store: Arti
   // Runs after every validation refresh; cheap (reads recorded launchers only).
   const refreshLauncher = () => refreshInstalledLaunchers(context.globalState, cliPath);
   const diagnostics = new ValidationDiagnostics(store, outputUri, refreshLauncher);
+  applyValidationSettings(outputUri()); // before the canvas, LM tools or Done gate first validate
 
   context.subscriptions.push(
     diagnostics,
     store.onDidChangeArtifacts(() => diagnostics.scheduleRefresh()),
     vscode.workspace.onDidChangeConfiguration(e => {
-      if (e.affectsConfiguration('agileagentcanvas.validation')) diagnostics.scheduleRefresh();
+      if (e.affectsConfiguration('agileagentcanvas.validation') || e.affectsConfiguration('agileagentcanvas.outputFolder')) {
+        diagnostics.scheduleRefresh();
+      }
     }),
 
     vscode.commands.registerCommand('agileagentcanvas.validateProject', async () => {
@@ -249,5 +237,12 @@ export function registerValidation(context: vscode.ExtensionContext, store: Arti
     }),
   );
 
+  try {
+    registerNextUpView(context, store, outputUri);
+    registerSchedulerGate(context, store);
+    registerQuickFixes(context, store, outputUri, () => diagnostics.shownFindings);
+  } catch (err) {
+    logger.warn(`[validation] Next Up view, scheduler gate or quick fixes unavailable: ${errMsg(err)}`);
+  }
   diagnostics.scheduleRefresh();
 }

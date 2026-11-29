@@ -2,17 +2,19 @@
 // Checks the whole artifact graph and reports findings:
 //   errors   — the model is inconsistent (broken links, impossible statuses)
 //   warnings — gaps to fill (untested or unimplemented requirements, …)
-// Deterministic and pure, so the extension, the `aac` CLI and git hooks all
-// get the same answer.
+// Deterministic and pure (the only outside input is ValidationConfig), so the
+// extension, the `aac` CLI and git hooks all get the same answer.
 
 import type { BmadArtifacts } from '../types';
 import { COMMITTED_STATUSES, DONE_STATUSES, EPIC_NOT_READY_STATUSES, STARTED_STATUSES } from '../harness/relational-guards';
-import { blockerIds, buildProjectIndex, epicRequirementIds, looksLikeId, stringList } from './project-index';
+import { blockerIds, buildProjectIndex, epicRequirementIds, looksLikeId, storyFiles, stringList } from './project-index';
 import type { ProjectIndex } from './project-index';
-import { unimplementedRequirements, unverifiedRequirements } from './queries';
-import type { ValidationFinding, ValidationReport } from './types';
+import { failingTestCases, nfrsWithoutDecision, unimplementedRequirements, unprovenRequirements, unverifiedRequirements } from './queries';
+import { getValidationConfig, workspaceRelative } from './config';
+import type { ValidationConfig } from './config';
+import type { RuleSetting, ValidationFinding, ValidationReport, ValidationRuleId } from './types';
 
-type Rule = (index: ProjectIndex) => ValidationFinding[];
+type Rule = (index: ProjectIndex, config: ValidationConfig) => ValidationFinding[];
 
 const duplicateIds: Rule = (index) =>
   index.duplicates.map(d => ({
@@ -28,6 +30,7 @@ const danglingReferences: Rule = (index) => {
       ruleId: 'dangling-reference', severity: 'error', artifactId, artifactType,
       message: `${field} points to ${target}, which does not exist`,
       hint: `Create ${target}, or fix or remove the reference in ${artifactId}.${field}.`,
+      ref: { field, target },
     });
 
   for (const epic of index.epics.values()) {
@@ -49,6 +52,11 @@ const danglingReferences: Rule = (index) => {
     }
     if (typeof tc.storyId === 'string' && !index.resolveStoryId(tc.storyId)) dangling(tc.id, 'test-case', 'storyId', tc.storyId);
     if (typeof tc.epicId === 'string' && !index.resolveEpicId(tc.epicId)) dangling(tc.id, 'test-case', 'epicId', tc.epicId);
+  }
+  for (const d of index.decisions.values()) {
+    for (const id of stringList(d.relatedRequirements)) {
+      if (!index.requirements.has(id)) dangling(d.id, 'decision', 'relatedRequirements', id);
+    }
   }
   return findings;
 };
@@ -124,20 +132,96 @@ const orphanTestCases: Rule = (index) =>
       hint: `Set relatedRequirements (or storyId) on ${tc.id}.`,
     }));
 
+const failingTests: Rule = (index) =>
+  failingTestCases(index).map(tc => ({
+    ruleId: 'failing-test-case', severity: 'warning', artifactId: tc.id, artifactType: 'test-case',
+    message: `Test case "${tc.title ?? tc.id}" is failing`,
+    hint: `Fix the code (or the test) until ${tc.id} passes, then set its status to passed.`,
+  }));
+
+const unproven: Rule = (index) =>
+  unprovenRequirements(index).map(r => ({
+    ruleId: 'unproven-requirement', severity: 'warning', artifactId: r.id, artifactType: 'requirement',
+    message: `Requirement "${r.title}" has test cases, but none has passed`,
+    hint: `Run the test cases for ${r.id} and record the result (status passed or failed).`,
+  }));
+
+const doneWithoutCode: Rule = (index) =>
+  [...index.stories.entries()]
+    .filter(([, { story }]) => DONE_STATUSES.has(String(story.status ?? '')) && storyFiles(story).length === 0)
+    .map(([id, { story }]) => ({
+      ruleId: 'done-story-without-code', severity: 'warning', artifactId: id, artifactType: 'story',
+      message: `Story "${story.title ?? id}" is done but lists no changed files`,
+      hint: `List the files that implement ${id} in devAgentRecord.filesModified, or move it back if nothing was built.`,
+    }));
+
+/** Only runs when the caller can check the workspace (config.fileExists). */
+const missingCodeFiles: Rule = (index, config) => {
+  const exists = config.fileExists;
+  if (!exists) return [];
+  const findings: ValidationFinding[] = [];
+  for (const [id, { story }] of index.stories) {
+    for (const file of storyFiles(story)) {
+      if (exists(file.path)) continue;
+      const outside = workspaceRelative(file.path) === null;
+      findings.push({
+        ruleId: 'missing-code-file', severity: 'warning', artifactId: id, artifactType: 'story',
+        message: outside
+          ? `Lists ${file.path} as changed, but that path is outside the workspace`
+          : `Lists ${file.path} as changed, but that file is not in the workspace`,
+        hint: `Fix the path in ${id}'s devAgentRecord.filesModified, or mark the entry as deleted if the file was removed.`,
+      });
+    }
+  }
+  return findings;
+};
+
+const nfrWithoutDecision: Rule = (index) =>
+  nfrsWithoutDecision(index).map(r => ({
+    ruleId: 'nfr-without-decision', severity: 'warning', artifactId: r.id, artifactType: 'requirement',
+    message: `Non-functional requirement "${r.title}" is not addressed by any architecture decision`,
+    hint: `Add ${r.id} to the relatedRequirements of the architecture decision that addresses it, or record a new decision.`,
+  }));
+
+interface RuleDefinition {
+  id: ValidationRuleId;
+  /** Severity unless the project configures another (`off` = not reported). */
+  defaultSetting: RuleSetting;
+  check: Rule;
+}
+
 /** Rules in report order; within a severity, findings keep this order. */
-const RULES: readonly Rule[] = [
-  duplicateIds,
-  danglingReferences,
-  statusOrder,
-  unverified,
-  unimplemented,
-  epicsWithoutStories,
-  storiesWithoutAcceptanceCriteria,
-  orphanTestCases,
+const RULES: readonly RuleDefinition[] = [
+  { id: 'duplicate-id', defaultSetting: 'error', check: duplicateIds },
+  { id: 'dangling-reference', defaultSetting: 'error', check: danglingReferences },
+  { id: 'status-order', defaultSetting: 'error', check: statusOrder },
+  { id: 'unverified-requirement', defaultSetting: 'warning', check: unverified },
+  { id: 'unimplemented-requirement', defaultSetting: 'warning', check: unimplemented },
+  { id: 'epic-without-stories', defaultSetting: 'warning', check: epicsWithoutStories },
+  { id: 'story-without-acceptance-criteria', defaultSetting: 'warning', check: storiesWithoutAcceptanceCriteria },
+  { id: 'orphan-test-case', defaultSetting: 'warning', check: orphanTestCases },
+  { id: 'failing-test-case', defaultSetting: 'warning', check: failingTests },
+  { id: 'unproven-requirement', defaultSetting: 'warning', check: unproven },
+  { id: 'done-story-without-code', defaultSetting: 'warning', check: doneWithoutCode },
+  { id: 'missing-code-file', defaultSetting: 'warning', check: missingCodeFiles },
+  // Off by default: architecture files written before decisions linked to
+  // requirements would flag every NFR.
+  { id: 'nfr-without-decision', defaultSetting: 'off', check: nfrWithoutDecision },
 ];
 
-export function validateIndex(index: ProjectIndex): ValidationReport {
-  const all = RULES.flatMap(rule => rule(index));
+export const RULE_IDS: readonly ValidationRuleId[] = RULES.map(r => r.id);
+
+/** The severity a rule reports at under `config` (`off` = not run). */
+export function ruleSetting(ruleId: ValidationRuleId, config: ValidationConfig = getValidationConfig()): RuleSetting {
+  return config.rules?.[ruleId] ?? RULES.find(r => r.id === ruleId)?.defaultSetting ?? 'off';
+}
+
+export function validateIndex(index: ProjectIndex, config: ValidationConfig = getValidationConfig()): ValidationReport {
+  const all = RULES.flatMap(rule => {
+    const setting = ruleSetting(rule.id, config);
+    if (setting === 'off') return [];
+    return rule.check(index, config).map(f => ({ ...f, severity: setting }));
+  });
   const findings = [...all.filter(f => f.severity === 'error'), ...all.filter(f => f.severity === 'warning')];
   return {
     findings,
@@ -145,10 +229,10 @@ export function validateIndex(index: ProjectIndex): ValidationReport {
       error: findings.filter(f => f.severity === 'error').length,
       warning: findings.filter(f => f.severity === 'warning').length,
     },
-    artifactCount: index.requirements.size + index.epics.size + index.stories.size + index.testCases.size,
+    artifactCount: index.requirements.size + index.epics.size + index.stories.size + index.testCases.size + index.decisions.size,
   };
 }
 
-export function validateProject(state: Readonly<BmadArtifacts>): ValidationReport {
-  return validateIndex(buildProjectIndex(state));
+export function validateProject(state: Readonly<BmadArtifacts>, config: ValidationConfig = getValidationConfig()): ValidationReport {
+  return validateIndex(buildProjectIndex(state), config);
 }

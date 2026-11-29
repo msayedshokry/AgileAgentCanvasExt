@@ -1,8 +1,9 @@
 // ─── Traceability and gap queries ───────────────────────────────────────────
 // Deterministic answers over the project index (no LLM).
 
+import type { TestCase } from '../types';
 import type { ProjectIndex, RequirementEntry } from './project-index';
-import { epicRequirementIds, stringList } from './project-index';
+import { epicRequirementIds, storyFiles, stringList, testFailed, testPassed } from './project-index';
 import type { RequirementSummary, TraceRow } from './types';
 
 const INACTIVE_REQUIREMENT_STATUSES = new Set(['draft', 'deprecated', 'retired']);
@@ -54,6 +55,46 @@ export function unverifiedRequirements(index: ProjectIndex): RequirementSummary[
   const verified = verifiedRequirementIds(index);
   return [...index.requirements.values()]
     .filter(r => isActiveRequirement(r) && needsTestCase(r) && !verified.has(r.id))
+    .map(summarize);
+}
+
+/** Test cases per requirement id they verify, in project order. One pass over the test cases. */
+export function testCasesByRequirement(index: ProjectIndex): Map<string, Readonly<TestCase>[]> {
+  const out = new Map<string, Readonly<TestCase>[]>();
+  for (const tc of index.testCases.values()) {
+    for (const id of new Set(stringList(tc.relatedRequirements))) out.set(id, [...(out.get(id) ?? []), tc]);
+  }
+  return out;
+}
+
+/** Test-verified requirements that have test cases, none of which has passed. */
+export function unprovenRequirements(index: ProjectIndex): RequirementSummary[] {
+  const tests = testCasesByRequirement(index);
+  return [...index.requirements.values()]
+    .filter(r => {
+      if (!isActiveRequirement(r) || !needsTestCase(r)) return false;
+      const own = tests.get(r.id) ?? [];
+      return own.length > 0 && !own.some(testPassed);
+    })
+    .map(summarize);
+}
+
+/** Test cases whose last recorded result is a failure. */
+export function failingTestCases(index: ProjectIndex): Readonly<TestCase>[] {
+  return [...index.testCases.values()].filter(testFailed);
+}
+
+const INACTIVE_DECISION_STATUSES = new Set(['deprecated', 'superseded', 'rejected', 'draft']);
+
+/** Active non-functional requirements that no live architecture decision addresses. */
+export function nfrsWithoutDecision(index: ProjectIndex): RequirementSummary[] {
+  const addressed = new Set<string>();
+  for (const d of index.decisions.values()) {
+    if (INACTIVE_DECISION_STATUSES.has(String(d.status ?? ''))) continue;
+    for (const id of stringList(d.relatedRequirements)) addressed.add(id);
+  }
+  return [...index.requirements.values()]
+    .filter(r => r.category === 'nonFunctional' && isActiveRequirement(r) && !addressed.has(r.id))
     .map(summarize);
 }
 
@@ -113,7 +154,24 @@ export function traceElement(index: ProjectIndex, rawId: string): TraceRow[] | n
   const kind = index.kindOf(rawId);
   if (!kind) return null;
   const id = kind === 'story' ? index.resolveStoryId(rawId)! : kind === 'epic' ? index.resolveEpicId(rawId)! : rawId;
-  const rows = (direction: TraceRow['direction']) =>
+  const rows = (direction: TraceRow['direction']): TraceRow[] =>
     walk(index, id, direction).map(other => ({ direction, id: other, ...describe(index, other) }));
-  return [...rows('upstream'), ...rows('downstream')];
+  const downstream = rows('downstream');
+  return [...rows('upstream'), ...downstream, ...fileRows(index, [id, ...downstream.map(r => r.id)])];
+}
+
+/** Files changed by the stories among `ids` — the code that implements them. */
+function fileRows(index: ProjectIndex, ids: readonly string[]): TraceRow[] {
+  const seen = new Set<string>();
+  const out: TraceRow[] = [];
+  for (const id of ids) {
+    const entry = index.stories.get(id);
+    if (!entry) continue;
+    for (const file of storyFiles(entry.story)) {
+      if (seen.has(file.path)) continue;
+      seen.add(file.path);
+      out.push({ direction: 'downstream', id: file.path, type: 'file', status: file.action, title: file.description || `changed by ${id}` });
+    }
+  }
+  return out;
 }

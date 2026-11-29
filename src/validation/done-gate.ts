@@ -1,14 +1,26 @@
 // ─── "Validation clean before Done" policy ──────────────────────────────────
 // A story may only move to done/complete when project validation reports no
-// errors on it and every requirement it implements has a test case verifying
-// it. Opt-in via `agileagentcanvas.harness.doneRequiresValidation`.
+// errors on it, every requirement it implements has a test case verifying
+// it, and none of its tests (or its requirements' tests) is failing. A check
+// whose rule the project turned off is skipped. Opt-in via
+// `agileagentcanvas.harness.doneRequiresValidation`.
 
 import type { HarnessPolicy } from '../harness/policy-engine';
 import type { BmadArtifacts, Story } from '../types';
 import { DONE_STATUSES } from '../harness/relational-guards';
-import { buildProjectIndex } from './project-index';
+import { buildProjectIndex, stringList, testFailed } from './project-index';
+import type { ProjectIndex } from './project-index';
 import { unverifiedRequirements } from './queries';
-import { validateIndex } from './validate';
+import { ruleSetting, validateIndex } from './validate';
+
+/** Failing test cases that verify the story itself or one of its requirements. */
+function failingTestsOf(index: ProjectIndex, storyId: string, refs: ReadonlySet<string>): string[] {
+  return [...index.testCases.values()]
+    .filter(tc => testFailed(tc) && (
+      (typeof tc.storyId === 'string' && index.resolveStoryId(tc.storyId) === storyId)
+      || stringList(tc.relatedRequirements).some(id => refs.has(id))))
+    .map(tc => `Test case ${tc.id} ("${tc.title ?? tc.id}") is failing`);
+}
 
 /**
  * The project as it will be after the save: the stored story replaced by the
@@ -43,12 +55,13 @@ export function createDoneGatePolicy(isEnabled: () => boolean): HarnessPolicy {
         .filter(f => f.severity === 'error' && f.artifactId === ctx.artifactId)
         .map(f => f.message);
 
-      const refs = new Set((ctx.artifact?.requirementRefs as unknown[] | undefined ?? []).filter((r): r is string => typeof r === 'string'));
-      const untested = unverifiedRequirements(index)
+      const refs = new Set(stringList(ctx.artifact?.requirementRefs));
+      const untested = ruleSetting('unverified-requirement') === 'off' ? [] : unverifiedRequirements(index)
         .filter(r => refs.has(r.id))
         .map(r => `Requirement ${r.id} ("${r.title}") has no test case verifying it`);
+      const failing = ruleSetting('failing-test-case') === 'off' ? [] : failingTestsOf(index, ctx.artifactId, refs);
 
-      const failures = [...ownErrors, ...untested];
+      const failures = [...new Set([...ownErrors, ...untested, ...failing])];
       return failures.length ? failures : null;
     },
   };

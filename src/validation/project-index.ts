@@ -1,7 +1,7 @@
 // ─── Project index ──────────────────────────────────────────────────────────
 // A read-only view over BmadArtifacts for validation and traceability:
-// every requirement, epic, story and test case by id, plus the "traces to"
-// edges between them. Pure: no VS Code, no file system.
+// every requirement, epic, story, test case and architecture decision by id,
+// plus the "traces to" edges between them. Pure: no VS Code, no file system.
 //
 // Edges point from the more concrete element to the one it traces to:
 //   epic → requirement        (functionalRequirements / nonFunctional / additional, requirement.relatedEpics)
@@ -9,8 +9,9 @@
 //   story → requirement       (requirementRefs, requirement.relatedStories)
 //   test case → requirement   (relatedRequirements)
 //   test case → story / epic  (storyId / epicId)
+//   decision → requirement    (architecture decision relatedRequirements)
 
-import type { BmadArtifacts, Epic, Story, TestCase } from '../types';
+import type { ArchitectureDecision, BmadArtifacts, Epic, Story, TestCase } from '../types';
 import type { ArtifactLookup } from '../harness/relational-guards';
 import type { ArtifactKind } from './types';
 
@@ -50,6 +51,7 @@ export interface ProjectIndex {
   epics: ReadonlyMap<string, Readonly<Epic>>;
   stories: ReadonlyMap<string, StoryEntry>;
   testCases: ReadonlyMap<string, Readonly<TestCase>>;
+  decisions: ReadonlyMap<string, Readonly<ArchitectureDecision>>;
   edges: readonly TraceEdge[];
   /** Epic or story ids defined more than once (only the first is indexed). */
   duplicates: readonly DuplicateId[];
@@ -69,6 +71,57 @@ export function looksLikeId(value: unknown): value is string {
 /** The string entries of `value` if it is an array; [] for anything else. */
 export function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+/** Test statuses that mean the test ran green / red (both spellings occur). */
+const PASSED_TEST_STATUSES = new Set(['passed', 'pass', 'passing']);
+const FAILED_TEST_STATUSES = new Set(['failed', 'fail', 'failing']);
+
+const testStatus = (tc: Readonly<TestCase>) => String(tc.status ?? '').trim().toLowerCase();
+
+export function testPassed(tc: Readonly<TestCase>): boolean {
+  return PASSED_TEST_STATUSES.has(testStatus(tc));
+}
+
+export function testFailed(tc: Readonly<TestCase>): boolean {
+  return FAILED_TEST_STATUSES.has(testStatus(tc));
+}
+
+/** File actions meaning the file is gone (LLM-written records vary the wording). */
+const REMOVED_FILE_ACTIONS = new Set(['deleted', 'delete', 'removed', 'remove']);
+
+export interface StoryFile {
+  path: string;
+  action: string;
+  description: string;
+}
+
+/** Files a story's dev record lists as created/modified/renamed (deleted ones excluded). */
+export function storyFiles(story: Readonly<Story>): StoryFile[] {
+  const list = story.devAgentRecord?.filesModified;
+  if (!Array.isArray(list)) return [];
+  const out: StoryFile[] = [];
+  for (const entry of list as unknown[]) {
+    const file: { path?: unknown; action?: unknown; description?: unknown } | null =
+      typeof entry === 'string' ? { path: entry } : entry && typeof entry === 'object' ? entry : null;
+    const filePath = typeof file?.path === 'string' ? file.path.trim() : '';
+    if (!filePath) continue;
+    const action = typeof file?.action === 'string' ? file.action.trim().toLowerCase() : '';
+    if (REMOVED_FILE_ACTIONS.has(action)) continue;
+    const description = typeof file?.description === 'string' ? file.description : '';
+    out.push({ path: filePath, action, description });
+  }
+  return out;
+}
+
+function indexDecisions(state: Readonly<BmadArtifacts>): Map<string, ArchitectureDecision> {
+  const list = (state.architecture as { decisions?: unknown } | undefined)?.decisions;
+  const out = new Map<string, ArchitectureDecision>();
+  if (!Array.isArray(list)) return out;
+  for (const d of list as ArchitectureDecision[]) {
+    if (typeof d?.id === 'string' && d.id && !out.has(d.id)) out.set(d.id, d);
+  }
+  return out;
 }
 
 function indexRequirements(state: Readonly<BmadArtifacts>): Map<string, RequirementEntry> {
@@ -118,6 +171,7 @@ export function buildProjectIndex(state: Readonly<BmadArtifacts>): ProjectIndex 
   }
   const stories = indexStories([...epics.values()], duplicates);
   const testCases = new Map((state.testCases ?? []).filter(t => t?.id).map(t => [t.id, t] as const));
+  const decisions = indexDecisions(state);
 
   const resolveEpicId = (raw: string): string | null => {
     if (epics.has(raw)) return raw;
@@ -135,10 +189,11 @@ export function buildProjectIndex(state: Readonly<BmadArtifacts>): ProjectIndex 
     if (testCases.has(id)) return 'test-case';
     if (resolveStoryId(id)) return 'story';
     if (resolveEpicId(id)) return 'epic';
+    if (decisions.has(id)) return 'decision';
     return null;
   };
 
-  const edges = buildEdges({ requirements, epics, stories, testCases, resolveEpicId, resolveStoryId });
+  const edges = buildEdges({ requirements, epics, stories, testCases, decisions, resolveEpicId, resolveStoryId });
 
   const lookup: ArtifactLookup = (id) => {
     const req = requirements.get(id);
@@ -151,10 +206,12 @@ export function buildProjectIndex(state: Readonly<BmadArtifacts>): ProjectIndex 
     const epicId = resolveEpicId(id);
     if (epicId) return { type: 'epic', artifact: epics.get(epicId) as unknown as Record<string, unknown> };
     const tc = testCases.get(id);
-    return tc ? { type: 'test-case', artifact: tc as unknown as Record<string, unknown> } : null;
+    if (tc) return { type: 'test-case', artifact: tc as unknown as Record<string, unknown> };
+    const decision = decisions.get(id);
+    return decision ? { type: 'decision', artifact: decision as unknown as Record<string, unknown> } : null;
   };
 
-  return { requirements, epics, stories, testCases, edges, duplicates, kindOf, resolveEpicId, resolveStoryId, lookup };
+  return { requirements, epics, stories, testCases, decisions, edges, duplicates, kindOf, resolveEpicId, resolveStoryId, lookup };
 }
 
 interface EdgeSources {
@@ -162,6 +219,7 @@ interface EdgeSources {
   epics: ReadonlyMap<string, Readonly<Epic>>;
   stories: ReadonlyMap<string, StoryEntry>;
   testCases: ReadonlyMap<string, Readonly<TestCase>>;
+  decisions: ReadonlyMap<string, Readonly<ArchitectureDecision>>;
   resolveEpicId(raw: string): string | null;
   resolveStoryId(raw: string): string | null;
 }
@@ -203,6 +261,9 @@ function buildEdges(src: EdgeSources): TraceEdge[] {
     if (typeof tc.storyId === 'string') add(tc.id, src.resolveStoryId(tc.storyId), 'traces');
     const epicId = tc.epicId ?? tc.epicInfo?.epicId;
     if (typeof epicId === 'string') add(tc.id, src.resolveEpicId(epicId), 'contains');
+  }
+  for (const d of src.decisions.values()) {
+    for (const id of stringList(d.relatedRequirements)) add(d.id, req(id), 'traces');
   }
   return edges;
 }

@@ -39,6 +39,9 @@ export interface SchedulerEvents {
 
 export type StoryRunner = (storyId: string) => Promise<boolean>;
 
+/** Extra say over which ready stories may start (e.g. the process's next-up rules). */
+export type StoryEligibility = (storyId: string) => boolean;
+
 const PRIORITY_ORDER: Record<string, number> = {
   'P0': 0, 'P1': 1, 'P2': 2, 'P3': 3,
   'must-have': 4, 'should-have': 5, 'could-have': 6, "won't-have": 7,
@@ -65,6 +68,7 @@ export class AutoScheduler extends EventEmitter {
   private storyFailures = new Map<string, { count: number; retryAfter: number }>();
   /** Audit gap #50 — per-story pause map. Stories here are skipped by pickNext() and persist across restarts. */
   private pausedStoryIds: Map<string, { reason?: string; pausedAt: number }> = new Map();
+  private isEligible: StoryEligibility | null = null;
 
   /** P1 #6: why the scheduler last entered the `paused` state. Reset on start/resume. */
   private pauseReason: PauseReason = 'user';
@@ -79,6 +83,11 @@ export class AutoScheduler extends EventEmitter {
 
   setStories(stories: SchedulerStory[]): void {
     this.stories = stories;
+  }
+
+  /** Only start stories this accepts (null = no extra check). */
+  setEligibility(check: StoryEligibility | null): void {
+    this.isEligible = check;
   }
 
   /** Restore in-progress IDs (for state persistence). */
@@ -250,6 +259,7 @@ export class AutoScheduler extends EventEmitter {
         // Failed stories wait out their back-off instead of being re-picked
         // immediately (each run can take many minutes and real spend).
         && (this.storyFailures.get(s.id)?.retryAfter ?? 0) <= now
+        && this.eligible(s.id)
       )
       .sort((a, b) => {
         const pa = PRIORITY_ORDER[a.priority ?? ''] ?? 99;
@@ -258,6 +268,17 @@ export class AutoScheduler extends EventEmitter {
         return a.id.localeCompare(b.id);
       });
     return ready[0] ?? null;
+  }
+
+  /** A throwing eligibility check never stops the scheduler: the story stays eligible. */
+  private eligible(storyId: string): boolean {
+    if (!this.isEligible) return true;
+    try {
+      return this.isEligible(storyId);
+    } catch (err) {
+      logger.warn('Scheduler: eligibility check failed — ignoring it', { storyId, error: String(err) });
+      return true;
+    }
   }
 
   /**

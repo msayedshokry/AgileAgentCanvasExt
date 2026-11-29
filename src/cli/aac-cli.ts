@@ -3,7 +3,7 @@
 // (Claude Code, Cursor, OpenCode, …) and for git hooks:
 //
 //   aac validate [--severity error|warning] [--rule <id>] [--fail-on error|warning|never] [--json]
-//   aac query <unverified-requirements|unimplemented-requirements> [--json]
+//   aac query <next-up|unverified-requirements|unproven-requirements|unimplemented-requirements> [--role <role>] [--json]
 //   aac trace <id> [--json]
 //   common: --folder <artifacts folder>   (default: found from the current directory)
 //
@@ -14,6 +14,8 @@ import * as path from 'path';
 import type { BmadArtifacts } from '../types';
 import { QUERY_NAMES, runQueryTool, runTraceTool, runValidateTool } from '../validation/tool-handlers';
 import type { ValidationFinding } from '../validation/types';
+import { fileExistsUnder, parseRuleSettings, setValidationConfig } from '../validation/config';
+import { RULE_IDS } from '../validation/validate';
 
 export interface CliIo {
   stdout(text: string): void;
@@ -36,12 +38,14 @@ Commands:
       --rule <id>          Only show one rule (e.g. unverified-requirement)
       --fail-on <level>    Exit 1 on: error (default), warning, or never
   query <name>             ${QUERY_NAMES.join(' | ')}
-      --role <role>        next-up only: one role's work (analyst, pm, tester, dev, reviewer)
+      --role <role>        next-up only: one role's work (analyst, pm, architect, tester, dev, reviewer)
   trace <id>               Everything an element traces to (upstream) and from (downstream)
 
 Options:
   --folder <path>          Artifacts folder (default: .agileagentcanvas-context found from here up)
   --json                   Machine-readable output
+
+Rule severities come from "agileagentcanvas.validation.rules" in .vscode/settings.json.
 `;
 
 const DEFAULT_FOLDERS = ['.agileagentcanvas-context', '_bmad-output'];
@@ -90,16 +94,47 @@ export function stripJsonc(text: string): string {
   return out;
 }
 
-function configuredOutputFolder(dir: string): string | null {
+/** The workspace settings in `dir`/.vscode/settings.json, or null if absent or unreadable. */
+function readWorkspaceSettings(dir: string): Record<string, unknown> | null {
   const settingsPath = path.join(dir, '.vscode', 'settings.json');
   if (!fs.existsSync(settingsPath)) return null;
   try {
-    const text = stripJsonc(fs.readFileSync(settingsPath, 'utf8'));
-    const value = (JSON.parse(text) as Record<string, unknown>)['agileagentcanvas.outputFolder'];
-    return typeof value === 'string' && value ? path.resolve(dir, value) : null;
+    const parsed: unknown = JSON.parse(stripJsonc(fs.readFileSync(settingsPath, 'utf8')));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
   } catch {
-    return null; // unreadable settings: fall back to the default folder names
+    return null; // unreadable settings: fall back to defaults
   }
+}
+
+function configuredOutputFolder(dir: string): string | null {
+  const value = readWorkspaceSettings(dir)?.['agileagentcanvas.outputFolder'];
+  return typeof value === 'string' && value ? path.resolve(dir, value) : null;
+}
+
+/**
+ * The workspace the artifacts folder belongs to: the nearest folder at or
+ * above it holding .vscode/settings.json or .git (the artifacts folder may be
+ * nested, e.g. docs/aac), else the artifacts folder's parent.
+ */
+export function findWorkspaceRoot(outputFolder: string): string {
+  const start = path.dirname(path.resolve(outputFolder));
+  for (let dir = start; ; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, '.vscode', 'settings.json')) || fs.existsSync(path.join(dir, '.git'))) return dir;
+    if (path.dirname(dir) === dir) return start;
+  }
+}
+
+/**
+ * The validation config the extension would use, as far as a command line can
+ * see it: rule severities from the workspace's .vscode/settings.json (user
+ * settings are not visible here), and file checks against the workspace root.
+ */
+export function applyProjectConfig(outputFolder: string, io: CliIo): void {
+  const root = findWorkspaceRoot(outputFolder);
+  const raw = readWorkspaceSettings(root)?.['agileagentcanvas.validation.rules'];
+  const { rules, ignored } = parseRuleSettings(raw, RULE_IDS);
+  if (ignored.length) io.stderr(`aac: ignoring agileagentcanvas.validation.rules entries: ${ignored.join(', ')}\n`);
+  setValidationConfig({ rules, fileExists: fileExistsUnder(root) });
 }
 
 /** Find the artifacts folder from `start` upwards, stopping at `stopAt` (inclusive) or the root. */
@@ -198,5 +233,6 @@ export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLo
     io.stderr(`Could not load artifacts from ${folder}: ${err instanceof Error ? err.message : String(err)}\n`);
     return 2;
   }
+  applyProjectConfig(folder, io);
   return command(state, args, io);
 }

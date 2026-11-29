@@ -186,6 +186,7 @@ Search the web: "{{technology}} production readiness"
 - Rationale: {{user_reasoning_or_default}}
 - Affects: {{components_or_epics}}
 - Provided by Starter: {{yes_if_from_starter}}
+- Addresses: {{requirement_ids}} — the ids of the requirements this decision serves (e.g. NFR-2, FR-4). In the JSON architecture artifact, store them in the decision's `relatedRequirements` array so project validation can trace each non-functional requirement to the decision that addresses it.
 
 ### 4. Check for Cascading Implications
 

@@ -50,4 +50,18 @@ describe('AutoScheduler — failed-story back-off', () => {
     s.recordOutcome('S-1', true, 0);
     expect(s.getFailureCount('S-1')).toBe(0);
   });
+
+  it('skips stories the eligibility check rejects, and ignores a check that throws', () => {
+    const s = new AutoScheduler(60_000, 3);
+    s.setStories([
+      { id: 'S-1', status: 'ready-for-dev', priority: 'P0' },
+      { id: 'S-2', status: 'ready-for-dev', priority: 'P1' },
+    ]);
+    s.setEligibility(id => id !== 'S-1');
+    expect(s.pickNext()?.id).toBe('S-2');
+    s.setEligibility(() => { throw new Error('broken'); });
+    expect(s.pickNext()?.id).toBe('S-1');
+    s.setEligibility(null);
+    expect(s.pickNext()?.id).toBe('S-1');
+  });
 });

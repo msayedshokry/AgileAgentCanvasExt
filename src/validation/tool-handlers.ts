@@ -5,7 +5,7 @@
 
 import type { BmadArtifacts } from '../types';
 import { buildProjectIndex } from './project-index';
-import { traceElement, unimplementedRequirements, unverifiedRequirements } from './queries';
+import { traceElement, unimplementedRequirements, unprovenRequirements, unverifiedRequirements } from './queries';
 import { validateIndex } from './validate';
 import { nextUp, PROCESS_ROLES } from './next-up';
 import type { NextUpRow } from './next-up';
@@ -56,13 +56,13 @@ export type TraceOutput = { ok: true; id: string; rows: TraceRow[] } | ToolFailu
 
 export function runTraceTool(state: Readonly<BmadArtifacts>, input: { id?: string }): TraceOutput {
   const id = typeof input.id === 'string' ? input.id.trim() : '';
-  if (!id) return { ok: false, reason: 'missing_id', message: 'Provide the id of a requirement, epic, story or test case to trace.' };
+  if (!id) return { ok: false, reason: 'missing_id', message: 'Provide the id of a requirement, epic, story, test case or decision to trace.' };
   const rows = traceElement(buildProjectIndex(state), id);
-  if (!rows) return { ok: false, reason: 'not_found', message: `No requirement, epic, story or test case has id "${id}"` };
+  if (!rows) return { ok: false, reason: 'not_found', message: `No requirement, epic, story, test case or decision has id "${id}"` };
   return { ok: true, id, rows };
 }
 
-export const QUERY_NAMES = ['next-up', 'unverified-requirements', 'unimplemented-requirements'] as const;
+export const QUERY_NAMES = ['next-up', 'unverified-requirements', 'unproven-requirements', 'unimplemented-requirements'] as const;
 export type QueryName = typeof QUERY_NAMES[number];
 
 export type QueryOutput =
@@ -81,6 +81,6 @@ export function runQueryTool(state: Readonly<BmadArtifacts>, input: { name?: str
   }
   const index = buildProjectIndex(state);
   if (name === 'next-up') return { ok: true, name, rows: nextUp(index, { role }) };
-  const rows = name === 'unverified-requirements' ? unverifiedRequirements(index) : unimplementedRequirements(index);
-  return { ok: true, name, rows };
+  const query = { 'unverified-requirements': unverifiedRequirements, 'unproven-requirements': unprovenRequirements, 'unimplemented-requirements': unimplementedRequirements }[name];
+  return { ok: true, name, rows: query(index) };
 }

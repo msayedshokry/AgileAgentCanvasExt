@@ -15,7 +15,7 @@ description: 'Find the gaps project validation reports and write the missing tes
 - The validation engine is the same everywhere:
   - **In VS Code (Copilot Chat):** call the `agileagentcanvas_validate`, `agileagentcanvas_validation_query` and `agileagentcanvas_trace` tools.
   - **In any other harness:** run the bundled CLI from the project root:
-    `node "{bmad-path}/../../dist/aac.js" validate` — also `query unverified-requirements`, `trace <id>`, and `--json` for structured output.
+    `node "{bmad-path}/../../dist/aac.js" validate` — also `query unverified-requirements`, `query unproven-requirements` (tests exist but none has passed), `trace <id>`, and `--json` for structured output.
 - Validation is read-only. You change the project only by editing artifact files.
 
 ## Steps

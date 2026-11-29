@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { BmadArtifacts } from '../types';
-import { findOutputFolder, parseArgs, runCli } from './aac-cli';
+import { findOutputFolder, findWorkspaceRoot, parseArgs, runCli } from './aac-cli';
 
 const state = {
   projectName: 'T',
@@ -15,7 +15,7 @@ const state = {
     id: 'EPIC-1', title: 'Ordering', status: 'in-progress', functionalRequirements: ['FR-1', 'FR-2'],
     stories: [{ id: 'S-1.1', title: 'Place order', status: 'in-progress', acceptanceCriteria: [{ id: 'AC-1' }], requirementRefs: ['FR-1'] }],
   }],
-  testCases: [{ id: 'TC-1', title: 'Order two products', relatedRequirements: ['FR-1'] }],
+  testCases: [{ id: 'TC-1', title: 'Order two products', status: 'passed', relatedRequirements: ['FR-1'] }],
 } as unknown as BmadArtifacts;
 
 function capture() {
@@ -96,7 +96,7 @@ describe('runCli', () => {
     const broken = { ...state, epics: [{ ...state.epics![0], status: 'draft' }] } as BmadArtifacts;
     expect(await runCli(['validate', '--folder', 'p'], capture().io, loader(broken))).toBe(1);
 
-    const clean = { ...state, testCases: [...state.testCases!, { id: 'TC-2', title: 'Refund', relatedRequirements: ['FR-2'] }] } as BmadArtifacts;
+    const clean = { ...state, testCases: [...state.testCases!, { id: 'TC-2', title: 'Refund', status: 'passed', relatedRequirements: ['FR-2'] }] } as BmadArtifacts;
     const c = capture();
     expect(await runCli(['validate', '--folder', 'p'], c.io, loader(clean))).toBe(0);
     expect(c.out.join('')).toContain('clean');
@@ -113,7 +113,7 @@ describe('runCli', () => {
     expect(await runCli(['query', 'next-up', '--folder', 'p'], c.io, loader(state))).toBe(0);
     const text = c.out.join('');
     expect(text).toMatch(/^rank\s+role\s+gap\s+id\s+title/m);
-    expect(text).toMatch(/5\s+tester\s+design the tests\s+FR-2\s+Refund/);
+    expect(text).toMatch(/7\s+tester\s+design the tests\s+FR-2\s+Refund/);
     const t = capture();
     await runCli(['query', 'next-up', '--role', 'tester', '--folder', 'p'], t.io, loader(state));
     expect(t.out.join('')).toContain('(1 row)');
@@ -141,5 +141,47 @@ describe('runCli', () => {
     const d = capture();
     expect(await runCli(['validate', '--folder', 'p'], d.io, failing)).toBe(2);
     expect(d.err.join('')).toContain('boom');
+  });
+});
+
+describe('runCli project config', () => {
+  let dir: string;
+  beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-cli-config-')); });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it('uses rule severities from .vscode/settings.json and checks listed files against the project folder', async () => {
+    fs.mkdirSync(path.join(dir, '.vscode'));
+    fs.writeFileSync(path.join(dir, '.vscode', 'settings.json'), JSON.stringify({
+      'agileagentcanvas.validation.rules': { 'unverified-requirement': 'error', 'no-such-rule': 'off' },
+    }));
+    fs.mkdirSync(path.join(dir, 'src'));
+    fs.writeFileSync(path.join(dir, 'src', 'order.ts'), '');
+    const epic = state.epics![0];
+    const withFiles = {
+      ...state,
+      epics: [{ ...epic, stories: [{ ...epic.stories[0], devAgentRecord: { filesModified: ['src/order.ts', 'src/gone.ts'] } }] }],
+    } as BmadArtifacts;
+    const c = capture();
+    const code = await runCli(['validate', '--folder', path.join(dir, '.agileagentcanvas-context')], c.io, loader(withFiles));
+    expect(code).toBe(1);
+    const text = c.out.join('');
+    expect(text).toContain('error    unverified-requirement  FR-2');
+    expect(text).toContain('missing-code-file  S-1.1  Lists src/gone.ts as changed');
+    expect(text).not.toContain('src/order.ts as changed');
+    expect(c.err.join('')).toContain('ignoring agileagentcanvas.validation.rules entries: no-such-rule');
+  });
+});
+
+describe('findWorkspaceRoot', () => {
+  it('finds the workspace above a nested artifacts folder', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-root-'));
+    try {
+      fs.mkdirSync(path.join(dir, '.vscode'));
+      fs.writeFileSync(path.join(dir, '.vscode', 'settings.json'), '{}');
+      fs.mkdirSync(path.join(dir, 'docs', 'aac'), { recursive: true });
+      expect(findWorkspaceRoot(path.join(dir, 'docs', 'aac'))).toBe(dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

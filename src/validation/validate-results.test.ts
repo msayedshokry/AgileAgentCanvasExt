@@ -1,0 +1,203 @@
+// ─── Unit tests: test results, code links, decisions, rule severities ───────
+
+import { describe, it, expect, afterEach } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
+import type { BmadArtifacts } from '../types';
+import { RULE_IDS, validateProject } from './validate';
+import { buildProjectIndex } from './project-index';
+import { traceElement } from './queries';
+import { fileExistsUnder, parseRuleSettings, setValidationConfig, workspaceRelative } from './config';
+import type { ValidationConfig } from './config';
+import { QUERY_NAMES } from './tool-handlers';
+import { PROCESS_ROLES } from './next-up';
+
+type Loose = Record<string, unknown>;
+const ac = [{ id: 'AC-1' }];
+
+function project(parts: { story?: Loose; tests?: Loose[]; nonFunctional?: Loose[]; decisions?: Loose[] } = {}): BmadArtifacts {
+  return {
+    projectName: 'T',
+    currentStep: 'vision',
+    requirements: { functional: [{ id: 'FR-1', title: 'Order' }], nonFunctional: parts.nonFunctional ?? [], additional: [] },
+    epics: [{
+      id: 'EPIC-1', title: 'Ordering', status: 'in-progress', functionalRequirements: ['FR-1'],
+      nonFunctionalRequirements: (parts.nonFunctional ?? []).map(r => r.id),
+      stories: [{ id: 'S-1.1', title: 'Place order', status: 'in-progress', acceptanceCriteria: ac, requirementRefs: ['FR-1'], ...parts.story }],
+    }],
+    testCases: parts.tests ?? [{ id: 'TC-1', title: 'Order two', status: 'passed', relatedRequirements: ['FR-1'] }],
+    architecture: { decisions: parts.decisions ?? [] },
+  } as unknown as BmadArtifacts;
+}
+
+function ruleIds(state: BmadArtifacts, config: ValidationConfig = {}): string[] {
+  return validateProject(state, config).findings.map(f => `${f.severity}:${f.ruleId}:${f.artifactId}`);
+}
+
+afterEach(() => setValidationConfig({}));
+
+describe('test results', () => {
+  it('warns about a failing test case, in either spelling', () => {
+    expect(ruleIds(project({ tests: [{ id: 'TC-1', title: 'T', status: 'failed', relatedRequirements: ['FR-1'] }] })))
+      .toContain('warning:failing-test-case:TC-1');
+    expect(ruleIds(project({ tests: [{ id: 'TC-1', title: 'T', status: 'FAIL', relatedRequirements: ['FR-1'] }] })))
+      .toContain('warning:failing-test-case:TC-1');
+  });
+
+  it('warns when a requirement has tests but none has passed', () => {
+    const tests = [
+      { id: 'TC-1', title: 'T', status: 'draft', relatedRequirements: ['FR-1'] },
+      { id: 'TC-2', title: 'T', status: 'failed', relatedRequirements: ['FR-1'] },
+    ];
+    expect(ruleIds(project({ tests }))).toEqual(['warning:failing-test-case:TC-2', 'warning:unproven-requirement:FR-1']);
+  });
+
+  it('counts a requirement as proven once any of its tests passed ("pass" too)', () => {
+    const tests = [
+      { id: 'TC-1', title: 'T', status: 'pass', relatedRequirements: ['FR-1'] },
+      { id: 'TC-2', title: 'T', status: 'draft', relatedRequirements: ['FR-1'] },
+    ];
+    expect(ruleIds(project({ tests }))).toEqual([]);
+  });
+});
+
+describe('code links', () => {
+  it('warns when a done story lists no changed files', () => {
+    expect(ruleIds(project({ story: { status: 'done' } }))).toEqual(['warning:done-story-without-code:S-1.1']);
+    expect(ruleIds(project({ story: { status: 'done', devAgentRecord: { filesModified: [{ path: 'old.ts', action: 'deleted' }] } } })))
+      .toEqual(['warning:done-story-without-code:S-1.1']);
+    expect(ruleIds(project({ story: { status: 'done', devAgentRecord: { filesModified: ['src/order.ts'] } } }))).toEqual([]);
+  });
+
+  it('checks listed files against the workspace only when it can', () => {
+    const state = project({ story: { devAgentRecord: { filesModified: ['src/order.ts', { path: 'src/gone.ts', action: 'modified' }] } } });
+    expect(ruleIds(state)).toEqual([]);
+    const report = validateProject(state, { fileExists: p => p === 'src/order.ts' });
+    expect(report.findings.map(f => `${f.ruleId}:${f.artifactId}:${f.message}`)).toEqual([
+      'missing-code-file:S-1.1:Lists src/gone.ts as changed, but that file is not in the workspace',
+    ]);
+  });
+
+  it("traces a requirement down to the files its stories changed", () => {
+    const state = project({ story: { devAgentRecord: { filesModified: [{ path: 'src/order.ts', action: 'created', description: 'Order service' }] } } });
+    const rows = traceElement(buildProjectIndex(state), 'FR-1')!;
+    expect(rows.filter(r => r.type === 'file')).toEqual([
+      { direction: 'downstream', id: 'src/order.ts', type: 'file', status: 'created', title: 'Order service' },
+    ]);
+  });
+});
+
+describe('architecture decisions', () => {
+  const nfr = [{ id: 'NFR-1', title: 'Fast', verificationMethod: 'analysis' }];
+
+  it('errors on a decision that names a requirement that does not exist', () => {
+    const decisions = [{ id: 'ADR-1', title: 'Cache', status: 'accepted', relatedRequirements: ['NFR-9'] }];
+    expect(ruleIds(project({ decisions }))).toEqual(['error:dangling-reference:ADR-1']);
+  });
+
+  it('reports NFRs without a decision only when the rule is turned on', () => {
+    const decisions = [{ id: 'ADR-1', title: 'Cache', status: 'superseded', relatedRequirements: ['NFR-1'] }];
+    expect(ruleIds(project({ nonFunctional: nfr, decisions }))).toEqual([]);
+    expect(ruleIds(project({ nonFunctional: nfr, decisions }), { rules: { 'nfr-without-decision': 'warning' } }))
+      .toEqual(['warning:nfr-without-decision:NFR-1']);
+    const accepted = [{ ...decisions[0], status: 'accepted' }];
+    expect(ruleIds(project({ nonFunctional: nfr, decisions: accepted }), { rules: { 'nfr-without-decision': 'warning' } })).toEqual([]);
+  });
+
+  it('traces an NFR to its decision and back', () => {
+    const decisions = [{ id: 'ADR-1', title: 'Cache', status: 'accepted', relatedRequirements: ['NFR-1'] }];
+    const index = buildProjectIndex(project({ nonFunctional: nfr, decisions }));
+    expect(traceElement(index, 'NFR-1')!.map(r => `${r.direction} ${r.id} ${r.type}`)).toContain('downstream ADR-1 decision');
+    expect(traceElement(index, 'ADR-1')!.map(r => `${r.direction} ${r.id}`)).toEqual(['upstream NFR-1']);
+  });
+});
+
+describe('rule severities', () => {
+  const failing = project({ tests: [{ id: 'TC-1', title: 'T', status: 'failed', relatedRequirements: ['FR-1'] }] });
+
+  it('raises, lowers or turns off a rule', () => {
+    expect(ruleIds(failing, { rules: { 'failing-test-case': 'error' } })).toEqual([
+      'error:failing-test-case:TC-1', 'warning:unproven-requirement:FR-1',
+    ]);
+    expect(ruleIds(failing, { rules: { 'failing-test-case': 'off', 'unproven-requirement': 'off' } })).toEqual([]);
+  });
+
+  it('uses the current config when none is passed', () => {
+    setValidationConfig({ rules: { 'unproven-requirement': 'off' } });
+    expect(validateProject(failing).findings.map(f => f.ruleId)).toEqual(['failing-test-case']);
+  });
+
+  it('parses settings, keeping valid entries and naming the rest', () => {
+    expect(parseRuleSettings({ 'failing-test-case': 'error', 'no-such-rule': 'off', 'orphan-test-case': 'loud' }, RULE_IDS)).toEqual({
+      rules: { 'failing-test-case': 'error' },
+      ignored: ['no-such-rule', 'orphan-test-case'],
+    });
+    expect(parseRuleSettings(['error'], RULE_IDS)).toEqual({ rules: {}, ignored: [] });
+  });
+});
+
+describe('package.json stays in step with the code', () => {
+  type Schema = { properties?: Record<string, Schema>; enum?: string[] };
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as {
+    contributes: {
+      configuration: { properties: Record<string, Schema> } | Array<{ properties: Record<string, Schema> }>;
+      languageModelTools: Array<{ name: string; inputSchema: Schema }>;
+    };
+  };
+  const tool = (name: string) => pkg.contributes.languageModelTools.find(t => t.name === name)!.inputSchema.properties!;
+
+  it('the validation.rules setting lists exactly the rules validation knows', () => {
+    const sections = [pkg.contributes.configuration].flat();
+    const setting = sections.map(c => c.properties['agileagentcanvas.validation.rules']).find(Boolean);
+    expect(Object.keys(setting?.properties ?? {})).toEqual([...RULE_IDS]);
+  });
+
+  it('the LM tools offer every rule, query and role', () => {
+    expect(tool('agileagentcanvas_validate').rule.enum).toEqual([...RULE_IDS]);
+    expect(tool('agileagentcanvas_validation_query').name.enum).toEqual([...QUERY_NAMES]);
+    expect(tool('agileagentcanvas_validation_query').role.enum).toEqual([...PROCESS_ROLES]);
+  });
+});
+
+describe('file checks stay inside the workspace', () => {
+  it('normalises workspace paths and refuses ones that leave it', () => {
+    expect(workspaceRelative('src\\order.ts')).toBe('src/order.ts');
+    expect(workspaceRelative('./src/../src/a.ts')).toBe('src/a.ts');
+    for (const outside of ['../secret', '/etc/passwd', 'C:\\Users\\x\\.aws\\credentials', '\\\\host\\share\\x', 'src/../../x', '']) {
+      expect(workspaceRelative(outside)).toBeNull();
+    }
+  });
+
+  it('never touches the disk for outside paths, and caches lookups briefly', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-files-'));
+    try {
+      fs.writeFileSync(path.join(root, 'a.ts'), '');
+      let t = 0;
+      const exists = fileExistsUnder(root, () => t);
+      expect(exists('a.ts')).toBe(true);
+      expect(exists('..\\' + path.basename(root) + '\\a.ts')).toBe(false);
+      fs.rmSync(path.join(root, 'a.ts'));
+      expect(exists('a.ts')).toBe(true); // cached
+      t = 10_000;
+      expect(exists('a.ts')).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('says when a listed path is outside the workspace', () => {
+    const state = project({ story: { devAgentRecord: { filesModified: ['../../etc/passwd'] } } });
+    expect(validateProject(state, { fileExists: () => false }).findings.map(f => f.message)).toEqual([
+      'Lists ../../etc/passwd as changed, but that path is outside the workspace',
+    ]);
+  });
+
+  it('accepts the usual spellings of removed files and padded test statuses', () => {
+    const state = project({
+      story: { status: 'done', devAgentRecord: { filesModified: [{ path: 'old.ts', action: ' Removed ' }] } },
+      tests: [{ id: 'TC-1', title: 'T', status: 'passed ', relatedRequirements: ['FR-1'] }],
+    });
+    expect(ruleIds(state, { fileExists: () => false })).toEqual(['warning:done-story-without-code:S-1.1']);
+  });
+});
