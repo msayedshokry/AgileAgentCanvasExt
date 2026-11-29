@@ -13,6 +13,7 @@ import { AgileAgentCanvasViewProvider } from './views/canvas-view-provider';
 import { ArtifactStore } from './state/artifact-store';
 import { WorkspaceResolver } from './state/workspace-resolver';
 import { registerValidation } from './validation/register';
+import { ExternalReloader } from './state/external-reload';
 import { getWorkflowExecutor } from './workflow/workflow-executor';
 import { initializeLaneTransitionEngine, laneTransitionEngine } from './workflow/lane-transitions';
 import { initializeKanbanOrchestrator } from './workflow/kanban-orchestrator';
@@ -706,6 +707,21 @@ export function activate(context: vscode.ExtensionContext) {
             }
         }
 
+        // Artifact files changed outside VS Code: reload by itself when nothing is unsaved.
+        const canAutoReload = () => {
+            const config = vscode.workspace.getConfiguration('agileagentcanvas');
+            return config.get<boolean>('autoReloadExternalChanges', true)
+                && config.get<boolean>('autoSync', true)
+                && !artifactStore.hasUnsavedChanges()
+                && !artifactStore.isSyncing();
+        };
+        const externalReloader = new ExternalReloader({
+            reload: () => reloadArtifactsFromDisk(artifactStore),
+            canReload: canAutoReload,
+            onError: (err) => logger.warn(`[FileWatcher] Automatic reload failed: ${errMsg(err)}`),
+        });
+        context.subscriptions.push(externalReloader);
+
         // Set up the file watcher AFTER the resolver has determined the active folder
         setupFileWatcher(artifactStore, context, (filePath) => {
             if (artifactStore.isSyncing()) {
@@ -714,7 +730,8 @@ export function activate(context: vscode.ExtensionContext) {
             }
             // The board's own state (sessions, queues, run output) is not an artifact change.
             if (isBoardStateFile(filePath)) return;
-            // Notify webview of external change (shows reload badge)
+            // Reloading by itself: no badge. Otherwise the badge asks the user to reload.
+            if (canAutoReload() && externalReloader.notify()) return;
             openCanvasPanels.forEach(panel => {
                 panel.webview.postMessage({ type: 'externalArtifactsChanged', filePath });
             });
