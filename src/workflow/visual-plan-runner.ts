@@ -195,6 +195,17 @@ export function stopPlanAgent(planId: string): boolean {
   return true;
 }
 
+/**
+ * Stop every plan agent, running or waiting, before this returns (the extension
+ * is shutting down). Without it a CLI outlives VS Code on Windows and writes
+ * its plan unrecorded. Returns how many were stopped.
+ */
+export function stopAllPlanAgents(): number {
+  const ids = [...running.keys()];
+  for (const id of ids) stopPlanAgent(id);
+  return ids.length;
+}
+
 export function isPlanAgentRunning(planId: string): boolean {
   return running.has(planId);
 }

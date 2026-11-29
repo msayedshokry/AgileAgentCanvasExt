@@ -47,6 +47,8 @@ import { handleCommonWebviewMessage, handleCatalogueWebviewMessage } from './vie
 import { initProductTourState } from './state/product-tour-state';
 import { isBoardStateFile } from './views/board-state-files';
 import { handleAgenticKanbanMessage } from './views/agentic-kanban-message-handler';
+import { stopAllPlanAgents } from './workflow/visual-plan-runner';
+import { cancelDraft } from './views/agent-team-messages';
 import { createGraphifyStatusBar, refreshGraphifyStatusBar } from './views/graphify-status-bar';
 import { createCodeburnStatusBar, refreshCodeburnStatusBar } from './views/codeburn-status-bar';
 import { createHeadroomStatusBar, refreshHeadroomStatusBar } from './views/headroom-status-bar';
@@ -1499,6 +1501,11 @@ async function restoreInterruptedSessions(kanbanProvider: AgenticKanbanViewProvi
 }
 
 export function deactivate() {
+    // Agent CLIs writing a plan or drafting an agent would outlive VS Code on
+    // Windows; stop them now (synchronously), like the window's other work.
+    stopAllPlanAgents();
+    cancelDraft();
+
     // Stop the Autonomy lifecycle (issue #21) so the health monitor, auto-
     // recovery listener, and scheduler webview controls all wind down.
     autonomyLifecycle.stop();

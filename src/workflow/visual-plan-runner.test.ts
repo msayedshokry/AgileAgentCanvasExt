@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { getPlanProgress, isPlanAgentRunning, isPlanWritten, MAX_PLAN_RUNS, onPlanProgress, runPlanAgent, stopPlanAgent, tailLines, type PlanProgress } from './visual-plan-runner';
+import { getPlanProgress, isPlanAgentRunning, isPlanWritten, MAX_PLAN_RUNS, onPlanProgress, runPlanAgent, stopAllPlanAgents, stopPlanAgent, tailLines, type PlanProgress } from './visual-plan-runner';
 import type { HarnessAdapter } from './harness/harness-adapters';
 
 let ws = '';
@@ -62,6 +62,21 @@ describe("a plan's agent run", { timeout: 30_000 }, () => {
     expect(isPlanAgentRunning('plan-1')).toBe(false);
     expect(() => process.kill(Number(fs.readFileSync(pidFile, 'utf-8')), 0)).toThrow();
     expect(stopPlanAgent('plan-1')).toBe(false);
+  });
+
+  it('stops every agent, running or waiting, before VS Code shuts the extension down', async () => {
+    const pids = ['x', 'y'].map((n) => path.join(ws, `${n}.pid`));
+    const hang = (pid: string) => fake(`require('fs').writeFileSync(${JSON.stringify(pid)}, String(process.pid)); setTimeout(() => {}, 60_000);`);
+    const startOne = (id: string, adapter: HarnessAdapter) => runPlanAgent({ planId: id, adapter, binary: 'node', prompt: 'p', planFile, workspaceDir: ws, outputFolder: outputFolder() });
+    const x = startOne('plan-x', hang(pids[0]));
+    await expect.poll(() => fs.existsSync(pids[0]), { timeout: 10_000 }).toBe(true);
+    const y = startOne('plan-y', hang(pids[1]));
+    await expect.poll(() => fs.existsSync(pids[1]), { timeout: 10_000 }).toBe(true);
+    expect(stopAllPlanAgents()).toBe(2);
+    // Gone already, without awaiting: deactivate does not wait for promises.
+    for (const pid of pids) expect(() => process.kill(Number(fs.readFileSync(pid, 'utf-8')), 0)).toThrow();
+    expect(await Promise.all([x, y])).toEqual([{ kind: 'stopped' }, { kind: 'stopped' }]);
+    expect(stopAllPlanAgents()).toBe(0);
   });
 });
 
