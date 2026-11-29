@@ -1,0 +1,86 @@
+/**
+ * Tests for mindmap-nav.ts — pure tree navigation helpers.
+ */
+import { describe, it, expect } from 'vitest';
+import { computeMindmap } from './mindmap-layout';
+import { AUTO_FOLD_THRESHOLD, ancestorsOf, branchOf, defaultFolds, foldedAncestors, treeMove } from './mindmap-nav';
+import type { Artifact } from '../types';
+
+function art(id: string, type: Artifact['type'], parentId?: string): Artifact {
+  return {
+    id, type, title: id, parentId, description: '', status: 'draft',
+    position: { x: 0, y: 0 }, size: { width: 0, height: 0 }, dependencies: [], metadata: {},
+  };
+}
+
+const tree = (): Artifact[] => [
+  art('prd', 'prd'),
+  art('FR-1', 'requirement', 'prd'),
+  art('FR-2', 'requirement', 'prd'),
+  art('E-1', 'epic', 'FR-1'),
+  art('E-2', 'epic', 'FR-2'),
+  art('S-1', 'story', 'E-1'),
+  art('S-2', 'story', 'E-1'),
+  art('S-3', 'story', 'E-2'),
+];
+
+describe('ancestorsOf / branchOf', () => {
+  it('lists ancestors nearest first', () => {
+    const { info } = computeMindmap(tree());
+    expect(ancestorsOf('S-1', info)).toEqual(['E-1', 'FR-1', 'prd']);
+    expect(ancestorsOf('prd', info)).toEqual([]);
+  });
+
+  it('builds a branch from ancestors and descendants only', () => {
+    const { info } = computeMindmap(tree());
+    expect([...branchOf('E-1', info)].sort()).toEqual(['E-1', 'FR-1', 'S-1', 'S-2', 'prd']);
+  });
+
+  it('stops the branch at folded nodes', () => {
+    const { info } = computeMindmap(tree(), { collapsed: new Set(['E-1']) });
+    expect(branchOf('FR-1', info).has('S-1')).toBe(false);
+  });
+
+  it('finds the folded ancestors that hide a node', () => {
+    const { info } = computeMindmap(tree(), { collapsed: new Set(['E-1', 'FR-1']) });
+    expect(foldedAncestors('S-1', info).sort()).toEqual(['E-1', 'FR-1']);
+  });
+});
+
+describe('defaultFolds', () => {
+  it('folds nothing on small projects', () => {
+    expect(defaultFolds(tree()).size).toBe(0);
+  });
+
+  it('folds epics with children on large projects', () => {
+    const big = [...tree()];
+    for (let i = 0; big.length <= AUTO_FOLD_THRESHOLD; i++) big.push(art(`T-${i}`, 'task', 'S-3'));
+    expect([...defaultFolds(big)].sort()).toEqual(['E-1', 'E-2']);
+  });
+});
+
+describe('treeMove', () => {
+  const layout = computeMindmap(tree());
+
+  it('goes to the parent on Left and the first child on Right', () => {
+    expect(treeMove('E-1', 'ArrowLeft', layout)).toEqual({ select: 'FR-1' });
+    expect(treeMove('E-1', 'ArrowRight', layout)).toEqual({ select: 'S-1' });
+  });
+
+  it('unfolds instead of moving right from a folded node', () => {
+    const folded = computeMindmap(tree(), { collapsed: new Set(['E-1']) });
+    expect(treeMove('E-1', 'ArrowRight', folded)).toEqual({ toggle: 'E-1' });
+  });
+
+  it('moves between neighbours in the same column, across parents', () => {
+    expect(treeMove('S-2', 'ArrowDown', layout)).toEqual({ select: 'S-3' });
+    expect(treeMove('S-3', 'ArrowUp', layout)).toEqual({ select: 'S-2' });
+  });
+
+  it('does nothing at the edges', () => {
+    expect(treeMove('prd', 'ArrowLeft', layout)).toEqual({});
+    expect(treeMove('S-1', 'ArrowRight', layout)).toEqual({});
+    expect(treeMove('S-1', 'ArrowUp', layout)).toEqual({});
+    expect(treeMove('missing', 'ArrowUp', layout)).toEqual({});
+  });
+});

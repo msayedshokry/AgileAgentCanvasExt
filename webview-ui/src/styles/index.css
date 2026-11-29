@@ -2032,6 +2032,176 @@ body.ac-force-dark {
   flex-shrink: 0;
 }
 
+/* "Other artifacts" group: same kicker, neutral dashed rule (no phase). */
+.mindmap-column-header.mindmap-group-header {
+  --phase: var(--rule-strong);
+  border-bottom-style: dashed;
+}
+
+/* Column headers pinned below the toolbar once the tree scrolls up. */
+.mindmap-pinned-headers {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 15;
+}
+.mindmap-column-header.is-pinned {
+  padding: var(--space-1) var(--space-1) 3px;
+  background: color-mix(in srgb, var(--paper) 90%, transparent);
+  backdrop-filter: blur(6px);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+/* ─── Mind-map cards ─────────────────────────────────────────────────── */
+.artifact-card.mindmap-card {
+  display: flex;
+  flex-direction: column;
+  overflow: visible; /* the fold toggle sits on the right edge */
+}
+.artifact-card.mindmap-card .artifact-title {
+  flex: 1;
+  min-height: 0;
+}
+.artifact-card.mindmap-card.in-branch {
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+
+.mindmap-card-footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+.mindmap-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: 1;
+  min-width: 0;
+}
+.mindmap-progress-track {
+  flex: 1;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.mindmap-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--phase-implementation);
+  transform-origin: left center;
+  transition: transform var(--transition-fast);
+}
+.mindmap-progress-label,
+.mindmap-trace-chip {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.mindmap-trace-chip {
+  padding: 0 4px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+}
+
+.mindmap-fold-toggle {
+  position: absolute;
+  top: 50%;
+  right: -11px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font: var(--weight-strong) 10px/1 var(--font-ui);
+  cursor: pointer;
+  pointer-events: all;
+  transform: translateY(-50%);
+  transition: transform var(--transition-fast);
+}
+.mindmap-fold-toggle:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.mindmap-fold-toggle:active {
+  transform: translateY(-50%) scale(0.92);
+}
+.mindmap-fold-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mindmap-fold-toggle.is-folded {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+}
+
+/* Far zoom: drop the small print, keep icon + status dot + a title sized
+   to stay readable on screen (counter-scaled by the canvas zoom). */
+.canvas.mindmap-lod-far .mindmap-card .artifact-id,
+.canvas.mindmap-lod-far .mindmap-card .artifact-type,
+.canvas.mindmap-lod-far .mindmap-card .has-plan-chip,
+.canvas.mindmap-lod-far .mindmap-card .mindmap-progress-label,
+.canvas.mindmap-lod-far .mindmap-card .mindmap-trace-chip {
+  display: none;
+}
+.canvas.mindmap-lod-far .mindmap-card .artifact-icon {
+  display: none;
+}
+/* The header shrinks to a status dot in the top-right corner, giving the
+   title the full card height. */
+.canvas.mindmap-lod-far .mindmap-card .artifact-header {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.canvas.mindmap-lod-far .mindmap-card .artifact-status {
+  gap: 0;
+  padding: 0;
+  background: none;
+  font-size: 0;
+}
+.canvas.mindmap-lod-far .mindmap-card .artifact-title {
+  display: flex;
+  align-items: center;
+  padding-right: var(--space-3);
+}
+.canvas.mindmap-lod-far .mindmap-card .artifact-title h3 {
+  font-size: clamp(10px, calc(9px / var(--canvas-zoom, 1)), 21px);
+  line-height: 1.12;
+}
+.canvas.mindmap-lod-far .canvas-content .mindmap-column-label,
+.canvas.mindmap-lod-far .canvas-content .mindmap-column-count {
+  font-size: clamp(10.5px, calc(10.5px / var(--canvas-zoom, 1)), 24px);
+}
+.canvas.mindmap-lod-far .mindmap-progress-track {
+  height: 5px;
+}
+.canvas.mindmap-lod-far .mindmap-card .artifact-status::before {
+  width: clamp(6px, calc(6px / var(--canvas-zoom, 1)), 16px);
+  height: clamp(6px, calc(6px / var(--canvas-zoom, 1)), 16px);
+}
+.canvas.mindmap-lod-far .mindmap-fold-toggle {
+  transform: translateY(-50%) scale(clamp(1, calc(0.8 / var(--canvas-zoom, 1)), 2.4));
+}
+@media (prefers-reduced-motion: reduce) {
+  .mindmap-progress-fill,
+  .mindmap-fold-toggle { transition: none; }
+}
+
 
 /* ─── Filter Bar ──────────────────────────────────────────────────────── */
 

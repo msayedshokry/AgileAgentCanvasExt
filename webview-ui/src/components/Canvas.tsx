@@ -4,7 +4,10 @@ import { ArtifactCard } from './ArtifactCard';
 import { DependencyArrows } from './DependencyArrows';
 import { Icon } from './Icon';
 import { Minimap } from './Minimap';
-import { computeMindmap, type MindmapColumn } from './mindmap-layout';
+import type { MindmapColumn, MindmapGroup } from './mindmap-layout';
+import { MindmapCard } from './MindmapCard';
+import { MindmapHeaders, PinnedMindmapHeaders, headersArePinned } from './MindmapHeaders';
+import { useMindmapInteraction } from './useMindmapInteraction';
 import { Corpus3DView } from './Corpus3DView';
 import html2canvas from 'html2canvas';
 import { useEvent } from '../agentic-kanban/useEvent';
@@ -205,6 +208,9 @@ const BAND_V_INSET          = 6;   // vertical inset for epic row band (matched 
 /** Bound on remembered self-reported views (see reportedViewKeysRef). */
 const MAX_REPORTED_VIEW_KEYS = 200;
 const EMPTY_COLUMNS: MindmapColumn[] = [];
+const EMPTY_GROUPS: MindmapGroup[] = [];
+/** Below this zoom, mind-map cards drop detail and enlarge their titles. */
+const MINDMAP_FAR_ZOOM = 0.6;
 const viewKey = (zoom: number, pan: { x: number; y: number }): string =>
   `${zoom}|${pan.x}|${pan.y}`;
 
@@ -319,26 +325,6 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     return () => ro.disconnect();
   }, []);
 
-  // Pan to center on an artifact and briefly flash it when centerOnId is set
-  useEffect(() => {
-    if (!centerOnId) return;
-    // Use adjusted positions so centering matches the visible card location
-    const art = visibleArtifacts.find(a => a.id === centerOnId)
-             || artifacts.find(a => a.id === centerOnId);
-    if (!art || !canvasRef.current) return;
-
-    const viewportW = canvasRef.current.clientWidth;
-    const viewportH = canvasRef.current.clientHeight;
-    const newPanX = viewportW / 2 - (art.position.x + art.size.width / 2) * zoom;
-    const newPanY = viewportH / 2 - (art.position.y + art.size.height / 2) * zoom;
-
-    setPan({ x: newPanX, y: newPanY });
-    setFlashId(centerOnId);
-    onCentered?.();
-
-    const t = setTimeout(() => setFlashId(null), 1200);
-    return () => clearTimeout(t);
-  }, [centerOnId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Screenshot capture: triggered by parent incrementing screenshotTrigger ──
   const prevTriggerRef = useRef(screenshotTrigger ?? 0);
@@ -1459,6 +1445,8 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     // Don't intercept when an input/textarea/select is focused
     const tag = (e.target as HTMLElement).tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    // Mind map: arrows walk the tree while a card is selected.
+    if (layoutMode === 'mindmap' && mindmapUi.handleKey(e)) return;
 
     const PAN_STEP = 60;
     switch (e.key) {
@@ -1736,12 +1724,57 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
 
   // When in mindmap mode, recompute positions using the tree layout engine.
   // In lanes mode, pass through displayArtifacts unchanged.
-  const mindmap = useMemo(
-    () => (layoutMode === 'mindmap' ? computeMindmap(displayArtifacts) : null),
-    [layoutMode, displayArtifacts]
-  );
+  // The mind map shows every artifact (its own folding replaces the lanes'
+  // expand/collapse and lane hiding), but honours focus mode and filters.
+  const mindmapSource = useMemo(() => {
+    if (layoutMode !== 'mindmap') return displayArtifacts;
+    return artifacts.filter(a =>
+      (!focusTreeIds || focusTreeIds.has(a.id))
+      && (!hasActiveFilters || (!hiddenTypes.has(a.type) && !hiddenStatuses.has(a.status))));
+  }, [layoutMode, displayArtifacts, artifacts, focusTreeIds, hasActiveFilters, hiddenTypes, hiddenStatuses]);
+
+  const mindmapUi = useMindmapInteraction({
+    active: layoutMode === 'mindmap',
+    artifacts: mindmapSource,
+    selectedId,
+    centerOnId,
+    onSelect,
+    onOpenDetail,
+    zoom,
+    pan,
+    setPan,
+    viewport: viewportSize,
+  });
+  const mindmap = mindmapUi.layout;
   const finalArtifacts = mindmap ? mindmap.nodes : displayArtifacts;
   const mindmapColumns = mindmap?.columns ?? EMPTY_COLUMNS;
+  const mindmapGroups = mindmap?.groups ?? EMPTY_GROUPS;
+  const mindmapPinned = mindmap != null && headersArePinned(mindmapColumns, pan.y, zoom);
+
+  // Pan to center on an artifact and briefly flash it when centerOnId is set
+  useEffect(() => {
+    if (!centerOnId) return;
+    // Use adjusted positions so centering matches the visible card location.
+    // In the mind map a folded card is unfolded first; this effect re-runs
+    // with the new layout once it is visible.
+    const mmLayout = mindmapUi.layout;
+    const art = mmLayout
+      ? mmLayout.nodes.find(a => a.id === centerOnId)
+      : visibleArtifacts.find(a => a.id === centerOnId) || artifacts.find(a => a.id === centerOnId);
+    if (!art || !canvasRef.current) return;
+
+    const viewportW = canvasRef.current.clientWidth;
+    const viewportH = canvasRef.current.clientHeight;
+    const newPanX = viewportW / 2 - (art.position.x + art.size.width / 2) * zoom;
+    const newPanY = viewportH / 2 - (art.position.y + art.size.height / 2) * zoom;
+
+    setPan({ x: newPanX, y: newPanY });
+    setFlashId(centerOnId);
+    onCentered?.();
+
+    const t = setTimeout(() => setFlashId(null), 1200);
+    return () => clearTimeout(t);
+  }, [centerOnId, mindmapUi.layout]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The mindmap tree can be much taller than the lanes layout; size the
   // content layer (and the arrows SVG inside it) to whichever is in use.
@@ -1820,7 +1853,8 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
   }, [layoutMode, finalArtifacts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // In focus mode use the tree for arrow highlighting; otherwise use single-hop connectedIds
-  const arrowHighlightIds = focusTreeIds ?? connectedIds;
+  // In the mind map, hovering a card (with nothing selected) lights up its branch.
+  const arrowHighlightIds = focusTreeIds ?? connectedIds ?? mindmapUi.branchIds;
 
   // Set of visual-plan artifact ids whose position has been overridden to
   // render beneath their parent. Pass from App via `childPlanMap` (parent → plan).
@@ -1859,7 +1893,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
   return (
     <div
       ref={canvasRef}
-      className={`canvas ${isPanning ? 'panning' : ''} ${focusMode ? 'focus-mode' : ''} ${layoutMode === 'mindmap' ? 'mindmap-mode' : ''}`}
+      className={`canvas ${isPanning ? 'panning' : ''} ${focusMode ? 'focus-mode' : ''} ${layoutMode === 'mindmap' ? 'mindmap-mode' : ''} ${layoutMode === 'mindmap' && zoom < MINDMAP_FAR_ZOOM ? 'mindmap-lod-far' : ''}`}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onWheel={handleWheel}
@@ -1886,25 +1920,37 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
           transformOrigin: '0 0',
           width: contentSize.width,
           height: contentSize.height,
+          ['--canvas-zoom' as string]: zoom,
         }}
       >
-        {/* Mindmap column headers — one per hierarchy level. */}
-        {layoutMode === 'mindmap' && mindmapColumns.map(col => (
-          <div
-            key={`mm-col-${col.index}`}
-            className={`mindmap-column-header phase-${col.phase}`}
-            style={{ left: col.x, top: col.y, width: col.width }}
-          >
-            <span className="mindmap-column-label" title={col.label}>{col.label}</span>
-            <span className="mindmap-column-count">{col.count}</span>
-          </div>
-        ))}
+        {/* Mindmap column + group headers (in content, so they pan/zoom and screenshot). */}
+        {layoutMode === 'mindmap' && (
+          <MindmapHeaders columns={mindmapColumns} groups={mindmapGroups} hidden={mindmapPinned} />
+        )}
 
         {/* Dependency arrows layer - only for displayed artifacts */}
         <DependencyArrows artifacts={finalArtifacts} highlightedIds={arrowHighlightIds} layoutMode={layoutMode} hiddenLineCategories={hiddenLineCategories} />
         
         {/* Render visible artifacts with absolute positioning */}
-        {finalArtifacts.map(artifact => (
+        {mindmap && finalArtifacts.map(artifact => (
+          <MindmapCard
+            key={artifact.id}
+            artifact={artifact}
+            info={mindmap.info.get(artifact.id)}
+            isSelected={artifact.id === selectedId}
+            isFlashing={artifact.id === flashId}
+            isDimmed={!focusMode && connectedIds != null && !connectedIds.has(artifact.id)}
+            isSearchMatch={effectiveSearchMatchIds.has(artifact.id)}
+            inBranch={!selectedId && (mindmapUi.branchIds?.has(artifact.id) ?? false)}
+            childPlanId={childPlanFor(artifact.id)}
+            onShowPlan={onShowPlan}
+            onSelect={onSelect}
+            onOpenDetail={onOpenDetail}
+            onToggleFold={mindmapUi.toggleFold}
+            onHover={mindmapUi.setHovered}
+          />
+        ))}
+        {!mindmap && finalArtifacts.map(artifact => (
           <ArtifactCard
             key={artifact.id}
             artifact={artifact}
@@ -1914,7 +1960,6 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
             isFlashing={artifact.id === flashId}
             isDimmed={!focusMode && connectedIds != null && !connectedIds.has(artifact.id)}
             isSearchMatch={effectiveSearchMatchIds.has(artifact.id)}
-            compact={layoutMode === 'mindmap'}
             treeNested={treeNestedPlanIds.has(artifact.id)}
             childPlanId={childPlanFor(artifact.id)}
             onShowPlan={onShowPlan}
@@ -2147,11 +2192,16 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
         </div>
       )}
 
+      {/* Mind-map column headers pinned below the toolbar once scrolled away */}
+      {mindmapPinned && <PinnedMindmapHeaders columns={mindmapColumns} pan={pan} zoom={zoom} />}
+
       {/* Mind-map mode indicator */}
       {layoutMode === 'mindmap' && (
         <div className="mindmap-mode-indicator">
           <span className="mindmap-mode-label">Mind Map</span>
-          <span className="mindmap-mode-count">{finalArtifacts.length} nodes</span>
+          <span className="mindmap-mode-count">
+            {finalArtifacts.length} nodes{mindmapUi.hiddenCount > 0 ? ` · ${mindmapUi.hiddenCount} folded` : ''}
+          </span>
           <button className="mindmap-mode-exit" onClick={handleExitMindmapMode}>
             <kbd>L</kbd> Exit
           </button>

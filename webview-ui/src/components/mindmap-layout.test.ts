@@ -2,7 +2,7 @@
  * Tests for mindmap-layout.ts — pure logic, no DOM.
  */
 import { describe, it, expect } from 'vitest';
-import { computeMindmap, computeMindmapLayout, LAYOUT_CONSTANTS } from './mindmap-layout';
+import { computeMindmap, computeMindmapLayout, isHierarchyType, LAYOUT_CONSTANTS } from './mindmap-layout';
 import type { Artifact } from '../types';
 
 const { NODE_W, NODE_H, LEVEL_GAP, LEAF_GAP, BRANCH_GAP, ROOT_GAP, ROOT_X, ROOT_Y, HEADER_OFFSET } = LAYOUT_CONSTANTS;
@@ -47,7 +47,11 @@ function project(): Artifact[] {
 
 describe('computeMindmap — basics', () => {
   it('returns nothing for empty input', () => {
-    expect(computeMindmap([])).toEqual({ nodes: [], columns: [] });
+    const empty = computeMindmap([]);
+    expect(empty.nodes).toEqual([]);
+    expect(empty.columns).toEqual([]);
+    expect(empty.groups).toEqual([]);
+    expect(empty.info.size).toBe(0);
     expect(computeMindmapLayout([])).toEqual([]);
   });
 
@@ -234,7 +238,98 @@ describe('computeMindmap — column headers', () => {
   });
 
   it('title-cases unknown types', () => {
-    const { columns } = computeMindmap([art('x', 'ux-design')]);
-    expect(columns[0].label).toBe('Ux design');
+    const { columns } = computeMindmap([art('E', 'epic'), art('x', 'ux-design', 'E')]);
+    expect(columns[1].label).toBe('Ux design');
+  });
+});
+
+describe('computeMindmap — folding', () => {
+  it('hides the descendants of a folded node and lays it out as a leaf', () => {
+    const { nodes, info } = computeMindmap(project(), { collapsed: new Set(['E-1']) });
+    const ids = nodes.map(n => n.id);
+    expect(ids).not.toContain('S-1.1');
+    expect(ids).not.toContain('T-1');
+    expect(ids).toContain('S-2.1');
+    expect(info.get('E-1')).toMatchObject({ collapsed: true, descendantCount: 3, visible: true });
+    expect(info.get('S-1.1')!.visible).toBe(false);
+    expect(info.get('T-1')!.visible).toBe(false);
+  });
+
+  it('ignores a fold on a node without children', () => {
+    const { info } = computeMindmap(project(), { collapsed: new Set(['S-1.2']) });
+    expect(info.get('S-1.2')!.collapsed).toBe(false);
+  });
+
+  it('drops a column when folding empties it', () => {
+    const all = computeMindmap(project());
+    const folded = computeMindmap(project(), { collapsed: new Set(['S-1.1']) });
+    expect(folded.columns).toHaveLength(all.columns.length - 1);
+  });
+
+  it('describes every artifact, visible or not', () => {
+    const { info } = computeMindmap(project(), { collapsed: new Set(['brief']) });
+    expect(info.size).toBe(project().length);
+    expect(info.get('E-1')!.parentId).toBe('FR-1');
+    expect(info.get('E-1')!.childIds).toEqual(['S-1.1', 'S-1.2']);
+  });
+});
+
+describe('computeMindmap — progress roll-up', () => {
+  const done = (a: Artifact): Artifact => ({ ...a, status: 'done' });
+
+  it('counts finished stories under each ancestor', () => {
+    const input = project().map(a => (a.id === 'S-1.1' ? done(a) : a));
+    const { info } = computeMindmap(input);
+    expect(info.get('E-1')!.progress).toEqual({ done: 1, total: 2, unit: 'stories' });
+    expect(info.get('FR-1')!.progress).toEqual({ done: 1, total: 2, unit: 'stories' });
+    expect(info.get('prd')!.progress).toEqual({ done: 1, total: 3, unit: 'stories' });
+  });
+
+  it('falls back to tasks when there are no stories underneath', () => {
+    const { info } = computeMindmap(project());
+    expect(info.get('S-1.1')!.progress).toEqual({ done: 0, total: 1, unit: 'tasks' });
+  });
+
+  it('has no progress where there is no work underneath', () => {
+    const { info } = computeMindmap(project());
+    expect(info.get('arch')!.progress).toBeUndefined();
+    expect(info.get('T-1')!.progress).toBeUndefined();
+  });
+
+  it('keeps counting folded descendants', () => {
+    const input = project().map(a => (a.id === 'S-1.2' ? done(a) : a));
+    const { info } = computeMindmap(input, { collapsed: new Set(['E-1']) });
+    expect(info.get('E-1')!.progress).toEqual({ done: 1, total: 2, unit: 'stories' });
+  });
+});
+
+describe('computeMindmap — other artifacts group', () => {
+  it('moves parentless documents outside the hierarchy into a grid below the tree', () => {
+    const input = [...project(), art('R-1', 'research'), art('UX-1', 'ux-design')];
+    const { nodes, columns, groups } = computeMindmap(input);
+    const m = byId(nodes);
+    const treeBottom = Math.max(...project().map(a => m.get(a.id)!.position.y)) + NODE_H;
+    expect(m.get('R-1')!.position.y).toBeGreaterThan(treeBottom);
+    expect(m.get('R-1')!.position.y).toBe(m.get('UX-1')!.position.y);
+    expect(m.get('UX-1')!.position.x).toBe(colX(1));
+    expect(groups).toEqual([expect.objectContaining({ label: 'Other artifacts', count: 2 })]);
+    expect(groups[0].y).toBeLessThan(m.get('R-1')!.position.y);
+    expect(columns.reduce((n, c) => n + c.count, 0)).toBe(project().length);
+  });
+
+  it('starts the group at the top when there is no tree', () => {
+    const { nodes, groups } = computeMindmap([art('R-1', 'research')]);
+    expect(nodes[0].position.y).toBe(ROOT_Y);
+    expect(groups[0].y).toBe(ROOT_Y - HEADER_OFFSET);
+  });
+
+  it('keeps an unknown-type root with children in the tree', () => {
+    const { groups } = computeMindmap([art('R', 'research'), art('S', 'story', 'R')]);
+    expect(groups).toEqual([]);
+  });
+
+  it('knows which types belong to the hierarchy', () => {
+    expect(isHierarchyType('epic')).toBe(true);
+    expect(isHierarchyType('research')).toBe(false);
   });
 });

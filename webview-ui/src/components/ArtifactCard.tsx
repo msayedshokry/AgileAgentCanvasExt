@@ -13,7 +13,6 @@ interface ArtifactCardProps {
   isFlashing?: boolean;
   isDimmed?: boolean;
   isSearchMatch?: boolean;
-  compact?: boolean;
   /** Whether the story card's inline task/test rows are expanded */
   isStoryExpanded?: boolean;
   /**
@@ -44,7 +43,7 @@ interface ArtifactCardProps {
   onElicit?: (artifact: Artifact) => void;
 }
 
-const TYPE_LABELS: Record<Artifact['type'], string> = {
+export const TYPE_LABELS: Record<Artifact['type'], string> = {
   'vision': 'Vision',
   'requirement': 'Requirement',
   'nfr': 'Non-Functional',
@@ -99,7 +98,7 @@ const TYPE_LABELS: Record<Artifact['type'], string> = {
   'visual-plan': 'Plan',
 };
 
-const STATUS_BADGES: Record<Artifact['status'], { label: string; className: string }> = {
+export const STATUS_BADGES: Record<Artifact['status'], { label: string; className: string }> = {
   'draft': { label: 'Draft', className: 'status-draft' },
   'ready': { label: 'Ready', className: 'status-ready' },
   'ready-for-dev': { label: 'Ready for Dev', className: 'status-ready' },
@@ -133,7 +132,6 @@ export const ArtifactCard = React.memo(
     isFlashing,
     isDimmed,
     isSearchMatch,
-    compact,
     isStoryExpanded,
     treeNested,
     childPlanId,
@@ -307,43 +305,6 @@ export const ArtifactCard = React.memo(
 
   // Safely get status info with fallback
   const statusInfo = STATUS_BADGES[artifact.status] || { label: artifact.status || 'Unknown', className: 'status-draft' };
-
-  // Compact mode — simplified card for mindmap view
-  if (compact) {
-    return (
-      <div
-        ref={cardRef}
-        className={`artifact-card compact ${artifact.type} status-tint-${artifact.status} ${isSelected ? 'selected' : ''} ${isFlashing ? 'flashing' : ''} ${isDimmed ? 'dimmed' : ''} ${isSearchMatch ? 'search-match' : ''}`}
-        style={{
-          left: artifact.position.x,
-          top: artifact.position.y,
-          width: artifact.size.width,
-          height: artifact.size.height,
-          ...(treeNested ? { maxHeight: artifact.size.height, overflowY: 'auto' as const } : {}),
-        }}
-        onClick={handleClick}
-        onDoubleClick={handleDoubleClick}
-      >
-        <div className="artifact-header">
-          <span className="artifact-icon"><Icon name={ARTIFACT_TYPE_ICON[artifact.type] || 'story'} size={12} /></span>
-          <span className="artifact-id" title={artifact.id}>{artifact.id}</span>
-          <span className="artifact-type">{TYPE_LABELS[artifact.type] ?? artifact.type}</span>
-          <span className={`artifact-status ${statusInfo.className}`}>{statusInfo.label}</span>
-          {childPlanId && (
-            <span
-              className="has-plan-chip"
-              title="This card has an attached visual plan"
-            >
-              Plan
-            </span>
-          )}
-        </div>
-        <div className="artifact-title">
-          <h3>{artifact.title}</h3>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div
@@ -848,7 +809,6 @@ export const ArtifactCard = React.memo(
   if (prevProps.isFlashing !== nextProps.isFlashing) return false;
   if (prevProps.isDimmed !== nextProps.isDimmed) return false;
   if (prevProps.isSearchMatch !== nextProps.isSearchMatch) return false;
-  if (prevProps.compact !== nextProps.compact) return false;
   if (prevProps.isStoryExpanded !== nextProps.isStoryExpanded) return false;
   // tree-nested + childPlanId control the Show-Plan shortcut and CSS class;
   // both flow from Canvas's display-time computation and never change
