@@ -27,7 +27,10 @@
  *      role:'user' messages carrying `type:'tool_result'` parts (OpenAI /
  *      Anthropic structured outputs), each tool_result's inner content
  *      is summarised independently; non-tool parts go through untouched.
- *   3. Cap any single `content` string at MAX_CONTENT_LEN characters
+ *   3. Cap earlier model replies (role:'assistant') at MAX_CONTENT_LEN
+ *      characters. What the user and the extension send (user and system
+ *      messages: the request, the files to read, the markdown to convert)
+ *      is never cut: the model must see all of it.
  *   4. Token estimate via `countTokens(text)` from `gpt-tokenizer`
  *      (cl100k_base BPE — the same encoding family GPT-4 uses).
  *      Replaces the uniform `ceil(len/4)` heuristic with BPE-tuned
@@ -50,7 +53,7 @@ const logger = createLogger('headroom-in-process-proxy');
 const PROXY_HOST = '127.0.0.1';
 const PROXY_PORT = 8787;
 const PROXY_VERSION = '0.5.5-managed';
-const MAX_CONTENT_LEN = 4000;          // chars per message after compression
+const MAX_CONTENT_LEN = 4000;          // chars per earlier model reply after compression
 const MAX_TOOL_OBJ_STR_LEN = 500;      // string-truncation threshold for role:tool JSON object values
 const SUMMARISE_ARRAY_KEEP_HEAD = 2;   // tool-result array slice: first N items kept verbatim
 const SUMMARISE_ARRAY_KEEP_TAIL = 1;   // tool-result array slice: last M items kept verbatim
@@ -693,11 +696,13 @@ function _naiveCompress(messages: readonly WireMessage[]): NaiveCompressResult {
         return m;
     });
 
-    // 3) Cap single-message content length (don't compress tool results;
-    //    the LLM often needs the literal structured output)
+    // 3) Cap earlier model replies only. User and system messages carry the
+    //    request itself (a prompt, files to analyse, a document to convert);
+    //    cutting them silently changes what is asked. Tool results were
+    //    summarised above; the model often needs the rest literally.
     const capped = summarised.map((m): WireMessage => {
         const c = _contentOf(m);
-        if (typeof c === 'string' && c.length > MAX_CONTENT_LEN) {
+        if (m.role === 'assistant' && typeof c === 'string' && c.length > MAX_CONTENT_LEN) {
             return {
                 ...m,
                 content: c.slice(0, MAX_CONTENT_LEN) + `\n\n[…truncated from ${c.length} chars]`,

@@ -6,6 +6,8 @@ import { sharedToolContext, getToolDefinitions } from './agileagentcanvas-tools'
 import { TOOL_FEW_SHOT } from './tool-examples';
 import { BmadModel, selectModel, streamChatResponse, getNoModelMessage as providerNoModelMessage, ChatMessage } from './ai-provider';
 import { extractJson } from '../lib/json-extract';
+import { CONVERT_ARTIFACT_TYPE, CONVERT_WORKFLOW, readConversion } from './convert-to-json';
+import { createHeadlessStream } from '../workflow/harness/headless-lm-run';
 import { getPersonaForArtifactType, formatFullAgentForPrompt, loadAgentPersona, AgentPersona, loadAllAgentPersonas, formatAgentRoster } from './agent-personas';
 import { PONYTAIL_HEURISTICS } from './ponytail-heuristics';
 import { JiraClient } from '../integrations/jira-client';
@@ -3761,35 +3763,25 @@ Generate a complete JSON file with this structure:
 Extract ALL epics and stories from the markdown. Be thorough - don't miss any content.
 Output ONLY the JSON, no explanation.`;
 
-            let jsonOutput = '';
-
-            if (model.vscodeLm) {
-                const messages = [vscode.LanguageModelChatMessage.User(conversionPrompt)];
-                const response = await model.vscodeLm.sendRequest(messages, {}, token);
-                for await (const chunk of response.text) {
-                    if (token.isCancellationRequested) break;
-                    jsonOutput += chunk;
-                }
-            } else {
-                const chatMessages: ChatMessage[] = [{ role: 'user', content: conversionPrompt }];
-                // TODO: pass activeArtifactType from command context when available
-                jsonOutput = await streamChatResponse(model, chatMessages, stream, token, {
-                    forceStructuredOutput: true,
-                    activeArtifactType: undefined
-                });
+            // Every provider, held to the epics schema; the raw JSON stays out
+            // of the chat (the summary below says what was converted).
+            const chatMessages: ChatMessage[] = [{ role: 'user', content: conversionPrompt }];
+            const jsonOutput = await streamChatResponse(model, chatMessages, createHeadlessStream().stream, token, {
+                forceStructuredOutput: true,
+                activeArtifactType: CONVERT_ARTIFACT_TYPE,
+                artifactId: CONVERT_WORKFLOW,
+                workflow: CONVERT_WORKFLOW,
+            });
+            if (token.isCancellationRequested) {
+                return { metadata: { command: 'convert-to-json', status: 'cancelled' } };
             }
 
-            // Extract JSON from potential markdown code block
-            const parsedResult = extractJson(jsonOutput);
+            const parsedResult = readConversion(jsonOutput);
             if (!parsedResult.ok) {
-                stream.markdown(`⚠️ Could not parse response as JSON: ${parsedResult.error}\n\n`);
+                stream.markdown(`⚠️ Could not read the converted JSON: ${parsedResult.error}\n\n`);
                 return { metadata: { command: 'convert-to-json', status: 'parse-error', error: parsedResult.error } };
             }
-            if (!Array.isArray(parsedResult.data)) {
-                stream.markdown(`⚠️ Expected array, got ${typeof parsedResult.data}\n\n`);
-                return { metadata: { command: 'convert-to-json', status: 'parse-error', error: 'not an array' } };
-            }
-            const parsedJson = parsedResult.data as { content?: { epics?: Array<{ id?: string; title?: string; goal?: string; stories?: Array<string | { id?: string; title?: string; status?: string }> }>; requirementsInventory?: { functional?: unknown[] } } };
+            const parsedJson = parsedResult.data;
 
             // Show summary
             const epicCount = parsedJson.content?.epics?.length || 0;

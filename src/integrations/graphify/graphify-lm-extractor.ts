@@ -1,12 +1,12 @@
 /**
- * Integrated graphify pipeline that uses the VS Code Language Model API
- * (Copilot, Claude, etc.) for semantic extraction instead of requiring
- * a separate API key for the graphify CLI.
+ * Integrated graphify pipeline that uses the extension's selected model (VS
+ * Code's, or a direct API provider) for semantic extraction instead of
+ * requiring a separate API key for the graphify CLI.
  *
  * Pipeline:
  *   1. detect (Python, no LLM)
  *   2. AST structural extraction (Python, no LLM)
- *   3. Semantic extraction (VS Code LM API — uses whatever model is active)
+ *   3. Semantic extraction (the extension's selected model, any provider)
  *   4. Merge AST + semantic results
  *   5. Build graph + cluster + report (Python, no LLM)
  */
@@ -16,7 +16,8 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createLogger } from '../../utils/logger';
-import { selectModel, BmadModel } from '../../chat/ai-provider';
+import { selectModel, streamChatResponse, BmadModel } from '../../chat/ai-provider';
+import { createHeadlessStream } from '../../workflow/harness/headless-lm-run';
 import { getGraphifyOutputChannel } from './graphify-runner';
 import { errMsg } from '../../utils/error';
 
@@ -30,7 +31,7 @@ interface DetectResult {
     files: Record<string, string[]>;
 }
 
-interface ExtractionFragment {
+export interface ExtractionFragment {
     nodes: Array<{ id: string; label: string; file_type?: string }>;
     edges: Array<{ source: string; target: string; relation: string; confidence?: string }>;
     hyperedges?: any[];
@@ -89,7 +90,7 @@ export async function buildGraphIntegrated(
     const astJson = safeReadJson<ExtractionFragment>(path.join(outDir, '.graphify_ast.json'));
     log(`[graphify] AST: ${astJson?.nodes?.length ?? 0} nodes, ${astJson?.edges?.length ?? 0} edges`);
 
-    // ── Step 3: Semantic extraction (VS Code LM) ─────────────────────────────
+    // ── Step 3: Semantic extraction (the selected model) ──────────────────────
     log('[graphify] Step 3/5: Semantic extraction via Language Model…');
     const model = await selectModel();
     if (!model) {
@@ -217,7 +218,15 @@ function readFileChunk(files: string[], workspaceRoot: string): string {
     return parts.join('\n');
 }
 
-async function callLmForExtraction(
+/** Cost-tracking workflow name for the semantic step. */
+export const GRAPHIFY_WORKFLOW = 'graphify';
+
+/**
+ * Ask the selected model (VS Code's, or OpenAI, Anthropic, Gemini, Ollama
+ * through their APIs) for one chunk's graph fragment. Its cost counts under
+ * the graphify workflow. Null when the answer is not a graph fragment.
+ */
+export async function callLmForExtraction(
     model: BmadModel,
     fileContents: string,
     token: vscode.CancellationToken
@@ -225,22 +234,12 @@ async function callLmForExtraction(
     const prompt = `${EXTRACTION_PROMPT}\n\nFiles:\n${fileContents}`;
 
     try {
-        if (model.vscodeLm) {
-            // VS Code Language Model API path
-            const messages = [vscode.LanguageModelChatMessage.User(prompt)];
-            const response = await model.vscodeLm.sendRequest(messages, {}, token);
-            let full = '';
-            for await (const chunk of response.text) {
-                if (token.isCancellationRequested) { return null; }
-                full += chunk;
-            }
-            return parseJsonResponse(full);
-        } else {
-            // For other providers, use a simplified single-shot approach
-            // (Antigravity, direct API — they're handled elsewhere but we log a warning)
-            logger.warn('Semantic extraction requires VS Code LM API; non-LM providers not yet supported for graphify');
-            return null;
-        }
+        const { stream } = createHeadlessStream();
+        const full = await streamChatResponse(model, [{ role: 'user', content: prompt }], stream, token, {
+            artifactId: GRAPHIFY_WORKFLOW, workflow: GRAPHIFY_WORKFLOW,
+        });
+        if (token.isCancellationRequested) { return null; }
+        return parseJsonResponse(String(full ?? ''));
     } catch (err: unknown) {
         logger.error('LM extraction error:', errMsg(err));
         return null;

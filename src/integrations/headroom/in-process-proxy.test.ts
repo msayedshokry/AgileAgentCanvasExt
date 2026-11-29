@@ -226,10 +226,21 @@ describe('in-process proxy — endpoint surface', () => {
     expect(payload).toHaveProperty('ccr_hashes');
   });
 
-  it('POST /v1/compress truncates long message content', async () => {
+  it('POST /v1/compress never cuts what the user or the extension sent', async () => {
+    const prompt = 'Files:\n' + 'A'.repeat(20_000);
+    const r = await httpRequest('POST', '/v1/compress', JSON.stringify({
+      messages: [{ role: 'system', content: 'S'.repeat(9000) }, { role: 'user', content: prompt }],
+    }));
+    expect(r.status).toBe(200);
+    const payload = JSON.parse(r.body);
+    expect(payload.messages.map((m: { content: string }) => m.content)).toEqual(['S'.repeat(9000), prompt]);
+    expect(payload.transforms_applied).not.toContain('truncate');
+  });
+
+  it('POST /v1/compress truncates a long earlier model reply', async () => {
     const longText = 'A'.repeat(8000);
     const r = await httpRequest('POST', '/v1/compress', JSON.stringify({
-      messages: [{ role: 'user', content: longText }],
+      messages: [{ role: 'assistant', content: longText }],
     }));
     expect(r.status).toBe(200);
     const payload = JSON.parse(r.body);
