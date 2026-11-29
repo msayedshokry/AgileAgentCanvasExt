@@ -150,8 +150,8 @@ Focus on: modules, classes, key functions, architectural concepts, data flows, d
 Do NOT extract trivial implementation details (local variables, utility helpers, imports).`;
 
 /**
- * Graph fragments for every detected file, a chunk at a time, from the
- * board's agent (or the selected model). Null when there is no agent or model
+ * Graph fragments for every detected file, in chunks of 20 files, from the
+ * board's agent (or the selected model), a few chunks at once. Null when there is no agent or model
  * to ask: the graph then keeps only the structure.
  */
 async function extractSemantic(
@@ -179,34 +179,80 @@ async function extractSemantic(
 
     log(`[graphify] Semantic: ${allFiles.length} files in ${chunks.length} chunk(s)`);
 
-    const allNodes: ExtractionFragment['nodes'] = [];
-    const allEdges: ExtractionFragment['edges'] = [];
-    const allHyperedges: any[] = [];
+    return extractChunks(chunks, {
+        read: (chunk) => readFileChunk(chunk, workspaceRoot),
+        ask: (text) => callLmForExtraction(text, token),
+        isCancelled: () => token.isCancellationRequested,
+        log,
+    });
+}
 
-    for (let i = 0; i < chunks.length; i++) {
-        if (token.isCancellationRequested) { break; }
-        log(`[graphify] Extracting chunk ${i + 1}/${chunks.length}…`);
+/**
+ * Chunks the board's agent works on at once (each is one CLI run or model
+ * call). Measured live with Claude Code on 70 files (4 chunks): 568s one at a
+ * time, 376s three at a time.
+ */
+export const PARALLEL_CHUNKS = 3;
 
-        const chunk = chunks[i];
-        const fileContents = readFileChunk(chunk, workspaceRoot);
+export interface ChunkRunOptions<T> {
+    /** The chunk's file contents ('' to skip it). */
+    readonly read: (chunk: T) => string;
+    readonly ask: (text: string) => Promise<ChunkResult>;
+    readonly isCancelled: () => boolean;
+    readonly log: (msg: string) => void;
+    readonly concurrency?: number;
+}
 
-        if (!fileContents.trim()) { continue; }
+/**
+ * Every chunk's fragment, merged in chunk order. The first chunk goes alone, to
+ * learn who answers (and stop at once when nothing can); the rest run
+ * `concurrency` at a time, so a big repository takes a fraction of the time
+ * one-by-one would. Null when there is no agent or model to ask.
+ */
+export async function extractChunks<T>(chunks: readonly T[], opts: ChunkRunOptions<T>): Promise<ExtractionFragment | null> {
+    const fragments: Array<ExtractionFragment | null> = new Array(chunks.length).fill(null);
+    let next = 0;
+    let via = '';
+    const runOne = async (i: number): Promise<ChunkResult | undefined> => {
+        const text = opts.read(chunks[i]);
+        if (!text.trim()) { return undefined; }
+        opts.log(`[graphify] Extracting chunk ${i + 1}/${chunks.length}…`);
+        const result = await opts.ask(text);
+        if ('fragment' in result) {
+            fragments[i] = result.fragment;
+            if (!via && result.via) {
+                via = result.via;
+                opts.log(`[graphify] Semantic extraction by ${via}`);
+            }
+        }
+        return result;
+    };
 
-        const result = await callLmForExtraction(fileContents, token);
+    // The first chunk with content, alone.
+    while (next < chunks.length && !opts.isCancelled()) {
+        const result = await runOne(next++);
+        if (!result) { continue; }
         if ('unavailable' in result) {
-            log(`[graphify] ${result.unavailable}`);
+            opts.log(`[graphify] ${result.unavailable}`);
             return null;
         }
-        if (i === 0) { log(`[graphify] Semantic extraction by ${result.via}`); }
-        const fragment = result.fragment;
-        if (fragment) {
-            allNodes.push(...(fragment.nodes ?? []));
-            allEdges.push(...(fragment.edges ?? []));
-            allHyperedges.push(...(fragment.hyperedges ?? []));
-        }
+        break;
     }
+    // The rest, a few at a time.
+    const worker = async () => {
+        while (next < chunks.length && !opts.isCancelled()) {
+            await runOne(next++);
+        }
+    };
+    const workers = Math.max(1, Math.min(opts.concurrency ?? PARALLEL_CHUNKS, chunks.length - next));
+    await Promise.all(Array.from({ length: workers }, worker));
 
-    return { nodes: allNodes, edges: allEdges, hyperedges: allHyperedges };
+    const kept = fragments.filter((f): f is ExtractionFragment => f !== null);
+    return {
+        nodes: kept.flatMap((f) => f.nodes ?? []),
+        edges: kept.flatMap((f) => f.edges ?? []),
+        hyperedges: kept.flatMap((f) => f.hyperedges ?? []),
+    };
 }
 
 function readFileChunk(files: string[], workspaceRoot: string): string {

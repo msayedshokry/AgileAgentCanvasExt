@@ -11,7 +11,7 @@ import * as path from 'path';
 
 const LIVE = process.env.AAC_LIVE_MODEL === '1';
 const harness = process.env.AAC_LIVE_HARNESS ?? 'claude';
-const h = vi.hoisted(() => ({ folder: '', channel: [] as string[] }));
+const h = vi.hoisted(() => ({ folder: '', channel: [] as string[], at: [] as number[] }));
 
 // The board's agent chip set to the CLI under test; history goes to a temp folder.
 vi.mock('../../workflow/harness/board-harness', async (importOriginal) => {
@@ -24,7 +24,7 @@ vi.mock('../../workflow/harness/board-harness', async (importOriginal) => {
 });
 // graphify's output channel, kept for the assertions (errors go only there).
 vi.mock('../../integrations/graphify/graphify-runner', () => ({
-  getGraphifyOutputChannel: () => ({ appendLine: (line: string) => h.channel.push(line) }),
+  getGraphifyOutputChannel: () => ({ appendLine: (line: string) => { h.channel.push(line); h.at.push(Date.now()); } }),
 }));
 vi.mock('../../workflow/kanban-verdict', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../workflow/kanban-verdict')>()),
@@ -128,4 +128,36 @@ describe.skipIf(!LIVE)(`the board's agent answers once (live ${harness})`, () =>
     console.info('[live graphify graph]', JSON.stringify({ nodes: graph.nodes?.length, links: (graph.links ?? graph.edges)?.length }));
     expect(graph.nodes?.length ?? 0).toBeGreaterThan(1);
   }, 900_000);
+
+  it('graphify: a bigger repository runs its chunks a few at a time', async () => {
+    const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-live-graph-big-'));
+    fs.mkdirSync(path.join(ws, 'src'));
+    // 70 small modules: 4 chunks of 20 files, so the first goes alone and 3 run at once.
+    const domains = ['task', 'project', 'user', 'team', 'label', 'comment', 'sprint'];
+    for (let i = 0; i < 70; i++) {
+      const d = domains[i % domains.length];
+      const prev = i > 0 ? `import { ${domains[(i - 1) % domains.length]}Service${i - 1} } from './${domains[(i - 1) % domains.length]}-${i - 1}.js';` : '';
+      fs.writeFileSync(path.join(ws, 'src', `${d}-${i}.js`), [
+        prev,
+        `/** ${d} service ${i}: stores and validates ${d} records. */`,
+        `export function ${d}Service${i}(store) {`,
+        `  return { save: (r) => store.put('${d}', r), find: (id) => store.get('${d}', id) };`,
+        '}',
+        '',
+      ].join('\n'));
+    }
+    h.channel.length = 0;
+    h.at.length = 0;
+    const ok = await buildGraphIntegrated(ws, token);
+    const log = h.channel.join('\n');
+    expect(ok, log).toBe(true);
+    const when = (prefix: string) => h.at[h.channel.findIndex((l) => l.startsWith(prefix))];
+    const chunks = h.channel.filter((l) => l.startsWith('[graphify] Extracting chunk')).length;
+    const first = when('[graphify] Extracting chunk 2/') - when('[graphify] Extracting chunk 1/');
+    const rest = when('[graphify] Merged') - when('[graphify] Extracting chunk 2/');
+    console.info(`[live graphify big] ${chunks} chunks; first alone ${Math.round(first / 1000)}s; the other ${chunks - 1} together ${Math.round(rest / 1000)}s`);
+    console.info(log.split('\n').filter((l) => /Semantic|Merged|chunk/.test(l)).join('\n'));
+    expect(chunks).toBe(4);
+    expect(log).not.toMatch(/missing required field/);
+  }, 1_800_000);
 });
