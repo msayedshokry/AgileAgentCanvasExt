@@ -19,7 +19,7 @@ export type ValidationRuleId =
   | 'missing-code-file'
   | 'nfr-without-decision';
 
-export type ArtifactKind = 'requirement' | 'epic' | 'story' | 'test-case' | 'decision';
+export type ArtifactKind = 'requirement' | 'epic' | 'story' | 'test-case' | 'decision' | 'use-case' | 'risk';
 
 /** One problem found in the project's artifacts. */
 export interface ValidationFinding {

@@ -2,7 +2,7 @@
   "name": "agileagentcanvas",
   "displayName": "Agile Agent Canvas",
   "description": "Plan your product on a visual canvas, let the coding agent you already use (Claude Code, Codex, Copilot and more) draft the vision, PRD, architecture and stories, then build them from a Kanban board. No API keys.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "msayedshokry",
   "license": "MIT",
   "repository": {
@@ -1597,7 +1597,7 @@
           "agileagentcanvas.validation.rules": {
             "type": "object",
             "default": {},
-            "markdownDescription": "Severity per project-validation rule: `error` (shown as an error; blocks commits through the pre-commit hook, and Done when `#agileagentcanvas.harness.doneRequiresValidation#` is on), `warning`, or `off`. Rules not listed keep their default; `nfr-without-decision` is off by default. The `aac` CLI and the pre-commit hook read it from the workspace's `.vscode/settings.json` only, so set it there (not in user settings) for commits to follow the same rules. Example: `{ \"unverified-requirement\": \"error\", \"nfr-without-decision\": \"warning\" }`.",
+            "markdownDescription": "Severity per project-validation rule: `error` (shown as an error; blocks commits through the pre-commit hook, and Done when `#agileagentcanvas.harness.doneRequiresValidation#` is on), `warning`, or `off`. Rules not listed keep their default; `nfr-without-decision` is off by default. The pre-commit hook uses the same severities (user settings included); the `aac` CLI run by hand reads the workspace's `.vscode/settings.json`. Example: `{ \"unverified-requirement\": \"error\", \"nfr-without-decision\": \"warning\" }`.",
             "properties": {
               "duplicate-id": { "type": "string", "enum": ["error", "warning", "off"] },
               "dangling-reference": { "type": "string", "enum": ["error", "warning", "off"] },
