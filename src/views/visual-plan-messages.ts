@@ -183,11 +183,46 @@ async function startPlanGeneration(request: VisualPlanGenerateRequest, store: Ar
 }
 
 
+/** The fields Visual Plan messages carry, type-checked; a field of the wrong type is treated as absent. */
+interface VisualPlanInbound {
+  planId: string;
+  sourceArtifactId?: string;
+  goal?: string;
+  text?: string;
+  context?: string;
+  comment?: { sectionId?: string; body?: string };
+  taskIds: string[];
+  comments: { sectionId: string; body: string }[];
+}
+
+const optionalString = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+function readVisualPlanMessage(message: { [key: string]: unknown }): VisualPlanInbound {
+  const comment = isRecord(message.comment)
+    ? { sectionId: optionalString(message.comment.sectionId), body: optionalString(message.comment.body) }
+    : undefined;
+  const comments = Array.isArray(message.comments)
+    ? message.comments.filter(isRecord).map(c => ({ sectionId: String(c.sectionId ?? ''), body: String(c.body ?? '') }))
+    : [];
+  return {
+    planId: optionalString(message.planId) ?? '',
+    sourceArtifactId: optionalString(message.sourceArtifactId),
+    goal: optionalString(message.goal),
+    text: optionalString(message.text),
+    context: optionalString(message.context),
+    comment,
+    taskIds: Array.isArray(message.taskIds) ? message.taskIds.filter((t): t is string => typeof t === 'string') : [],
+    comments,
+  };
+}
+
 export async function handleVisualPlanMessage(
-  message: { type: string; [key: string]: any },
+  message: { type: string; [key: string]: unknown },
   store: ArtifactStore,
   webview?: vscode.Webview,
 ): Promise<boolean> {
+  const m = readVisualPlanMessage(message);
   switch (message.type) {
     // ── Visual Plan IPC ────────────────────────────────────────────────────
 
@@ -202,10 +237,10 @@ export async function handleVisualPlanMessage(
         }
         return true;
       }
-      const sourceTitle = message.sourceArtifactId
-        ? store.findArtifactById(message.sourceArtifactId)?.artifact?.title
+      const sourceTitle = m.sourceArtifactId
+        ? store.findArtifactById(m.sourceArtifactId)?.artifact?.title
         : undefined;
-      let goal = (message.goal ?? message.text ?? '').trim();
+      let goal = (m.goal ?? m.text ?? '').trim();
       if (!goal) {
         // No goal supplied (e.g. the canvas/kanban "Plan" button posts
         // goal:'') — prompt natively rather than generating an empty,
@@ -221,16 +256,16 @@ export async function handleVisualPlanMessage(
         goal = (entered ?? '').trim();
         if (!goal) return true; // user cancelled the prompt — no-op
       }
-      await startPlanGeneration({ goal, sourceArtifactId: message.sourceArtifactId, context: message.context }, store, webview);
+      await startPlanGeneration({ goal, sourceArtifactId: m.sourceArtifactId, context: m.context }, store, webview);
       return true;
     }
 
     // A plan whose agent never wrote it: start it again with the same goal,
     // replacing the old card.
     case 'visualPlan:retry': {
-      const old = visualPlanService.get(message.planId);
+      const old = visualPlanService.get(m.planId);
       if (!old) {
-        webview?.postMessage({ type: 'visualPlan:error', error: `Plan not found: ${message.planId}` });
+        webview?.postMessage({ type: 'visualPlan:error', error: `Plan not found: ${m.planId}` });
         return true;
       }
       if (!isVisualPlanEnabled()) {
@@ -249,7 +284,7 @@ export async function handleVisualPlanMessage(
     case 'visualPlan:watchProgress': {
       if (!webview) return true;
       progressHosts.add(webview);
-      const latest = typeof message.planId === 'string' ? getPlanProgress(message.planId) : undefined;
+      const latest = typeof m.planId === 'string' ? getPlanProgress(m.planId) : undefined;
       if (latest) webview.postMessage({ type: 'visualPlan:progress', progress: latest });
       return true;
     }
@@ -260,7 +295,7 @@ export async function handleVisualPlanMessage(
       return true;
 
     case 'visualPlan:delete': {
-      const plan = visualPlanService.get(message.planId);
+      const plan = visualPlanService.get(m.planId);
       if (!plan) return true;
       // A plan sent to Copilot Chat keeps being written there; say so before deleting.
       const inChat = plan.status === 'generating' && getPlanProgress(plan.id)?.stoppable === false;
@@ -290,11 +325,11 @@ export async function handleVisualPlanMessage(
 
     case 'visualPlan:fetch': {
       if (webview) {
-        const plan = visualPlanService.get(message.planId);
+        const plan = visualPlanService.get(m.planId);
         if (plan) {
           webview.postMessage({ type: 'visualPlan:ready', plan });
         } else {
-          webview.postMessage({ type: 'visualPlan:error', error: `Plan not found: ${message.planId}` });
+          webview.postMessage({ type: 'visualPlan:error', error: `Plan not found: ${m.planId}` });
         }
       }
       return true;
@@ -303,13 +338,13 @@ export async function handleVisualPlanMessage(
     case 'visualPlan:comment': {
       try {
         await visualPlanService.addComment(
-          message.planId,
-          message.comment?.sectionId ?? '',
-          message.comment?.body ?? ''
+          m.planId,
+          m.comment?.sectionId ?? '',
+          m.comment?.body ?? ''
         );
         // Refresh the plan so the webview shows the new comment
         if (webview) {
-          const plan = visualPlanService.get(message.planId);
+          const plan = visualPlanService.get(m.planId);
           if (plan) {
             webview.postMessage({ type: 'visualPlan:ready', plan });
           }
@@ -326,13 +361,13 @@ export async function handleVisualPlanMessage(
     case 'visualPlan:answerQuestion': {
       try {
         await visualPlanService.answerQuestion(
-          message.planId,
-          message.questionId ?? '',
-          message.answer ?? ''
+          m.planId,
+          optionalString(message.questionId) ?? '',
+          optionalString(message.answer) ?? ''
         );
         // Refresh the plan so the webview shows the answered question
         if (webview) {
-          const plan = visualPlanService.get(message.planId);
+          const plan = visualPlanService.get(m.planId);
           if (plan) {
             webview.postMessage({ type: 'visualPlan:ready', plan });
           }
@@ -348,12 +383,12 @@ export async function handleVisualPlanMessage(
 
     case 'visualPlan:approve': {
       try {
-        const dispatchedIds = await visualPlanService.approve(message.planId, message.taskIds ?? []);
+        const dispatchedIds = await visualPlanService.approve(m.planId, m.taskIds ?? []);
         if (webview) {
           // Refresh board so ghost cards become solid
           const artifacts = buildArtifacts(store, vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath, visualPlanService.list());
           webview.postMessage({ type: 'updateArtifacts', artifacts });
-          webview.postMessage({ type: 'visualPlan:dispatched', planId: message.planId, dispatchedIds });
+          webview.postMessage({ type: 'visualPlan:dispatched', planId: m.planId, dispatchedIds });
         }
       } catch (error) {
         logger.warn(`[AgenticKanban] visualPlan:approve failed: ${errMsg(error)}`);
@@ -366,7 +401,7 @@ export async function handleVisualPlanMessage(
 
     case 'visualPlan:requestChanges': {
       try {
-        const plan = await visualPlanService.requestChanges(message.planId, message.comments ?? []);
+        const plan = await visualPlanService.requestChanges(m.planId, m.comments ?? []);
         if (webview) {
           webview.postMessage({ type: 'visualPlan:ready', plan });
         }

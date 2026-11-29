@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { getPlanProgress, isPlanAgentRunning, isPlanWritten, MAX_PLAN_RUNS, onPlanProgress, runPlanAgent, stopAllPlanAgents, stopPlanAgent, tailLines, type PlanProgress } from './visual-plan-runner';
 import type { HarnessAdapter } from './harness/harness-adapters';
+import { isProcessAlive } from '../test/process-alive';
 
 let ws = '';
 let planFile = '';
@@ -60,7 +61,8 @@ describe("a plan's agent run", { timeout: 30_000 }, () => {
     expect(stopPlanAgent('plan-1')).toBe(true);
     expect(await running).toEqual({ kind: 'stopped' });
     expect(isPlanAgentRunning('plan-1')).toBe(false);
-    expect(() => process.kill(Number(fs.readFileSync(pidFile, 'utf-8')), 0)).toThrow();
+    const pid = Number(fs.readFileSync(pidFile, 'utf-8'));
+    await expect.poll(() => isProcessAlive(pid), { timeout: 5_000 }).toBe(false);
     expect(stopPlanAgent('plan-1')).toBe(false);
   });
 
@@ -73,8 +75,12 @@ describe("a plan's agent run", { timeout: 30_000 }, () => {
     const y = startOne('plan-y', hang(pids[1]));
     await expect.poll(() => fs.existsSync(pids[1]), { timeout: 10_000 }).toBe(true);
     expect(stopAllPlanAgents()).toBe(2);
-    // Gone already, without awaiting: deactivate does not wait for promises.
-    for (const pid of pids) expect(() => process.kill(Number(fs.readFileSync(pid, 'utf-8')), 0)).toThrow();
+    // Killed without awaiting the runs (deactivate does not wait for promises).
+    // A killed process can linger a moment until it is reaped, so poll.
+    for (const pidFile of pids) {
+      const pid = Number(fs.readFileSync(pidFile, 'utf-8'));
+      await expect.poll(() => isProcessAlive(pid), { timeout: 5_000 }).toBe(false);
+    }
     expect(await Promise.all([x, y])).toEqual([{ kind: 'stopped' }, { kind: 'stopped' }]);
     expect(stopAllPlanAgents()).toBe(0);
   });

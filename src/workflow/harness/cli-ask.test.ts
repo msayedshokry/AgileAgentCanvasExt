@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { askCli, askLaunch, failureDetail } from './cli-ask';
 import type { HarnessAdapter } from './harness-adapters';
+import { isProcessAlive } from '../../test/process-alive';
 
 let scripts = '';
 const script = (name: string, body: string) => {
@@ -66,7 +67,7 @@ describe('asking an agent CLI one question', { timeout: 30_000 }, () => {
     expect(result).toEqual({ ok: false, error: 'Fake CLI did not answer within 2 seconds.' });
     // The CLI itself is stopped, not only the shell that started it.
     const pid = Number(fs.readFileSync(pidFile, 'utf-8'));
-    expect(() => process.kill(pid, 0)).toThrow();
+    await expect.poll(() => isProcessAlive(pid), { timeout: 5_000 }).toBe(false);
   });
 
   it('stops the CLI when the signal is aborted', async () => {
@@ -77,7 +78,8 @@ describe('asking an agent CLI one question', { timeout: 30_000 }, () => {
     await expect.poll(() => fs.existsSync(pidFile), { timeout: 10_000 }).toBe(true);
     controller.abort();
     expect(await asking).toEqual({ ok: false, error: 'Fake CLI was stopped.' });
-    expect(() => process.kill(Number(fs.readFileSync(pidFile, 'utf-8')), 0)).toThrow();
+    const pid = Number(fs.readFileSync(pidFile, 'utf-8'));
+    await expect.poll(() => isProcessAlive(pid), { timeout: 5_000 }).toBe(false);
   });
 
   it('always uses the sandboxed posture in the temporary folder', () => {
