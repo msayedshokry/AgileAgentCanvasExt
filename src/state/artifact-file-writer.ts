@@ -3,6 +3,7 @@ import { createLogger } from '../utils/logger';
 import { resolveArtifactTargetUri, storyContentForEpic, writeJsonFile, writeMarkdownCompanion } from './artifact-file-io';
 import { generateVisionMarkdown, generateSingleEpicMarkdown, generateEpicsMarkdown, generateProductBriefMarkdown, generatePRDMarkdown, generateArchitectureMarkdown, generateTestStrategyMarkdown, generateTestDesignMarkdown, generateGenericArtifactMarkdown } from './artifact-markdown-generator';
 import type { BmadArtifacts } from '../types';
+import { retireLegacyEpicsFile } from './legacy-epics-file';
 
 const writerLogger = createLogger('artifact-file-writer');
 const logDebug = (...args: unknown[]) => writerLogger.debug(...args);
@@ -692,6 +693,14 @@ export class ArtifactFileWriter {
           await writeJsonFile(manifestUri, manifestJson);
 
           logDebug('Saved epics manifest:', manifestUri.fsPath);
+
+          // The file the project was loaded from (e.g. planning/epics.json) now holds stale data.
+          try {
+              const backup = await retireLegacyEpicsFile(this.sourceFiles.get('epics'), manifestUri, baseUri);
+              if (backup) writerLogger.info(`Retired the old epics file (now written per epic): ${backup}`);
+          } catch (err) {
+              writerLogger.warn(`Could not retire the old epics file: ${err instanceof Error ? err.message : String(err)}`);
+          }
 
       }
 
