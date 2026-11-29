@@ -843,6 +843,16 @@ export async function openChat(
  * needs to know the exact outcome (canvas UI, telemetry, etc.) instead of
  * just a boolean.
  */
+/** The chat participant's handle: messages starting with it are for us. */
+export const PARTICIPANT_MENTION = '@agileagentcanvas';
+/** Editors whose own chat replaces VS Code's (detectIdeForChat ids). */
+const HOST_CHATS: ReadonlySet<string> = new Set(['cursor', 'windsurf', 'antigravity']);
+
+/** True for a message addressed to the @agileagentcanvas chat participant. */
+export function isParticipantQuery(query: string | undefined): boolean {
+    return !!query && query.trimStart().toLowerCase().startsWith(PARTICIPANT_MENTION);
+}
+
 export async function openChatWithResult(
     opts: OpenChatOptions = {},
 ): Promise<OpenChatResult> {
@@ -888,14 +898,22 @@ export async function openChatWithResult(
     //   4. settings.chatProvider   — workspace-level admin default
     //   5. detected IDE             — autocpilot on first launch
     //   6. 'copilot'                — ultimate fallback
+    // Messages for our own chat participant (canvas buttons send
+    // `@agileagentcanvas /refine …`) only work in the editor's chat panel,
+    // where the participant runs on the board's agent CLI. Another chat tool
+    // (Claude Code's panel, a CLI in a terminal) would not know it. Hosts
+    // with their own chat (Cursor, Windsurf, Antigravity) keep theirs.
+    const participantChat = !explicit && isParticipantQuery(query) && !HOST_CHATS.has(detected)
+        ? 'copilot' as ChatProviderId : undefined;
     const providerId: ChatProviderId = explicit
+        ?? participantChat
         ?? selectedNonAuto
         ?? (settings !== 'auto' ? settings : undefined)
         ?? workspaceNonAuto
         ?? (detected as ChatProviderId)
         ?? 'copilot';
 
-    log(`openChatWithResult: resolved provider=${providerId} (explicit=${explicit ?? '(unset)'} selected=${selectedNonAuto ?? '(unset)'} settings=${settings} workspace=${workspaceNonAuto ?? '(unset)'} detected=${detected})`);
+    log(`openChatWithResult: resolved provider=${providerId} (participant=${participantChat ?? 'no'} explicit=${explicit ?? '(unset)'} selected=${selectedNonAuto ?? '(unset)'} settings=${settings} workspace=${workspaceNonAuto ?? '(unset)'} detected=${detected})`);
 
     return vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: `Opening ${CHAT_COMMANDS[providerId]?.label ?? providerId}…`, cancellable: false },

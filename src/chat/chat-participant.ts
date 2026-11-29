@@ -7,6 +7,7 @@ import { TOOL_FEW_SHOT } from './tool-examples';
 import { BmadModel, streamChatResponse, getNoModelMessage as providerNoModelMessage, ChatMessage } from './ai-provider';
 import { extractJson } from '../lib/json-extract';
 import { chatModel } from './board-chat-model';
+import { continueTask, harnessWorkflowRuns, lastHarnessWorkflow, runWorkflowOnHarness } from './harness-workflow';
 import { buildConversionPrompt, convertWithBoardAgent } from './convert-to-json';
 import { getPersonaForArtifactType, formatFullAgentForPrompt, loadAgentPersona, AgentPersona, loadAllAgentPersonas, formatAgentRoster } from './agent-personas';
 import { PONYTAIL_HEURISTICS } from './ponytail-heuristics';
@@ -81,14 +82,17 @@ export class AgileAgentCanvasChatParticipant {
         if (model) {
             setActiveChatSession({ model, stream, token });
         }
+        // Awaited inside the try, so the session stays active until the turn ends.
+        const runsBefore = harnessWorkflowRuns();
         try {
-            // Handle specific commands
-            if (request.command) {
-                return this.handleCommand(request.command, request.prompt, context, stream, token);
-            }
-
-            // General conversation with the analyst
-            return this.handleConversation(request.prompt, context, stream, token);
+            // Handle specific commands, else general conversation with the analyst
+            const result = request.command
+                ? await this.handleCommand(request.command, request.prompt, context, stream, token)
+                : await this.handleConversation(request.prompt, context, stream, token);
+            // A turn that ran a workflow on the board's CLI: a plain reply next continues it.
+            return harnessWorkflowRuns() !== runsBefore
+                ? { ...result, metadata: { ...result.metadata, [WORKFLOW_TURN]: true } }
+                : result;
         } finally {
             setActiveChatSession(null);
         }
@@ -194,6 +198,16 @@ export class AgileAgentCanvasChatParticipant {
         if (!model) {
             stream.markdown(this.getNoModelMessage());
             return { metadata: { command: 'error' } };
+        }
+
+        // A reply to a workflow the board's CLI was running (it stopped to
+        // ask something): continue that workflow, with its skill staged again.
+        const pendingRun = model.provider === 'harness' && followsWorkflowTurn(context) ? lastHarnessWorkflow() : undefined;
+        if (pendingRun) {
+            await runWorkflowOnHarness({
+                ...pendingRun, model, continuing: true, task: continueTask(prompt, this.buildHistory(context)),
+            }, stream, token);
+            return { metadata: { command: CONTINUE_WORKFLOW } };
         }
 
         // ── Ensure tool context is initialized ──────────────────────────────
@@ -5218,4 +5232,19 @@ Engage the user in collaborative discussion — ask clarifying questions when us
         return { metadata: { command: 'visual-plan', status: 'generated', planId } };
     }
 
+}
+
+/** Chat result command of a turn that continued a workflow on the board's CLI. */
+export const CONTINUE_WORKFLOW = 'continue-workflow';
+
+/** Chat result metadata flag: this turn ran a workflow on the board's CLI. */
+export const WORKFLOW_TURN = 'harnessWorkflow';
+
+/**
+ * True when the chat's last answer came from a workflow run on the board's
+ * CLI (a command, or a reply that continued one). A plain message then answers it.
+ */
+export function followsWorkflowTurn(context: vscode.ChatContext): boolean {
+    const last = [...context.history].reverse().find((t) => t instanceof vscode.ChatResponseTurn) as vscode.ChatResponseTurn | undefined;
+    return (last?.result?.metadata as Record<string, unknown> | undefined)?.[WORKFLOW_TURN] === true;
 }

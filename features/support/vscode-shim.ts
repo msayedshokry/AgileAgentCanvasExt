@@ -75,6 +75,8 @@ class LanguageModelTextPartShim { constructor(public value = '') {} }
 class LanguageModelToolCallPartShim { constructor(public callId = '', public name = '', public input: unknown = undefined) {} }
 class LanguageModelToolResultPartShim { constructor(public callId = '', public content: unknown = undefined) {} }
 class LanguageModelToolResultShim { constructor(public content: unknown[] = []) {} }
+class ChatRequestTurnShim { prompt = ''; command?: string; }
+class ChatResponseTurnShim { response: unknown[] = []; result: unknown = {}; command?: string; }
 class CancellationTokenSourceShim {
   get token(): unknown { return { isCancellationRequested: false, onCancellationRequested: fnNoop }; }
   cancel(): void { /* noop */ }
@@ -119,6 +121,8 @@ const base: Record<string, any> = {
   LanguageModelToolCallPart: LanguageModelToolCallPartShim,
   LanguageModelToolResultPart: LanguageModelToolResultPartShim,
   LanguageModelToolResult: LanguageModelToolResultShim,
+  ChatRequestTurn: ChatRequestTurnShim,
+  ChatResponseTurn: ChatResponseTurnShim,
   LanguageModelChatMessage: { User: (c: unknown) => ({ role: 'user', content: c }), Assistant: (c: unknown) => ({ role: 'assistant', content: c }) },
   CancellationTokenSource: CancellationTokenSourceShim,
 

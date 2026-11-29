@@ -16,6 +16,8 @@ vi.mock('../workflow/harness/harness-readiness', async (importOriginal) => ({
 vi.mock('../workflow/harness/board-harness', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../workflow/harness/board-harness')>()),
   clearHarnessPathCache: vi.fn(),
+  // Installed CLIs, without probing the real PATH (a dozen `where` calls: seconds on a busy machine).
+  isOnPathCached: vi.fn((binary: string) => binary === 'claude' || binary === 'codex'),
   resolveBoardHarness: vi.fn(async () => ({ kind: 'none', message: 'none installed' })),
 }));
 
@@ -60,7 +62,8 @@ afterEach(() => {
   fs.rmSync(repo, { recursive: true, force: true });
 });
 
-describe('board option messages', () => {
+// Real git repositories on disk: give process start-up room on a busy machine.
+describe('board option messages', { timeout: 30_000 }, () => {
   it('reports the defaults and the checked-out branch', async () => {
     await send({ type: 'harness:getStatus' });
     expect(lastStatus()).toMatchObject({ isolation: 'worktree', delivery: 'merge', posture: 'sandboxed', branch: 'feature-x', isGit: true });

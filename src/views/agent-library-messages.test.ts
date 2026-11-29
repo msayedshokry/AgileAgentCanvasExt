@@ -9,6 +9,11 @@ import * as vscode from 'vscode';
 
 // getOutputFolder loads vscode lazily (outside the test shim): follow the open project instead.
 const current = vi.hoisted(() => ({ folder: '' }));
+vi.mock('../workflow/harness/board-harness', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../workflow/harness/board-harness')>()),
+  // Installed CLIs, without probing the real PATH (a dozen `where` calls: seconds on a busy machine).
+  isOnPathCached: vi.fn((binary: string) => binary === 'claude' || binary === 'codex'),
+}));
 vi.mock('../workflow/kanban-verdict', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../workflow/kanban-verdict')>()),
   getOutputFolder: () => current.folder,

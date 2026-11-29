@@ -19,6 +19,33 @@ export interface HarnessWorkflowRun {
   readonly workflowPath?: string;
   /** BMAD framework folder (skills, schemas). */
   readonly bmadPath: string;
+  /** A follow-up to this workflow (the user answered its question), not a new run. */
+  readonly continuing?: boolean;
+}
+
+type RememberedWorkflow = Pick<HarnessWorkflowRun, 'artifact' | 'workflowPath' | 'bmadPath'>;
+
+/** The workflow the chat ran last on the board's CLI, so a follow-up can continue it. */
+let lastWorkflow: RememberedWorkflow | undefined;
+
+export function lastHarnessWorkflow(): RememberedWorkflow | undefined {
+  return lastWorkflow;
+}
+
+let workflowRuns = 0;
+
+/** How many workflows have run on the board's CLI: a chat turn that changed it ran one. */
+export function harnessWorkflowRuns(): number {
+  return workflowRuns;
+}
+
+/** The task for a follow-up: carry on from the workflow's question, with the conversation. */
+export function continueTask(answer: string, history: string): string {
+  return [
+    'Continue the workflow from where it stopped: the user has answered. Re-read the skill and its current step, then carry on.',
+    history ? `Conversation so far:\n${history}` : '',
+    `The user's latest message: ${answer}`,
+  ].filter(Boolean).join('\n\n');
 }
 
 /** Copy the workflow's skill into the output folder; its path relative to the project, if it is a known skill. */
@@ -59,6 +86,8 @@ export function workflowPrompt(opts: {
 export async function runWorkflowOnHarness(run: HarnessWorkflowRun, stream: vscode.ChatResponseStream, token: vscode.CancellationToken): Promise<void> {
   const target = run.model.harness;
   if (!target) return;
+  lastWorkflow = { artifact: run.artifact, workflowPath: run.workflowPath, bmadPath: run.bmadPath };
+  workflowRuns++;
   const workflowName = run.workflowPath ? path.basename(path.dirname(run.workflowPath)) : undefined;
   let skillPath: string | undefined;
   try {
@@ -70,7 +99,7 @@ export async function runWorkflowOnHarness(run: HarnessWorkflowRun, stream: vsco
     try { schemaValidator.init(run.bmadPath); } catch { /* no schema in the prompt then */ }
   }
   const schema = run.artifact?.type ? schemaValidator.getSchemaContent(run.artifact.type) ?? undefined : undefined;
-  stream.markdown(`*Running BMAD workflow${workflowName ? ` \`${workflowName}\`` : ''} on ${run.model.label}…*\n\n`);
+  stream.markdown(`*${run.continuing ? 'Continuing' : 'Running'} BMAD workflow${workflowName ? ` \`${workflowName}\`` : ''} on ${run.model.label}…*\n\n`);
   const prompt = workflowPrompt({
     task: run.task, artifact: run.artifact, skillPath, workflowName,
     outputFolder: target.outputFolder, workspaceDir: target.workspaceDir, schema,

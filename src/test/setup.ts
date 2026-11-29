@@ -68,6 +68,10 @@ vi.mock('vscode', () => {
       Assistant: (content: string) => ({ role: 'assistant', content }),
     },
     LanguageModelChatMessageRole: { User: 1, Assistant: 2 },
+    // Chat history turns (the chat participant reads them with instanceof).
+    ChatRequestTurn: class { prompt = ''; command?: string; },
+    ChatResponseTurn: class { response: unknown[] = []; result: unknown = {}; command?: string; },
+    ChatResponseMarkdownPart: class { constructor(public value: unknown) {} },
     CancellationTokenSource: class {
       token = { isCancellationRequested: false, onCancellationRequested: vi.fn() };
       cancel() {}

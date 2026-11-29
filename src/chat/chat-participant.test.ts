@@ -102,6 +102,17 @@ vi.mock('./tool-examples', () => mockToolExamples);
 
 vi.mock('./ai-provider', () => mockAiProvider);
 
+// The chat's model: in tests, never the real board CLI (that would start an agent).
+vi.mock('./board-chat-model', () => ({ chatModel: () => mockAiProvider.selectModel() }));
+
+const mockHarnessWorkflow = vi.hoisted(() => ({
+  runWorkflowOnHarness: vi.fn(async () => undefined),
+  lastHarnessWorkflow: vi.fn(),
+  harnessWorkflowRuns: vi.fn(() => 0),
+  continueTask: (answer: string, history: string) => `continue: ${answer} | ${history}`,
+}));
+vi.mock('./harness-workflow', () => mockHarnessWorkflow);
+
 vi.mock('../lib/json-extract', () => mockJsonExtract);
 
 vi.mock('./agent-personas', () => mockPersonas);
@@ -122,7 +133,7 @@ vi.mock('./cost-tracker', () => mockCostTracker);
 
 // ── Imports (after all mocks) ───────────────────────────────────────────────
 
-import { AgileAgentCanvasChatParticipant } from './chat-participant';
+import { AgileAgentCanvasChatParticipant, followsWorkflowTurn, WORKFLOW_TURN } from './chat-participant';
 import { VISUAL_PLAN_DISABLED_MARKDOWN } from '../utils/visual-plan-config';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -224,5 +235,50 @@ describe('handleVisualPlanCommand — config gate', () => {
       context: 'Project: test-project\nArtifacts: none',
       extensionPath: '/fake/ext',
     });
+  });
+});
+
+// ── Chat on the board's CLI: a reply to a workflow's question continues it ──
+
+/** A response turn as VS Code gives it in the chat history. */
+function responseTurn(metadata: Record<string, unknown>) {
+  const turn = Object.create((vscode as unknown as { ChatResponseTurn: { prototype: object } }).ChatResponseTurn.prototype);
+  return Object.assign(turn, { response: [], result: { metadata }, participant: 'agileagentcanvas.chat' });
+}
+
+describe("follow-ups to a workflow on the board's CLI", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockHarnessWorkflow.harnessWorkflowRuns.mockReturnValue(0);
+  });
+
+  it('knows a turn that ran a workflow from one that did not', () => {
+    expect(followsWorkflowTurn({ history: [responseTurn({ command: 'vision', [WORKFLOW_TURN]: true })] } as never)).toBe(true);
+    expect(followsWorkflowTurn({ history: [responseTurn({ command: 'status' })] } as never)).toBe(false);
+    expect(followsWorkflowTurn({ history: [] } as never)).toBe(false);
+  });
+
+  it('marks a turn in which a workflow ran on the CLI', async () => {
+    let runs = 0;
+    mockHarnessWorkflow.harnessWorkflowRuns.mockImplementation(() => runs);
+    const participant = makeParticipant();
+    vi.spyOn(participant as any, 'handleCommand').mockImplementation(async () => { runs++; return { metadata: { command: 'vision' } }; });
+    const result = await participant.handleChat({ command: 'vision', prompt: 'TaskFlow' } as never, { history: [] } as never, { markdown: vi.fn() } as never, {} as never);
+    expect(result.metadata).toEqual({ command: 'vision', [WORKFLOW_TURN]: true });
+  });
+
+  it("continues the workflow with the user's answer, on the CLI", async () => {
+    const harnessModel = { provider: 'harness', label: 'Claude Code', harness: {} };
+    mockAiProvider.selectModel.mockResolvedValue(harnessModel);
+    mockHarnessWorkflow.lastHarnessWorkflow.mockReturnValue({ workflowPath: '/b/skills/aac-product-brief/SKILL.md', artifact: null, bmadPath: '/b' });
+    const participant = makeParticipant();
+    vi.spyOn(participant as any, 'buildHistory').mockReturnValue('Assistant: Who are the users?');
+    (participant as any).store = { getPendingWorkflowLaunch: () => undefined };
+    const result = await (participant as any).handleConversation('Remote teams', { history: [responseTurn({ [WORKFLOW_TURN]: true })] }, { markdown: vi.fn() }, {});
+    expect(mockHarnessWorkflow.runWorkflowOnHarness).toHaveBeenCalledWith(expect.objectContaining({
+      model: harnessModel, continuing: true, workflowPath: '/b/skills/aac-product-brief/SKILL.md',
+      task: 'continue: Remote teams | Assistant: Who are the users?',
+    }), expect.anything(), expect.anything());
+    expect(result).toEqual({ metadata: { command: 'continue-workflow' } });
   });
 });

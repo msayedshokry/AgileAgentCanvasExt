@@ -14,6 +14,8 @@ vi.mock('../workflow/kanban-verdict', async (importOriginal) => ({
 }));
 vi.mock('../workflow/harness/board-harness', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../workflow/harness/board-harness')>()),
+  // Installed CLIs, without probing the real PATH (a dozen `where` calls: seconds on a busy machine).
+  isOnPathCached: vi.fn((binary: string) => binary === 'claude' || binary === 'codex'),
   resolveBoardHarness: vi.fn(),
 }));
 vi.mock('../workflow/harness/cli-ask', () => ({ askCli: vi.fn() }));

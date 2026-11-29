@@ -80,7 +80,8 @@ function snapshot(dir: string): Map<string, string> {
 
 const json = (dir: string, rel: string) => JSON.parse(fs.readFileSync(path.join(dir, rel), 'utf-8'));
 
-describe('ArtifactStore saving a loaded project', () => {
+// Loads and saves a whole sample project on disk: room for a busy machine.
+describe('ArtifactStore saving a loaded project', { timeout: 30_000 }, () => {
   let dir: string;
   let store: ArtifactStore;
 

@@ -83,6 +83,7 @@ import {
   shellQuote,
   isPowerShell,
   sweepStalePromptFiles,
+  isParticipantQuery,
   __clearProviderAvailabilityCache,
   type ChatProviderId,
 } from './chat-bridge';
@@ -135,6 +136,31 @@ describe('openChatWithResult — provider resolution', () => {
     // For stock VS Code with no extra commands registered, detectIdeForChat()
     // resolves to 'copilot'.
     expect(result.provider).toBe('copilot');
+  });
+
+  // ── Canvas buttons talk to our participant: always the editor's chat ────
+  it('sends @agileagentcanvas messages to the chat panel, whatever chat tool is picked', async () => {
+    setSelectedProvider('claude');
+    mockWorkspaceChatProvider = 'codex';
+    const result = await openChatWithResult({ query: '@agileagentcanvas /refine S-1.2' });
+    expect(result.provider).toBe('copilot');
+    expect(vscode.commands.executeCommand).toHaveBeenCalledWith('workbench.action.chat.open', expect.objectContaining({ query: '@agileagentcanvas /refine S-1.2' }));
+  });
+
+  it('keeps other messages on the picked chat tool', async () => {
+    setSelectedProvider('claude');
+    expect((await openChatWithResult({ query: 'Plan the auth story' })).provider).toBe('claude');
+  });
+
+  it('keeps an editor with its own chat (Cursor) for @agileagentcanvas messages', async () => {
+    vi.mocked(vscode.commands.getCommands).mockResolvedValueOnce(['cursor.chat.open']);
+    expect((await openChatWithResult({ query: '@agileagentcanvas /status' })).provider).toBe('cursor');
+  });
+
+  it('knows a participant message from any other', () => {
+    expect(isParticipantQuery('  @AgileAgentCanvas /dev S-1')).toBe(true);
+    expect(isParticipantQuery('ask @agileagentcanvas later')).toBe(false);
+    expect(isParticipantQuery(undefined)).toBe(false);
   });
 
   // ── Guard: explicit override still wins over everything ─────────────────
