@@ -2,8 +2,8 @@
 // A story may only move to done/complete when project validation reports no
 // errors on it, every requirement it implements has a test case verifying
 // it, and none of its tests (or its requirements' tests) is failing. A check
-// whose rule the project turned off is skipped. Opt-in via
-// `agileagentcanvas.harness.doneRequiresValidation`.
+// whose rule the project turned off is skipped. On by default; turn it off
+// with `agileagentcanvas.harness.doneRequiresValidation`.
 
 import type { HarnessPolicy } from '../harness/policy-engine';
 import type { BmadArtifacts, Story } from '../types';
