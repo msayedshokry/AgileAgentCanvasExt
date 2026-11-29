@@ -1571,8 +1571,8 @@
           },
           "agileagentcanvas.harness.relationalGuards": {
             "type": "boolean",
-            "default": false,
-            "description": "Experimental. Block a story from moving to ready-for-dev or beyond unless its parent epic is past draft/backlog, its requirement references exist, and (for in-progress and beyond) every story blocking it is done."
+            "default": true,
+            "description": "Block a story from moving to ready-for-dev or beyond unless its parent epic is past draft/backlog, its requirement references exist, and (for in-progress and beyond) every story blocking it is done."
           },
           "agileagentcanvas.harness.schedulerFollowsProcess": {
             "type": "boolean",
@@ -1581,8 +1581,8 @@
           },
           "agileagentcanvas.harness.doneRequiresValidation": {
             "type": "boolean",
-            "default": false,
-            "description": "Experimental. Block a story from moving to done or complete while project validation reports errors on it or any requirement it implements has no test case verifying it."
+            "default": true,
+            "description": "Block a story from moving to done or complete while project validation reports errors on it, any requirement it implements has no test case verifying it, or one of its tests is failing."
           },
           "agileagentcanvas.validation.showInProblems": {
             "type": "boolean",

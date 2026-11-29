@@ -9,7 +9,7 @@
 //
 // The checks are deterministic graph lookups (no LLM). They only run on a
 // status *change*, so ordinary edits to an already-committed story are not
-// gated. Opt-in via `agileagentcanvas.harness.relationalGuards`.
+// gated. On by default; turn off with `agileagentcanvas.harness.relationalGuards`.
 
 import type { HarnessPolicy } from './policy-engine';
 
