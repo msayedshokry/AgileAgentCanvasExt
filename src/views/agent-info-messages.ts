@@ -11,14 +11,14 @@ import { getPersonaForArtifactType } from '../chat/agent-personas';
 import { readVerdictFile, resultFilePath, getOutputFolder } from '../workflow/kanban-verdict';
 
 export async function handleAgentInfoMessage(
-  message: { type: string; [key: string]: any },
+  message: { type: string; [key: string]: unknown },
   store: ArtifactStore,
   extensionUri: vscode.Uri,
   webview?: vscode.Webview,
 ): Promise<boolean> {
   switch (message.type) {
     case 'kanban:fetchAgentInfo': {
-      const { artifactId } = message;
+      const artifactId = typeof message.artifactId === 'string' ? message.artifactId : '';
       const found = store.findArtifactById(artifactId);
 
       // 1) Agent persona — resolve from artifact type

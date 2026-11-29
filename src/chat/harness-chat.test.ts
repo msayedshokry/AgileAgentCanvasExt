@@ -7,6 +7,7 @@ import type { HarnessAdapter } from '../workflow/harness/harness-adapters';
 import { readRunHistory } from '../workflow/harness/run-history';
 import { chatPrompt, progressLine, runHarnessChatTurn, withChatReply, type HarnessChatTarget } from './harness-chat';
 import { stageWorkflowSkill, workflowPrompt } from './harness-workflow';
+import { isProcessAlive } from '../test/process-alive';
 
 let ws = '';
 const outputFolder = () => path.join(ws, '.agileagentcanvas-context');
@@ -76,7 +77,9 @@ describe("a chat turn on the board's CLI", { timeout: 30_000 }, () => {
     tk.cancel();
     expect(await turn).toBe('');
     expect(out.markdown.join('')).toContain('Stopped.');
-    expect(() => process.kill(Number(fs.readFileSync(pidFile, 'utf-8')), 0)).toThrow();
+    // A killed CLI lingers until it is reaped on Linux/macOS: poll, don't assert the instant.
+    const pid = Number(fs.readFileSync(pidFile, 'utf-8'));
+    await expect.poll(() => isProcessAlive(pid), { timeout: 5_000 }).toBe(false);
     expect(readRunHistory(outputFolder())[0]).toMatchObject({ verdict: 'ABORTED' });
   });
 });

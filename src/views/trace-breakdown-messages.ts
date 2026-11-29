@@ -155,7 +155,7 @@ export async function computeTraceBreakdownForMostRecentRun(): Promise<TraceBrea
 }
 
 export async function handleTraceBreakdownMessage(
-  message: { type: string; [key: string]: any },
+  message: { type: string; [key: string]: unknown },
   store: ArtifactStore,
   webview?: vscode.Webview,
 ): Promise<boolean> {
