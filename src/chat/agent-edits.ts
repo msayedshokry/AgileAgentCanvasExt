@@ -96,23 +96,68 @@ export function reportLines(changed: readonly string[], problems: readonly Artif
   return `\n\n---\n**${problems.length} changed artifact file${problems.length === 1 ? ' does' : 's do'} not match ${problems.length === 1 ? 'its schema' : 'their schemas'}:**\n${lines.join('\n')}\n\nAsk the agent to fix ${problems.length === 1 ? 'it' : 'them'}, or edit on the canvas. The canvas has reloaded the files.\n`;
 }
 
+/** What an agent run changed, and which of those files do not match their schema. */
+export interface EditResult {
+  readonly changed: readonly string[];
+  readonly problems: readonly ArtifactProblem[];
+}
+
 /**
- * Bracket a turn that may write artifacts: call before it starts, and call
- * the returned function when it ends. That reloads the canvas if anything
- * changed and returns what the chat should say about the changed files.
+ * Open an edit window over the output folder: file events in it are not
+ * "external" until it closes. The returned function closes it (once), reloads
+ * the canvas if anything changed, and checks the changed files.
  */
-export function beginAgentEdits(outputFolder: string): () => Promise<string> {
+export function openEditWindow(outputFolder: string): () => Promise<EditResult> {
   activeTurns++;
   const before = snapshotArtifacts(outputFolder);
   let ended = false;
   return async () => {
-    if (ended) return '';
+    if (ended) return { changed: [], problems: [] };
     ended = true;
     activeTurns = Math.max(0, activeTurns - 1);
     quietUntil = Date.now() + LATE_EVENTS_MS;
     const changed = changedSince(before, snapshotArtifacts(outputFolder));
-    if (changed.length === 0) return '';
+    if (changed.length === 0) return { changed, problems: [] };
     try { await reloader?.(); } catch { /* the banner is still there to reload by hand */ }
-    return reportLines(changed, checkArtifacts(changed), outputFolder);
+    return { changed, problems: checkArtifacts(changed) };
   };
+}
+
+/**
+ * Bracket a chat turn that may write artifacts: call before it starts, and
+ * call the returned function when it ends. That reloads the canvas if
+ * anything changed and returns what the chat should say about the files.
+ */
+export function beginAgentEdits(outputFolder: string): () => Promise<string> {
+  const end = openEditWindow(outputFolder);
+  return async () => {
+    const result = await end();
+    return reportLines(result.changed, result.problems, outputFolder);
+  };
+}
+
+// ── Card runs ── a board agent working on a card in the open workspace.
+const cardWindows = new Map<string, { end: () => Promise<EditResult>; outputFolder: string }>();
+
+/** A card's run started writing in the workspace's output folder (one window per card). */
+export function beginCardEdits(cardId: string, outputFolder: string): void {
+  if (cardWindows.has(cardId)) return;
+  cardWindows.set(cardId, { end: openEditWindow(outputFolder), outputFolder });
+}
+
+/** The card's run ended (verdict, exit, close or kill): reload and check; undefined when none was open. */
+export async function endCardEdits(cardId: string): Promise<(EditResult & { outputFolder: string }) | undefined> {
+  const window = cardWindows.get(cardId);
+  if (!window) return undefined;
+  cardWindows.delete(cardId);
+  return { ...(await window.end()), outputFolder: window.outputFolder };
+}
+
+/** A one-line warning for a card whose agent left artifacts that do not match their schemas. */
+export function cardProblemMessage(cardId: string, result: EditResult, outputFolder: string): string | undefined {
+  if (result.problems.length === 0) return undefined;
+  const first = result.problems[0];
+  const rel = path.relative(outputFolder, first.file).replace(/\\/g, '/');
+  const more = result.problems.length > 1 ? ` (and ${result.problems.length - 1} more file${result.problems.length > 2 ? 's' : ''})` : '';
+  return `${cardId}: the agent left ${rel} not matching its schema: ${first.problems[0]}${more}.`;
 }

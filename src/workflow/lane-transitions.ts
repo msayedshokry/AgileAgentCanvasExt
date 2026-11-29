@@ -342,6 +342,8 @@ export class LaneTransitionEngine {
       if (!verdict) {
         verdict = { verdict: 'UNKNOWN', summary: `No verdict within ${Math.round(timeoutMs / 60000)}m` };
       }
+      // The run is over: the canvas picks up what the agent changed.
+      void terminalExecutor.finishCardEdits(artifactId);
 
       const successVerdicts = new Set(['COMPLETED', 'APPROVED']);
       if (successVerdicts.has(verdict.verdict)) {

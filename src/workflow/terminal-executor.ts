@@ -6,6 +6,7 @@
 // Terminals are named "AAC: {workflowId} {artifactId} ({role})" and tracked
 // per artifact so the kanban can offer a "Jump to terminal" action.
 
+import { beginCardEdits, cardProblemMessage, endCardEdits } from '../chat/agent-edits';
 import { createLogger } from '../utils/logger';
 const logger = createLogger('terminal-executor');
 import * as vscode from 'vscode';
@@ -833,6 +834,7 @@ export class TerminalExecutor implements vscode.Disposable {
         isPty: true,
       };
       this.activeTerminals.set(artifactId, session);
+      this.openCardEdits(artifactId, outputFolder);
 
       // P1 #11: schedule lock-release timeout
       this.scheduleLockTimeout(artifactId);
@@ -972,6 +974,7 @@ export class TerminalExecutor implements vscode.Disposable {
       promptFile,
     };
     this.activeTerminals.set(artifactId, session);
+    this.openCardEdits(artifactId, outputFolder);
 
     // Issue #15: pid was captured above (BEFORE sendText, so the health
     // monitor's process-liveness check sees the correct value from
@@ -1197,6 +1200,7 @@ export class TerminalExecutor implements vscode.Disposable {
         const usage = plan && harnessId === 'claude' ? readClaudeRunUsage(plan.cwd, plan.sessionId, startedAtMs) : undefined;
         this.recordCardSession(sessionId, v);
         history(sessionId, harnessId, v, usage);
+        void this.finishCardEdits(artifactId);
         resolve(v);
       };
       // Abort (Stop / Stop All Agents): kill the agent first so it cannot
@@ -1355,6 +1359,28 @@ export class TerminalExecutor implements vscode.Disposable {
     } catch (err) {
       logger.warn(`[TerminalExecutor] Failed to kill terminal for ${artifactId}: ${errMsg(err)}`);
     }
+    void this.finishCardEdits(artifactId);
+  }
+
+  /**
+   * A card's agent writing in the open workspace (not its own worktree): its
+   * artifact changes are not "external" to ask about; the canvas reloads when
+   * the run ends (see src/chat/agent-edits.ts).
+   */
+  private openCardEdits(artifactId: string, outputFolder: string): void {
+    if (path.resolve(outputFolder) !== path.resolve(getOutputFolder())) return;
+    try { beginCardEdits(artifactId, outputFolder); } catch (err) { logger.warn(`[TerminalExecutor] could not watch ${artifactId}'s edits: ${errMsg(err)}`); }
+  }
+
+  /** The card's run ended: reload the canvas and say if an artifact it changed does not match its schema. */
+  async finishCardEdits(artifactId: string): Promise<void> {
+    try {
+      const result = await endCardEdits(artifactId);
+      const message = result && cardProblemMessage(artifactId, result, result.outputFolder);
+      if (message) void vscode.window.showWarningMessage(message);
+    } catch (err) {
+      logger.warn(`[TerminalExecutor] could not check ${artifactId}'s edits: ${errMsg(err)}`);
+    }
   }
 
   /** Kill every running agent terminal (Stop All Agents). Returns how many were killed. */
@@ -1477,6 +1503,7 @@ export class TerminalExecutor implements vscode.Disposable {
     this.lastOutputTimes.delete(artifactId);
     this.unjournalRun(session.sessionId);
     this.releaseBoardLive(session.sessionId);
+    void this.finishCardEdits(artifactId);
     disposeStagedPrompt(session.promptFile, (e) => logger.warn(`[TerminalExecutor] prompt cleanup failed: ${errMsg(e)}`));
 
     this.persistSessionMetadata();
@@ -1519,6 +1546,7 @@ export class TerminalExecutor implements vscode.Disposable {
         this.lastOutputTimes.delete(artifactId);
         this.unjournalRun(session.sessionId);
         this.releaseBoardLive(session.sessionId);
+        void this.finishCardEdits(artifactId);
         disposeStagedPrompt(session.promptFile, (e) => logger.warn(`[TerminalExecutor] prompt cleanup failed: ${errMsg(e)}`));
 
         // Update persisted metadata after terminal close.

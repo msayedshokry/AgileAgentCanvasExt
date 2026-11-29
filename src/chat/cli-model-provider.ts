@@ -4,7 +4,9 @@
 // CLIs installed here (Claude Code, Codex, OpenCode, Pi, …) are offered as
 // models in the chat's model picker. Each answers through the same headless
 // run as the chat (harness-chat.ts), in the open project, with its own sign-in:
-// the extension keeps no keys. They also work in VS Code's own Ask chat.
+// the extension keeps no keys. They also work in VS Code's own Ask chat, and in
+// Agent mode: there the CLI does the work itself, with its own tools, in the
+// open project, and replies in text (VS Code's tool list is not used).
 
 import * as vscode from 'vscode';
 import { HARNESS_ADAPTERS, type HarnessAdapter } from '../workflow/harness/harness-adapters';
@@ -36,7 +38,8 @@ export function installedCliModels(onPath: (binary: string) => boolean = isOnPat
       tooltip: `${adapter.label}, installed on this machine, answering with its own sign-in and settings. Agile Agent Canvas keeps no API keys.`,
       maxInputTokens: MAX_INPUT_TOKENS,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
-      capabilities: { toolCalling: false, imageInput: false },
+      // Agent mode lists only models that can call tools; the CLI acts with its own.
+      capabilities: { toolCalling: true, imageInput: false },
       adapter,
       binary,
     }] : [];
@@ -58,6 +61,20 @@ export function toChatMessages(messages: readonly vscode.LanguageModelChatReques
     const assistant = m.role === vscode.LanguageModelChatMessageRole.Assistant;
     return { role: assistant ? 'assistant' : 'user', content: text };
   });
+}
+
+/** Said to the CLI in Agent mode, in place of VS Code's system prompt and tool list. */
+export const AGENT_MODE_NOTE = "You are the agent in VS Code's Agent mode, working in the open project. Do the task yourself with your own tools (read, edit, run), then reply in plain text with what you did. VS Code's own tools are not available to you.";
+
+/**
+ * The messages the CLI sees. VS Code's system messages (its prompt, and in
+ * Agent mode its tool instructions) are left out: the CLI has its own. In
+ * Agent mode a short note says how to work instead.
+ */
+export function cliMessages(messages: readonly vscode.LanguageModelChatRequestMessage[], isAgentMode: boolean): ChatMessageLike[] {
+  const { User, Assistant } = vscode.LanguageModelChatMessageRole;
+  const kept = toChatMessages(messages.filter((m) => m.role === User || m.role === Assistant)).filter((m) => m.content.trim());
+  return isAgentMode ? [{ role: 'user', content: AGENT_MODE_NOTE }, ...kept] : kept;
 }
 
 /** Chat output as model output: the reply becomes text parts; progress lines stay out of it. */
@@ -84,7 +101,7 @@ export class CliModelProvider implements vscode.LanguageModelChatProvider<CliMod
   async provideLanguageModelChatResponse(
     model: CliModel,
     messages: readonly vscode.LanguageModelChatRequestMessage[],
-    _options: vscode.ProvideLanguageModelChatResponseOptions,
+    options: vscode.ProvideLanguageModelChatResponseOptions,
     progress: vscode.Progress<vscode.LanguageModelResponsePart>,
     token: vscode.CancellationToken,
   ): Promise<void> {
@@ -94,7 +111,7 @@ export class CliModelProvider implements vscode.LanguageModelChatProvider<CliMod
     if (blocked) throw new Error(blocked);
     await runHarnessChatTurn(
       { adapter: model.adapter, binary: model.binary, posture: await resolveEffectivePosture(), workspaceDir, outputFolder: getOutputFolder() },
-      toChatMessages(messages),
+      cliMessages(messages, (options?.tools?.length ?? 0) > 0),
       progressStream(progress),
       token,
     );

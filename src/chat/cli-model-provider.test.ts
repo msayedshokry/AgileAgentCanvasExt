@@ -12,7 +12,7 @@ vi.mock('../workflow/kanban-verdict', () => ({ getOutputFolder: () => '/ws/.agil
 
 import { runHarnessChatTurn } from './harness-chat';
 import { agentRunBlockReason } from '../workflow/harness/board-harness';
-import { CliModelProvider, installedCliModels, registerCliModels, toChatMessages } from './cli-model-provider';
+import { AGENT_MODE_NOTE, CliModelProvider, cliMessages, installedCliModels, registerCliModels, toChatMessages } from './cli-model-provider';
 
 const User = vscode.LanguageModelChatMessageRole.User;
 const Assistant = vscode.LanguageModelChatMessageRole.Assistant;
@@ -29,7 +29,7 @@ describe('installed agent CLIs as chat models', () => {
   it('lists only the CLIs on this machine, named as the agent chip names them', () => {
     const models = installedCliModels((b) => b === 'claude' || b === 'opencode');
     expect(models.map((m) => [m.id, m.name, m.binary])).toEqual([['claude', 'Claude Code', 'claude'], ['opencode', expect.any(String), 'opencode']]);
-    expect(models[0]).toMatchObject({ detail: 'Installed agent', capabilities: { toolCalling: false } });
+    expect(models[0]).toMatchObject({ detail: 'Installed agent', capabilities: { toolCalling: true } });
   });
 
   it("turns VS Code's request messages into the chat turn's messages", () => {
@@ -42,6 +42,25 @@ describe('installed agent CLIs as chat models', () => {
       { role: 'assistant', content: 'Who are the users?' },
       { role: 'user', content: 'Remote teams\ntool says hi' },
     ]);
+  });
+
+  it("leaves VS Code's system messages out, and in Agent mode says the CLI works with its own tools", () => {
+    const System = 3; // LanguageModelChatMessageRole.System
+    const messages = [
+      { role: System, content: [text('You are an expert AI programming assistant. Use the tools...')], name: undefined },
+      { role: User, content: [text('Add a login page')], name: undefined },
+      { role: Assistant, content: [{ callId: 'c1', name: 'read_file', input: {} }], name: undefined },
+    ] as never;
+    expect(cliMessages(messages, false)).toEqual([{ role: 'user', content: 'Add a login page' }]);
+    expect(cliMessages(messages, true)).toEqual([{ role: 'user', content: AGENT_MODE_NOTE }, { role: 'user', content: 'Add a login page' }]);
+  });
+
+  it('runs Agent mode requests (VS Code sends tools) with the agent-mode note', async () => {
+    vi.mocked(runHarnessChatTurn).mockResolvedValue('Done.');
+    const [model] = installedCliModels((b) => b === 'claude');
+    await new CliModelProvider().provideLanguageModelChatResponse(model, [{ role: User, content: [text('Add a login page')], name: undefined }] as never,
+      { tools: [{ name: 'read_file', description: '', inputSchema: {} }] } as never, { report: () => undefined }, token);
+    expect(vi.mocked(runHarnessChatTurn).mock.calls[0][1][0]).toEqual({ role: 'user', content: AGENT_MODE_NOTE });
   });
 
   it("answers with the CLI's reply, in the open project with the card runs' posture", async () => {

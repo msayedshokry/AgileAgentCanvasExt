@@ -38,6 +38,7 @@ const mocks = vi.hoisted(() => ({
     getTerminalOutput: vi.fn(() => ''),
     jumpToTerminal: vi.fn(() => false),
     attachWebviewStream: vi.fn(() => ({ dispose: vi.fn() })),
+    finishCardEdits: vi.fn(async () => undefined),
   },
   verdict: {
     current: undefined as undefined | { verdict: string; summary?: string },

@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { schemaValidator } from '../state/schema-validator';
-import { beginAgentEdits, changedSince, checkArtifacts, isAgentEditing, reportLines, setAgentEditReloader, snapshotArtifacts } from './agent-edits';
+import { beginAgentEdits, beginCardEdits, cardProblemMessage, changedSince, checkArtifacts, endCardEdits, isAgentEditing, reportLines, setAgentEditReloader, snapshotArtifacts } from './agent-edits';
 
 const bmad = path.resolve(__dirname, '..', '..', 'resources', '_aac');
 let out = '';
@@ -66,6 +66,22 @@ describe("artifacts the chat's agent writes", () => {
     expect(reload).toHaveBeenCalledTimes(1);
     expect(isAgentEditing()).toBe(true);
     expect(isAgentEditing(Date.now() + 3_000)).toBe(false);
+  });
+
+  it("a card's run: one window per card, closed once, with a one-line warning for a bad artifact", async () => {
+    const reload = vi.fn(async () => undefined);
+    setAgentEditReloader(reload);
+    write('planning/prd.json', { metadata: { schemaVersion: '1.0.0', artifactType: 'prd' }, content: {} });
+    beginCardEdits('S-1.2', out);
+    beginCardEdits('S-1.2', out); // a second start for the same card opens nothing new
+    await new Promise((r) => setTimeout(r, 20));
+    write('planning/prd.json', { metadata: { schemaVersion: '1.0.0', artifactType: 'prd' }, content: { overview: 'x' } });
+    const result = await endCardEdits('S-1.2');
+    expect(result?.changed.map((f) => path.basename(f))).toEqual(['prd.json']);
+    expect(cardProblemMessage('S-1.2', result!, out)).toMatch(/^S-1\.2: the agent left planning\/prd\.json not matching its schema: /);
+    expect(await endCardEdits('S-1.2')).toBeUndefined();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(cardProblemMessage('S-1.2', { changed: [], problems: [] }, out)).toBeUndefined();
   });
 
   it('neither reloads nor reports when the turn changed nothing', async () => {
