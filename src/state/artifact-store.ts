@@ -711,8 +711,17 @@ export class ArtifactStore {
                 ...changeTopFields,
             };
 
+            const previousStatus = (existingArtifact as { status?: unknown }).status;
+            const nextStatus = (candidate as { status?: unknown }).status;
+            const transition = typeof nextStatus === 'string' && nextStatus !== previousStatus
+                ? { from: typeof previousStatus === 'string' ? previousStatus : undefined, to: nextStatus }
+                : undefined;
             const preResults = await harnessEngine.evaluate(
-                { artifactType, artifactId, artifact: candidate },
+                {
+                    artifactType, artifactId, artifact: candidate,
+                    lookup: (id: string) => this.findArtifactById(id),
+                    transition,
+                },
                 'pre-flight'
             );
             const blocking = await this.blockingFailuresAddedBy(artifactType, artifactId, existingArtifact, preResults);

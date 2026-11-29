@@ -151,7 +151,9 @@ export class LaneTransitionEngine {
     // Pre-flight validation — runs harness policies before allowing the transition
     if (rule?.preFlightValidation) {
       const issues = await harnessEngine.evaluate({
-        artifactType, artifactId, artifact: found.artifact
+        artifactType, artifactId, artifact: found.artifact,
+        lookup: (id: string) => this.store.findArtifactById(id),
+        transition: { from: fromStatus, to: toStatus },
       }, 'pre-flight');
       if (issues.filter(r => !r.passed && r.severity === 'blocking').length > 0) {
         return { ok: false, status: 'blocked', blockedBy: issues.map(i => i.policyId) };

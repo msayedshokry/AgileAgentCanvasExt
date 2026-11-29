@@ -55,6 +55,12 @@ export function findArtifactById(
         return { type: 'requirement', artifact: nfr };
     }
 
+    // Check requirements (additional)
+    const add = state.requirements?.additional?.find(r => r.id === id);
+    if (add) {
+        return { type: 'requirement', artifact: add };
+    }
+
     // Check epics
     const epic = state.epics?.find(e => e.id === id);
     if (epic) {

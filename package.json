@@ -1440,6 +1440,11 @@
             "maximum": 100,
             "description": "Default sprint story-point capacity used by the token-budget harness policy to warn when an epic exceeds the team's capacity."
           },
+          "agileagentcanvas.harness.relationalGuards": {
+            "type": "boolean",
+            "default": false,
+            "description": "Experimental. Block a story from moving to ready-for-dev or beyond unless its parent epic is past draft/backlog, its requirement references exist, and (for in-progress and beyond) every story blocking it is done."
+          },
           "agileagentcanvas.agentTeam.enabled": {
             "type": "boolean",
             "default": false,

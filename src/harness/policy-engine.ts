@@ -26,6 +26,8 @@ import { schemaValidator } from '../state/schema-validator';
 import { repairDataWithSchema } from '../state/schema-repair-engine';
 import { getTraceRecorder, TraceEntry } from '../trace/trace-recorder';
 import { harnessFeedback } from './harness-feedback';
+import { createStoryRelationsPolicy } from './relational-guards';
+import type { ArtifactLookup, StatusTransition } from './relational-guards';
 
 const logger = createLogger('harness-policy-engine');
 
@@ -51,6 +53,10 @@ export interface EvaluationContext {
   sessionId?: string;
   traceEntries?: Readonly<TraceEntry[]>;
   previousEvaluations?: Readonly<EvaluationResult[]>;
+  /** Resolves other artifacts by id, for policies that check relationships. */
+  lookup?: ArtifactLookup;
+  /** The status change being attempted, when the evaluation guards one. */
+  transition?: StatusTransition;
 }
 
 export interface EvaluationResult {
@@ -357,6 +363,9 @@ export class HarnessEngine extends EventEmitter {
             : null;
         },
       },
+      createStoryRelationsPolicy(() =>
+        vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('harness.relationalGuards', false)
+      ),
 
       // =====================================================================
       // CONTINUOUS POLICIES

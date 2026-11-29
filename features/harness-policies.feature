@@ -10,8 +10,8 @@ Feature: Harness Policies - Continuous Quality Governance
   # ─── Built-in Policies ─────────────────────────────────────────────────────
 
   @harness @builtin
-  Scenario: Harness engine has 6 built-in policies
-    Then the harness engine should have 6 registered policies
+  Scenario: Harness engine has 7 built-in policies
+    Then the harness engine should have 7 registered policies
     And the policies should include "schema-conformance"
     And the policies should include "required-fields"
     And the policies should include "no-placeholders"
@@ -198,8 +198,9 @@ Feature: Harness Policies - Continuous Quality Governance
   Scenario: evaluate returns results for all applicable policies
     Given a story artifact with missing title and TODO in content
     When I evaluate all pre-flight policies
-    Then 2 evaluation results should be returned
+    Then 3 evaluation results should be returned
     And one result should have policyId "required-fields"
+    And one result should have policyId "story-relations"
     And one result should have policyId "schema-conformance"
 
   @harness @evaluate
@@ -313,11 +314,11 @@ Feature: Harness Policies - Continuous Quality Governance
   @harness @registration
   Scenario: registerPolicy adds policy to engine
     When I register a new custom policy
-    Then the harness engine should have 7 registered policies
+    Then the harness engine should have 8 registered policies
     And the new policy should be in the policies list
 
   @harness @registration
   Scenario: Built-in policies are auto-registered at module level
     Given a fresh harness engine
-    Then the engine should have 6 policies (from builtInPolicies)
+    Then the engine should have 7 policies (from builtInPolicies)
     And the policies should be auto-registered via the module-level loop

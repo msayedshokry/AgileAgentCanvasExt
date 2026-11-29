@@ -551,9 +551,14 @@ describe('HarnessEngine.evaluateContinuous', () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 describe('HarnessEngine — built-in policies', () => {
-  it('builtInPolicies() returns 6 policies', () => {
+  it('builtInPolicies() returns 7 policies', () => {
     const policies = HarnessEngine.builtInPolicies();
-    expect(policies).toHaveLength(6);
+    expect(policies).toHaveLength(7);
+  });
+
+  it('includes story-relations policy (blocking pre-flight, stories only)', () => {
+    const p = HarnessEngine.builtInPolicies().find(p => p.id === 'story-relations');
+    expect(p).toMatchObject({ type: 'pre-flight', severity: 'blocking', artifactType: 'story' });
   });
 
   it('includes schema-conformance policy', () => {
@@ -618,7 +623,7 @@ describe('HarnessEngine — built-in policies', () => {
     engine.registerPolicy(makePassingPolicy({ id: 'custom', type: 'pre-flight' }));
 
     // Evaluate pre-flight on a story: schema-conformance (universal) +
-    // required-fields (artifactType: story) + custom = 3 pre-flight policies
+    // required-fields + story-relations (artifactType: story) + custom = 4 pre-flight policies
     vi.mocked(schemaValidator.validateChanges as any).mockReturnValue({ valid: true, errors: [] } as never);
 
     const results = await engine.evaluate(
@@ -626,8 +631,8 @@ describe('HarnessEngine — built-in policies', () => {
       'pre-flight',
     );
 
-    // 3 applicable: schema-conformance, required-fields, custom
-    expect(results).toHaveLength(3);
+    // 4 applicable: schema-conformance, required-fields, story-relations, custom
+    expect(results).toHaveLength(4);
     const ids = results.map((r: { policyId: string }) => r.policyId);
     expect(ids).toContain('schema-conformance');
     expect(ids).toContain('required-fields');
