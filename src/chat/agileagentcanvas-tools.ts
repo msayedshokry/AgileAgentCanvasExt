@@ -1790,7 +1790,7 @@ function registerValidationTools(ctx: AgileAgentCanvasToolContext): vscode.Dispo
     const tools: Array<[string, (input: Record<string, unknown>) => unknown]> = [
         ['agileagentcanvas_validate', (input) => runValidateTool(ctx.store.getState(), input as ValidateInput)],
         ['agileagentcanvas_trace', (input) => runTraceTool(ctx.store.getState(), input as { id?: string })],
-        ['agileagentcanvas_validation_query', (input) => runQueryTool(ctx.store.getState(), input as { name?: string })],
+        ['agileagentcanvas_validation_query', (input) => runQueryTool(ctx.store.getState(), input as { name?: string; role?: string })],
     ];
     return tools.map(([name, handler]) =>
         vscode.lm.registerTool<Record<string, unknown>>(

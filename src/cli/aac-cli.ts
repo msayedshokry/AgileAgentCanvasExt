@@ -36,6 +36,7 @@ Commands:
       --rule <id>          Only show one rule (e.g. unverified-requirement)
       --fail-on <level>    Exit 1 on: error (default), warning, or never
   query <name>             ${QUERY_NAMES.join(' | ')}
+      --role <role>        next-up only: one role's work (analyst, pm, tester, dev, reviewer)
   trace <id>               Everything an element traces to (upstream) and from (downstream)
 
 Options:
@@ -155,9 +156,11 @@ function runValidate(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number 
 }
 
 function runQuery(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number {
-  const out = runQueryTool(state, { name: args.positional[0] });
+  const role = typeof args.flags.role === 'string' ? args.flags.role : undefined;
+  const out = runQueryTool(state, { name: args.positional[0], role });
   if (!out.ok) { io.stderr(out.message + '\n'); return 2; }
   if (args.flags.json) io.stdout(JSON.stringify(out, null, 2) + '\n');
+  else if (out.name === 'next-up') io.stdout(table(['rank', 'role', 'gap', 'id', 'title'], out.rows.map(r => [String(r.rank), r.role, r.gap, r.id, r.title])));
   else io.stdout(table(['id', 'title', 'status', 'verification'], out.rows.map(r => [r.id, r.title, r.status || '-', r.verificationMethod || '-'])));
   return 0;
 }

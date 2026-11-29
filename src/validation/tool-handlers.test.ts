@@ -64,10 +64,24 @@ describe('runQueryTool', () => {
     expect(runQueryTool(state, { name: 'unimplemented-requirements' })).toMatchObject({ ok: true, rows: [{ id: 'FR-2' }] });
   });
 
+  it('answers next-up with ranked work, optionally for one role', () => {
+    const all = runQueryTool(state, { name: 'next-up' });
+    expect(all).toMatchObject({ ok: true, name: 'next-up' });
+    expect(all.ok && all.rows.map(r => `${'rank' in r ? r.rank : ''} ${r.id}`)).toEqual(['1 S-1.1', '2 FR-2', '5 FR-2']);
+    const tester = runQueryTool(state, { name: 'next-up', role: 'tester' });
+    expect(tester.ok && tester.rows.map(r => r.id)).toEqual(['FR-2']);
+  });
+
+  it('rejects an unknown role', () => {
+    expect(runQueryTool(state, { name: 'next-up', role: 'janitor' })).toEqual({
+      ok: false, reason: 'unknown_role', message: 'Unknown role "janitor". Use one of: analyst, pm, tester, dev, reviewer',
+    });
+  });
+
   it('rejects an unknown query name and lists the valid ones', () => {
     expect(runQueryTool(state, { name: 'everything' })).toEqual({
       ok: false, reason: 'unknown_query',
-      message: 'Unknown query "everything". Use one of: unverified-requirements, unimplemented-requirements',
+      message: 'Unknown query "everything". Use one of: next-up, unverified-requirements, unimplemented-requirements',
     });
   });
 });

@@ -7,6 +7,8 @@ import type { BmadArtifacts } from '../types';
 import { buildProjectIndex } from './project-index';
 import { traceElement, unimplementedRequirements, unverifiedRequirements } from './queries';
 import { validateIndex } from './validate';
+import { nextUp, PROCESS_ROLES } from './next-up';
+import type { NextUpRow } from './next-up';
 import type { FindingSeverity, RequirementSummary, TraceRow, ValidationFinding } from './types';
 
 const DEFAULT_LIMIT = 100;
@@ -60,17 +62,25 @@ export function runTraceTool(state: Readonly<BmadArtifacts>, input: { id?: strin
   return { ok: true, id, rows };
 }
 
-export const QUERY_NAMES = ['unverified-requirements', 'unimplemented-requirements'] as const;
+export const QUERY_NAMES = ['next-up', 'unverified-requirements', 'unimplemented-requirements'] as const;
 export type QueryName = typeof QUERY_NAMES[number];
 
-export type QueryOutput = { ok: true; name: QueryName; rows: RequirementSummary[] } | ToolFailure;
+export type QueryOutput =
+  | { ok: true; name: 'next-up'; rows: NextUpRow[] }
+  | { ok: true; name: Exclude<QueryName, 'next-up'>; rows: RequirementSummary[] }
+  | ToolFailure;
 
-export function runQueryTool(state: Readonly<BmadArtifacts>, input: { name?: string }): QueryOutput {
+export function runQueryTool(state: Readonly<BmadArtifacts>, input: { name?: string; role?: string }): QueryOutput {
   const name = input.name as QueryName;
   if (!QUERY_NAMES.includes(name)) {
     return { ok: false, reason: 'unknown_query', message: `Unknown query "${input.name ?? ''}". Use one of: ${QUERY_NAMES.join(', ')}` };
   }
+  const role = typeof input.role === 'string' && input.role ? input.role : undefined;
+  if (role && !(PROCESS_ROLES as readonly string[]).includes(role)) {
+    return { ok: false, reason: 'unknown_role', message: `Unknown role "${role}". Use one of: ${PROCESS_ROLES.join(', ')}` };
+  }
   const index = buildProjectIndex(state);
+  if (name === 'next-up') return { ok: true, name, rows: nextUp(index, { role }) };
   const rows = name === 'unverified-requirements' ? unverifiedRequirements(index) : unimplementedRequirements(index);
   return { ok: true, name, rows };
 }

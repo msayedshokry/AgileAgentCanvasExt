@@ -125,6 +125,7 @@ A deterministic check of the whole artifact graph (requirements, epics, stories,
 
 - **Rules.** Errors: `duplicate-id`, `dangling-reference`, `status-order`. Warnings: `unverified-requirement`, `unimplemented-requirement`, `epic-without-stories`, `story-without-acceptance-criteria`, `orphan-test-case`. Short story and epic ids (`1.1`, `1`) resolve the way the canvas does.
 - **Queries.** `unverified-requirements`, `unimplemented-requirements`, and `trace <id>` (everything upstream and downstream of an element).
+- **What's next.** `query next-up` lists every element waiting on a step of the process, ranked by that step (fix the model, plan the delivery, split into stories, write acceptance criteria, design the tests, link the test, implement, review), with who does it; `--role` narrows it to one role's work.
 - **Where it shows.** The Problems panel, an error/warning badge on canvas cards, three LM tools (`agileagentcanvas_validate`, `agileagentcanvas_trace`, `agileagentcanvas_validation_query`), and a bundled `aac` command-line tool for agents in any harness.
 - **Install Validation Pre-commit Hook** blocks commits that have validation errors; warnings are only printed.
 - **`aac-tester` skill:** validate, write the missing test cases, validate again until clean.

@@ -685,17 +685,29 @@
       {
         "name": "agileagentcanvas_validation_query",
         "displayName": "Agile Agent Canvas Validation Query",
-        "modelDescription": "Run a named gap query. \"unverified-requirements\": active requirements verified by test (or with no verification method) that no test case verifies — write test cases for these. \"unimplemented-requirements\": active requirements that no epic or story implements — add them to an epic or story.",
+        "modelDescription": "Run a named query over the project. \"next-up\": what the development process says to do next — every element waiting on a step, ranked by the step's place in the process (fix the model, plan the delivery, split into stories, write acceptance criteria, design the tests, link the test, implement, review), with the role that does it and a hint; pass role to get only that role's work. \"unverified-requirements\": active requirements verified by test (or with no verification method) that no test case verifies — write test cases for these. \"unimplemented-requirements\": active requirements that no epic or story implements — add them to an epic or story.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "name": {
               "type": "string",
               "enum": [
+                "next-up",
                 "unverified-requirements",
                 "unimplemented-requirements"
               ],
               "description": "Query to run"
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "analyst",
+                "pm",
+                "tester",
+                "dev",
+                "reviewer"
+              ],
+              "description": "next-up only: return just this role's work"
             }
           },
           "required": [

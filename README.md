@@ -139,6 +139,8 @@ The same engine runs everywhere:
 
 Inside VS Code the Problems panel and badges follow the loaded project, so edits made outside VS Code show up after you reload (the canvas reload badge). The CLI and the hook always read the files on disk.
 
+Because the process is fixed, "what should happen next?" is a query too: `aac query next-up` lists every element waiting on a step, ranked by the step's place in the process (fix the model → plan the delivery → split into stories → write acceptance criteria → design the tests → link the test → implement → review), with the role that does it. `--role tester` (or `analyst`, `pm`, `dev`, `reviewer`) shows one role's queue.
+
 The **aac-tester** skill closes the loop: it runs validation, writes the missing test cases (expected behaviour plus each boundary or failure the requirement names), and repeats until no requirement is left untested.
 
 Two opt-in gates use the same checks on the Kanban board: `agileagentcanvas.harness.relationalGuards` (a story can't be committed while its epic is draft, or started while a blocker isn't done) and `agileagentcanvas.harness.doneRequiresValidation` (a story can't be done while it has errors or an untested requirement). A blocked move says why.

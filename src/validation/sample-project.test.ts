@@ -15,6 +15,7 @@ import { buildProjectIndex } from './project-index';
 import type { ProjectIndex } from './project-index';
 import { traceElement, unimplementedRequirements, unverifiedRequirements } from './queries';
 import { validateIndex } from './validate';
+import { nextUp } from './next-up';
 
 const SAMPLE = path.resolve(__dirname, '../../resources/sample-project');
 let index: ProjectIndex;
@@ -63,6 +64,18 @@ describe('demo project (TaskFlow Pro)', () => {
       'unverified-requirement ADD-1',
       'unimplemented-requirement NFR-3',
       'unimplemented-requirement NFR-4',
+    ]);
+  });
+
+  it('CQ: what does the process say to do next?', () => {
+    expect(nextUp(index).map(r => `${r.rank} ${r.role} ${r.id}`)).toEqual([
+      '2 pm NFR-3',
+      '2 pm NFR-4',
+      '5 tester FR-5',
+      '5 tester NFR-2',
+      '5 tester NFR-3',
+      '5 tester NFR-4',
+      '5 tester ADD-1',
     ]);
   });
 });

@@ -21,7 +21,7 @@ description: 'Find the gaps project validation reports and write the missing tes
 ## Steps
 
 1. **Validate.** Run `validate`. Note the counts. If there are **errors**, fix those first: they mean the model is inconsistent (a reference to something missing, or an impossible status). Follow each finding's hint; ask the user when the fix is a product decision (for example, approving an epic).
-2. **List the untested requirements.** Run `query unverified-requirements`.
+2. **List the untested requirements.** Run `query next-up --role tester` (the tester's queue, in process order) or `query unverified-requirements`.
 3. **For each requirement:**
    1. Read it in full: the requirements file (`solutioning/requirements.json`, or the PRD / `planning/epics.json` inventory), including `description`, `metrics`, `acceptanceCriteria` and `verificationNotes`.
    2. Run `trace <id>` to find the stories that implement it. A test case needs a `storyId`; use the implementing story. If nothing implements the requirement, stop and report it — that is an `unimplemented-requirement` to resolve first, not a test to invent.

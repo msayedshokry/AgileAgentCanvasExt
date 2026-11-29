@@ -108,6 +108,17 @@ describe('runCli', () => {
     expect(JSON.parse(c.out.join(''))).toMatchObject({ ok: true, counts: { error: 0, warning: 1 } });
   });
 
+  it('query next-up prints rank, role, gap, id and title, and filters by --role', async () => {
+    const c = capture();
+    expect(await runCli(['query', 'next-up', '--folder', 'p'], c.io, loader(state))).toBe(0);
+    const text = c.out.join('');
+    expect(text).toMatch(/^rank\s+role\s+gap\s+id\s+title/m);
+    expect(text).toMatch(/5\s+tester\s+design the tests\s+FR-2\s+Refund/);
+    const t = capture();
+    await runCli(['query', 'next-up', '--role', 'tester', '--folder', 'p'], t.io, loader(state));
+    expect(t.out.join('')).toContain('(1 row)');
+  });
+
   it('query prints a table of rows', async () => {
     const c = capture();
     expect(await runCli(['query', 'unverified-requirements', '--folder', 'p'], c.io, loader(state))).toBe(0);
