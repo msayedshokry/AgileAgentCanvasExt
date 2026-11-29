@@ -769,6 +769,7 @@ export class TerminalExecutor implements vscode.Disposable {
         sessionId,
         type: 'decision',
         agent: `terminal-${provider}`,
+        workflowName: workflowId,
         data: {
           decision: `started ${workflowId} via ${executionMode} (${provider}, ${posture})`,
           artifactId,
@@ -1493,6 +1494,7 @@ export class TerminalExecutor implements vscode.Disposable {
         sessionId: session.sessionId,
         type: 'decision',
         agent: `terminal-${session.provider}`,
+        workflowName: session.workflowId,
         data: {
           decision: `completed ${session.workflowId} (pty exited)`,
           artifactId,
@@ -1542,6 +1544,7 @@ export class TerminalExecutor implements vscode.Disposable {
             sessionId: session.sessionId,
             type: 'decision',
             agent: `terminal-${session.provider}`,
+            workflowName: session.workflowId,
             data: {
               decision: `completed ${session.workflowId} (terminal closed)`,
               artifactId,

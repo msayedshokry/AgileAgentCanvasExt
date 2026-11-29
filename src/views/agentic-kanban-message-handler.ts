@@ -9,7 +9,7 @@ import { laneTransitionEngine } from '../workflow/lane-transitions';
 import { getActiveChatSession } from '../chat/active-session';
 import { concurrencyQueue } from '../workflow/concurrency-queue';
 import { getWorkflowExecutor } from '../workflow/workflow-executor';
-import { getTraceRecorder } from '../trace/trace-recorder';
+import { getTraceRecorder, workflowOfSession } from '../trace/trace-recorder';
 import { terminalExecutor } from '../workflow/terminal-executor';
 import { setActivePtyBackend } from '../workflow/embedded-terminal-provider';
 import { inferRoleFromWorkflow } from '../harness/role-inference';
@@ -24,6 +24,7 @@ import { openChatWithResult } from '../commands/chat-bridge';
 import { agentRunBlockReason, resolveBoardHarness } from '../workflow/harness/board-harness';
 import { clearPlanProgress, getPlanProgress, onPlanProgress, runPlanAgent, setPlanProgress, stopPlanAgent } from '../workflow/visual-plan-runner';
 import { budgetBlockReason, PLAN_WORKFLOW, recordOneOffRun } from '../workflow/harness/one-off-runs';
+import { CHAT_PLAN_TIMEOUT_ERROR, watchChatPlan } from '../workflow/chat-plan-watch';
 import { isVisualPlanEnabled, VISUAL_PLAN_DISABLED_MESSAGE } from '../utils/visual-plan-config';
 import type { VisualPlan, VisualPlanGenerateRequest } from '../types/visual-plan';
 import { budgetEnforcer } from '../workflow/budget-enforcer';
@@ -331,6 +332,17 @@ function buildVisualPlanTerminalPrompt(plan: VisualPlan, filePath: string, sourc
   ].filter(Boolean).join('\n');
 }
 
+/** The workflow a session ran, read from its trace; undefined when it cannot be read. */
+async function sessionWorkflow(trace: ReturnType<typeof getTraceRecorder>, sessionId: string): Promise<string | undefined> {
+  try {
+    await trace.flush(sessionId);
+    return workflowOfSession(await trace.getSessionTrace(sessionId));
+  } catch (err) {
+    logger.debug(`[AgenticKanban] could not read the trace of ${sessionId}: ${errMsg(err)}`);
+    return undefined;
+  }
+}
+
 /** Mark a plan that was never written as failed, saying why (unless it was deleted). */
 async function failPlan(planId: string, error: string, webview?: vscode.Webview): Promise<void> {
   clearPlanProgress(planId);
@@ -356,6 +368,30 @@ function recordPlanRun(planId: string, harness: string, cwd: string, info: { run
     workflowId: PLAN_WORKFLOW, artifactId: planId, runId: `${planId}-${info.startedAt}`, harness, cwd,
     startedAt: info.startedAt, finishedAt: Date.now(), verdict, summary: info.outcome.error,
     promptChars: info.promptChars, outputChars: info.run.stdout.length + info.run.stderr.length,
+  });
+}
+
+/**
+ * A plan sent to Copilot Chat: watched until its file arrives, it is deleted,
+ * or the chat runs out of time (then it fails, saying so). Each end is a
+ * run-history entry with an estimated cost, like a CLI plan.
+ */
+function watchChatPlanRun(planId: string, promptChars: number, webview?: vscode.Webview): void {
+  const startedAt = Date.now();
+  watchChatPlan({
+    planId,
+    plans: visualPlanStore,
+    onTimeout: () => void failPlan(planId, CHAT_PLAN_TIMEOUT_ERROR, webview),
+    onEnd: (end, plan) => {
+      clearPlanProgress(planId);
+      recordOneOffRun(getOutputFolder(), {
+        workflowId: PLAN_WORKFLOW, artifactId: planId, runId: `${planId}-${startedAt}`, harness: 'copilot-chat', cwd: '',
+        startedAt, finishedAt: Date.now(), verdict: end === 'written' ? 'COMPLETED' : end === 'deleted' ? 'ABORTED' : 'FAILED',
+        summary: end === 'failed' ? plan?.error : undefined, promptChars,
+        outputChars: end === 'written' ? JSON.stringify(plan?.sections ?? []).length : 0,
+      });
+      logger.info(`[AgenticKanban] plan ${planId} in Copilot Chat ${end}`);
+    },
   });
 }
 
@@ -397,8 +433,11 @@ async function startPlanGeneration(request: VisualPlanGenerateRequest, store: Ar
       // If the prompt landed on the clipboard (no model configured, etc.),
       // say so rather than leaving a silent spinner.
       if (!chatResult.ok && chatResult.message) await failPlan(plan.id, chatResult.message, webview);
-      // Nothing here can stop a chat; the plan's views say so.
-      else setPlanProgress({ planId: plan.id, agent: 'Copilot Chat', state: 'running', lines: [], stoppable: false });
+      else {
+        // Nothing here can stop a chat; the plan's views say so.
+        setPlanProgress({ planId: plan.id, agent: 'Copilot Chat', state: 'running', lines: [], stoppable: false });
+        watchChatPlanRun(plan.id, prompt.length, webview);
+      }
       return;
     }
     const blocked = agentRunBlockReason();
@@ -697,30 +736,17 @@ export async function handleAgenticKanbanMessage(
         }        // Write a trace entry so this session is no longer identified as
         // interrupted on the next restart. The entry has type 'decision'
         // with decision 'abandoned' — scanInterruptedSessions recognizes
-        // this as a terminal state.
-        //
-        // TODO(audit-gap-#20-#42): tag this entry's top-level `workflowName`
-        // so it lands in the workflow's bucket instead of `(untagged)` in the
-        // Trace Breakdown. Today `workflowId` is NOT in scope here — only
-        // `abandonId` (artifactId) and `abandonSessionId`. Two follow-up
-        // paths to consider:
-        //   (a) query the recorder for the session's most recent
-        //       `started X` decision to recover workflowId (would require
-        //       converting this try/catch to async — currently `record()`
-        //       is fire-and-forget within the synchronous IPC branch);
-        //   (b) plumb `workflowId` through the `kanban:abandonExecution`
-        //       IPC payload from the webview (state already exists there
-        //       in the restored checkpoint).
-        // The breakdown walk still resolves the workflow from the prior
-        // `started X` decision's `data.decision` text, so the panel's
-        // workflow-name header remains correct — this is cosmetic drift,
-        // not a functional bug.
+        // this as a terminal state. It carries the workflow the session
+        // started, so the Trace Breakdown files it under that workflow.
         try {
             if (abandonSessionId) {
-                getTraceRecorder().record({
+                const trace = getTraceRecorder();
+                const workflowName = await sessionWorkflow(trace, abandonSessionId);
+                trace.record({
                     sessionId: abandonSessionId,
                     type: 'decision',
                     agent: 'lane-transition',
+                    ...(workflowName ? { workflowName } : {}),
                     data: {
                         decision: 'abandoned',
                         artifactId: abandonId,

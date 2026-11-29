@@ -580,6 +580,44 @@ async function computeAvailability(id: ChatProviderId, cmd: ChatCommand): Promis
 
 // ─── Terminal launching ─────────────────────────────────────────────────────
 
+const PROMPT_FILE_PREFIX = 'aac-prompt-';
+/** Prompt files older than this were left by a VS Code that closed before their terminal. */
+const STALE_PROMPT_FILE_MS = 24 * 60 * 60_000;
+let staleSwept = false;
+
+/** Remove a terminal's prompt file when the terminal closes (its shell read it at launch). */
+function removeOnTerminalClose(term: vscode.Terminal, file: string): void {
+    if (typeof vscode.window.onDidCloseTerminal !== 'function') return;
+    const subscription = vscode.window.onDidCloseTerminal((closed) => {
+        if (closed !== term) return;
+        subscription.dispose();
+        fs.rm(file, { force: true }, (err) => { if (err) log(`sendToTerminal: could not remove ${file}: ${errMsg(err)}`); });
+    });
+}
+
+/** Delete prompt files earlier sessions left in the temp folder; returns how many. */
+export function sweepStalePromptFiles(dir: string = os.tmpdir(), nowMs: number = Date.now()): number {
+    let names: string[];
+    try {
+        names = fs.readdirSync(dir);
+    } catch {
+        return 0;
+    }
+    let removed = 0;
+    for (const name of names) {
+        if (!name.startsWith(PROMPT_FILE_PREFIX) || !name.endsWith('.md')) continue;
+        const file = path.join(dir, name);
+        try {
+            if (nowMs - fs.statSync(file).mtimeMs <= STALE_PROMPT_FILE_MS) continue;
+            fs.rmSync(file, { force: true });
+            removed++;
+        } catch {
+            // In use or already gone: the next sweep tries again.
+        }
+    }
+    return removed;
+}
+
 /**
  * Open the integrated terminal and run the given command-line args.
  * If the prompt is long, it's written to a temp file and the terminal
@@ -625,13 +663,14 @@ async function sendToTerminal(args: string[], query: string): Promise<boolean> {
             // it's cheap insurance.
             const promptFile = path.join(
                 tmp,
-                `aac-prompt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.md`,
+                `${PROMPT_FILE_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.md`,
             );
-            // TODO (cleanup): every prompt-file launch leaks one of these
-            // temp files. OS temp rotation reclaims them eventually but on
-            // a long-running VS Code session (multi-week) this accumulates
-            // to GB-level cruft. Schedule fs.unlinkSync(promptFile) on the
-            // terminal close event downstream — out of scope here.
+            // Each file is removed when its terminal closes; files left by a
+            // VS Code that closed first are swept once per session.
+            if (!staleSwept) {
+                staleSwept = true;
+                sweepStalePromptFiles(tmp);
+            }
             // Wrap the write in its own try/catch so a tmpdir failure
             // (read-only mount, quota exceeded, permission denied) surfaces
             // a specific log line that names the temp path — without this
@@ -645,6 +684,7 @@ async function sendToTerminal(args: string[], query: string): Promise<boolean> {
                 log(`sendToTerminal: failed to write prompt temp file at ${promptFile}: ${errMsg(writeErr)}`);
                 throw writeErr;
             }
+            removeOnTerminalClose(term, promptFile);
             // `cmd` is args[0] (command name); the prompt is filtered
             // out of `rest` so the file supplies it via stdin redirect.
             const cmd = args[0];

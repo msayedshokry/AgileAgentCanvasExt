@@ -21,6 +21,9 @@
 
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import * as vscode from 'vscode';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 
 // Minimal vscode surface needed by chat-bridge. Both `ProgressLocation`
 // (consumed `as` an enum by `vscode.window.withProgress`) and
@@ -45,6 +48,7 @@ vi.mock('vscode', () => ({
       processId: Promise.resolve(1234),
     })),
     showInformationMessage: vi.fn(),
+    onDidCloseTerminal: vi.fn(() => ({ dispose: vi.fn() })),
   },
   workspace: {
     getConfiguration: vi.fn(() => ({
@@ -78,6 +82,7 @@ import {
   getSelectedProvider,
   shellQuote,
   isPowerShell,
+  sweepStalePromptFiles,
   __clearProviderAvailabilityCache,
   type ChatProviderId,
 } from './chat-bridge';
@@ -464,11 +469,49 @@ describe('openChatWithResult — terminal launch path (sendToTerminal)', () => {
     expect(cmdLine).not.toContain('-End');
   });
 
+  // ── The long prompt's temp file does not outlive its terminal ─────────
+  it('removes the prompt file when its terminal closes', async () => {
+    await openChatWithResult({ provider: 'claude', query: 'D'.repeat(8_500) });
+    const [cmdLine] = sendTextSpy.mock.calls[0] as [string, boolean];
+    const file = cmdLine.match(/< '?([^']*aac-prompt-[\w-]+\.md)'?$/)![1];
+    expect(fs.existsSync(file)).toBe(true);
+    const term = vi.mocked(vscode.window.createTerminal).mock.results.at(-1)!.value;
+    const onClose = vi.mocked(vscode.window.onDidCloseTerminal).mock.calls.at(-1)![0] as (t: unknown) => void;
+    onClose({ name: 'some other terminal' });
+    expect(fs.existsSync(file)).toBe(true);
+    onClose(term);
+    await vi.waitFor(() => expect(fs.existsSync(file)).toBe(false));
+  });
+
   // ── Terminal paste provider ('terminal') echoes the prompt ────────────
   it('terminal paste provider echoes the prompt via echo', async () => {
     await openChatWithResult({ provider: 'terminal', query: 'hello world' });
     expect(sendTextSpy).toHaveBeenCalledTimes(1);
     const [cmdLine] = sendTextSpy.mock.calls[0] as [string, boolean];
     expect(cmdLine).toBe("echo 'hello world'");
+  });
+});
+
+describe('prompt files left by an earlier session', () => {
+  it('are removed after a day; recent ones and other files stay', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-sweep-'));
+    try {
+      const now = Date.now();
+      const old = path.join(dir, 'aac-prompt-1-abc.md');
+      const recent = path.join(dir, 'aac-prompt-2-def.md');
+      const other = path.join(dir, 'notes.md');
+      for (const f of [old, recent, other]) fs.writeFileSync(f, 'x');
+      const twoDaysAgo = new Date(now - 2 * 24 * 60 * 60_000);
+      fs.utimesSync(old, twoDaysAgo, twoDaysAgo);
+      fs.utimesSync(other, twoDaysAgo, twoDaysAgo);
+      expect(sweepStalePromptFiles(dir, now)).toBe(1);
+      expect([fs.existsSync(old), fs.existsSync(recent), fs.existsSync(other)]).toEqual([false, true, true]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a missing folder removes nothing', () => {
+    expect(sweepStalePromptFiles(path.join(os.tmpdir(), 'aac-no-such-dir-xyz'))).toBe(0);
   });
 });

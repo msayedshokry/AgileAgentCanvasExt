@@ -4,7 +4,8 @@ import type { TraceEntry } from '../trace/trace-recorder';
 // Mock the trace recorder module so each test can drive `searchTraces()` from
 // a fixture without touching disk. Hoisted above the import below so the
 // handler module sees the mock during evaluation.
-vi.mock('../trace/trace-recorder', () => ({
+vi.mock('../trace/trace-recorder', async (importOriginal) => ({
+  workflowOfSession: (await importOriginal<typeof import('../trace/trace-recorder')>()).workflowOfSession,
   getTraceRecorder: vi.fn(),
 }));
 
@@ -30,6 +31,7 @@ vi.mock('../state/visual-plan-store', () => ({
     get: vi.fn(),
     save: vi.fn(async () => undefined),
     delete: vi.fn(async () => undefined),
+    onDidChange: vi.fn(() => ({ dispose: vi.fn() })),
   },
 }));
 // Plans go to the board's agent: a CLI runs in the background, VS Code's model
@@ -623,6 +625,20 @@ describe('handleAgenticKanbanMessage — visualPlan:generate config gate', () =>
     clearPlanProgress('plan-chat');
   });
 
+  it('records a Copilot Chat plan in run history once its file arrives', async () => {
+    setVisualPlanEnabled(true);
+    vi.mocked(visualPlanService.createPendingPlan).mockResolvedValue({ id: 'plan-chat', title: 'c', goal: 'c', status: 'generating', createdAt: 1, updatedAt: 1, sections: [], comments: [] });
+    vi.mocked(openChatWithResult).mockResolvedValueOnce({ ok: true, provider: 'copilot', usedTerminal: false, fallback: 'none' } as never);
+    await handleAgenticKanbanMessage({ type: 'visualPlan:generate', goal: 'c' }, mockStore, mockUri, mockWebview);
+    const listener = vi.mocked(visualPlanStore.onDidChange).mock.calls.at(-1)![0] as () => void;
+    vi.mocked(visualPlanStore.get).mockReturnValue({ id: 'plan-chat', title: 'c', goal: 'c', status: 'pending', createdAt: 1, updatedAt: 2, sections: [{ id: 's' } as never], comments: [] });
+    listener();
+    expect(recordOneOffRun).toHaveBeenCalledWith('/ws/.agileagentcanvas-context', expect.objectContaining({
+      workflowId: 'visual-plan', artifactId: 'plan-chat', harness: 'copilot-chat', verdict: 'COMPLETED',
+    }));
+    expect(getPlanProgress('plan-chat')).toBeUndefined();
+  });
+
   it('fails the plan at once when no agent is available', async () => {
     setVisualPlanEnabled(true);
     const stub = { id: 'plan-none', title: 'x', goal: 'x', status: 'generating' as const, createdAt: 1, updatedAt: 1, sections: [], comments: [] };
@@ -712,5 +728,32 @@ describe('handleAgenticKanbanMessage — Open in Editor', () => {
     const handled = await handleAgenticKanbanMessage({ type: 'openVisualPlan', artifactId: 'plan-7' }, {} as ArtifactStore, {} as vscode.Uri);
     expect(handled).toBe(true);
     expect(vscode.commands.executeCommand).toHaveBeenCalledWith('agileagentcanvas.openVisualPlan', 'plan-7');
+  });
+});
+
+describe('handleAgenticKanbanMessage — abandoning a run', () => {
+  it("files the abandoned entry under the workflow the session started", async () => {
+    vi.clearAllMocks();
+    const record = vi.fn();
+    vi.mocked(getTraceRecorder).mockReturnValue({
+      flush: vi.fn(async () => undefined),
+      getSessionTrace: vi.fn(async () => [{ timestamp: 't', sessionId: 'sess-1', type: 'decision', agent: 'terminal-claude', workflowName: 'aac-dev-story', data: { decision: 'started aac-dev-story via pty (claude, sandboxed)' } }]),
+      record,
+    } as never);
+    await handleAgenticKanbanMessage({ type: 'kanban:abandonExecution', artifactId: 'S-1', sessionId: 'sess-1' }, {} as ArtifactStore, {} as vscode.Uri);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'sess-1', workflowName: 'aac-dev-story', data: expect.objectContaining({ decision: 'abandoned' }) }));
+  });
+
+  it('still records the abandoned entry when the trace cannot be read', async () => {
+    vi.clearAllMocks();
+    const record = vi.fn();
+    vi.mocked(getTraceRecorder).mockReturnValue({
+      flush: vi.fn(async () => { throw new Error('disk gone'); }),
+      getSessionTrace: vi.fn(async () => []),
+      record,
+    } as never);
+    await handleAgenticKanbanMessage({ type: 'kanban:abandonExecution', artifactId: 'S-1', sessionId: 'sess-1' }, {} as ArtifactStore, {} as vscode.Uri);
+    expect(record).toHaveBeenCalledWith(expect.not.objectContaining({ workflowName: expect.anything() }));
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ decision: 'abandoned' }) }));
   });
 });

@@ -39,17 +39,36 @@ function asString(v: unknown): string | undefined {
  * for missing fields so a slightly-off file still renders rather than being
  * dropped. Returns null only when the input isn't an object.
  */
-/** A plan waiting this long for its agent, with nothing written, was abandoned. */
+/** A plan another window is writing, silent this long with nothing written, was abandoned. */
 export const ABANDONED_PLAN_MS = 30 * 60_000;
 
+export const INTERRUPTED_PLAN_ERROR = 'VS Code closed before the agent finished writing this plan.';
+export const ABANDONED_PLAN_ERROR = 'Another VS Code window was writing this plan and has not finished it in 30 minutes.';
+
+/** True while a process with this id runs (EPERM: it runs, as another user). */
+export function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
 /**
- * A plan stub still "generating" with no sections long after it was made: the
- * agent that was to write it stopped. It reads as failed instead of spinning
- * forever. Nothing is rewritten on disk.
+ * A plan stub still "generating" with nothing written whose agent is gone
+ * reads as failed, saying why, instead of spinning. Agents stop with the VS
+ * Code window that started them, so a stub from a closed window fails at once;
+ * this window's own stubs are settled by their agent (its timeout, Stop,
+ * Retry); another open window's get 30 minutes. Nothing is rewritten on disk.
  */
-export function settleAbandonedPlan(plan: VisualPlan, nowMs = Date.now()): VisualPlan {
-  const abandoned = plan.status === 'generating' && plan.sections.length === 0 && nowMs - plan.updatedAt > ABANDONED_PLAN_MS;
-  return abandoned ? { ...plan, status: 'failed' } : plan;
+export function settleAbandonedPlan(plan: VisualPlan, nowMs = Date.now(), isAlive: (pid: number) => boolean = isProcessAlive): VisualPlan {
+  if (plan.status !== 'generating' || plan.sections.length > 0) return plan;
+  if (plan.hostPid === process.pid) return plan;
+  if (plan.hostPid === undefined || !isAlive(plan.hostPid)) {
+    return { ...plan, status: 'failed', error: plan.error ?? INTERRUPTED_PLAN_ERROR };
+  }
+  return nowMs - plan.updatedAt > ABANDONED_PLAN_MS ? { ...plan, status: 'failed', error: plan.error ?? ABANDONED_PLAN_ERROR } : plan;
 }
 
 function normalizePlan(raw: unknown, fallbackId: string): VisualPlan | null {
@@ -69,6 +88,7 @@ function normalizePlan(raw: unknown, fallbackId: string): VisualPlan | null {
     sections: Array.isArray(o.sections) ? (o.sections as VisualPlan['sections']) : [],
     comments: Array.isArray(o.comments) ? (o.comments as VisualPlan['comments']) : [],
     error: asString(o.error),
+    hostPid: typeof o.hostPid === 'number' ? o.hostPid : undefined,
   };
 }
 
@@ -171,10 +191,10 @@ export class VisualPlanStore {
    * Mark plans whose agent stopped as failed while VS Code is open (hydrate
    * does the same at startup). Returns true when anything changed.
    */
-  settleStale(nowMs = Date.now()): boolean {
+  settleStale(nowMs = Date.now(), isAlive: (pid: number) => boolean = isProcessAlive): boolean {
     let changed = false;
     for (const [id, plan] of this.plans) {
-      const settled = settleAbandonedPlan(plan, nowMs);
+      const settled = settleAbandonedPlan(plan, nowMs, isAlive);
       if (settled !== plan) {
         this.plans.set(id, settled);
         changed = true;

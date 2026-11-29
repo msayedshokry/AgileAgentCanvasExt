@@ -48,6 +48,7 @@ export class VisualPlanService extends EventEmitter {
       sourceArtifactId: request.sourceArtifactId,
       sections: [],
       comments: [],
+      hostPid: process.pid,
     };
 
     // Persist in generating state so the webview can show a spinner
@@ -94,6 +95,8 @@ export class VisualPlanService extends EventEmitter {
       sourceArtifactId: request.sourceArtifactId,
       sections: [],
       comments: [],
+      // Its agent lives and dies with this window (see settleAbandonedPlan).
+      hostPid: process.pid,
     };
     await visualPlanStore.save(plan);
     logger.info('VisualPlan pending stub created for terminal generation', { id: plan.id });

@@ -451,6 +451,20 @@ export class TraceRecorder implements vscode.Disposable {
   }
 }
 
+/**
+ * The workflow a session's latest run started (`started <workflowId> via …`):
+ * its `workflowName` tag, or the id in the decision text for entries written
+ * before runs were tagged. Undefined when the session never started one.
+ */
+export function workflowOfSession(entries: readonly TraceEntry[]): string | undefined {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const decision = entries[i].type === 'decision' ? entries[i].data?.decision : undefined;
+    if (!decision?.startsWith('started ')) continue;
+    return entries[i].workflowName ?? (decision.split(' ')[1] || undefined);
+  }
+  return undefined;
+}
+
 // Singleton — initialized in extension.ts after the output folder is known.
 // Before initialization, throwing gives a clear error rather than silent no-ops.
 let _instance: TraceRecorder | undefined;

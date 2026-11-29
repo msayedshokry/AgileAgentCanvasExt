@@ -126,6 +126,8 @@ export interface VisualPlan {
   comments: PlanComment[];
   /** Why a failed plan was never written (what its agent said). */
   error?: string;
+  /** Process id of the VS Code window whose agent is writing this stub. */
+  hostPid?: number;
 }
 
 // ── Generation request ───────────────────────────────────────────────────────
