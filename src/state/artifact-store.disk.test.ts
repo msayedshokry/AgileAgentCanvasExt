@@ -38,6 +38,7 @@ vi.mock('vscode', async () => {
         writeFile: async (u: any, b: Uint8Array) => nodeFs.writeFile(u.fsPath, b),
         createDirectory: async (u: any) => { await nodeFs.mkdir(u.fsPath, { recursive: true }); },
         delete: async (u: any) => nodeFs.rm(u.fsPath, { recursive: true, force: true }),
+        rename: async (from: any, to: any) => nodeFs.rename(from.fsPath, to.fsPath),
         stat: async (u: any) => { const s = await nodeFs.stat(u.fsPath); return { type: s.isDirectory() ? 2 : 1, size: s.size, mtime: s.mtimeMs, ctime: s.ctimeMs }; },
         readDirectory: async (u: any) => (await nodeFs.readdir(u.fsPath, { withFileTypes: true }))
           .map((d) => [d.name, d.isDirectory() ? FileType.Directory : FileType.File]),
@@ -112,6 +113,15 @@ describe('ArtifactStore saving a loaded project', { timeout: 30_000 }, () => {
     const visionBefore = json(SAMPLE, 'vision.json').metadata;
     expect(vision).toMatchObject({ workflowName: visionBefore.workflowName, tags: visionBefore.tags, author: visionBefore.author, stepsCompleted: visionBefore.stepsCompleted });
     expect(vision.timestamps.created).toBe(visionBefore.timestamps.created);
+  });
+
+  it('retires the old single-file epics once the per-epic layout is written, so a reload reads one copy', async () => {
+    expect(fs.existsSync(path.join(dir, 'planning/epics.json'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, 'planning/epics.json.pre-migration.bak'))).toBe(true);
+    const before = store.getState().epics!.map(e => `${e.id}:${e.stories.length}`);
+    const reloaded = new ArtifactStore(fakeContext());
+    await reloaded.loadFromFolder(vscode.Uri.file(dir));
+    expect(reloaded.getState().epics!.map(e => `${e.id}:${e.stories.length}`)).toEqual(before);
   });
 
   it('does not delete the test design', () => {
