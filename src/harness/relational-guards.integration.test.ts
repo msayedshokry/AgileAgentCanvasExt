@@ -155,7 +155,11 @@ describe('relational guards — real store, real lane engine', () => {
   it('S-3.3 → ready-for-dev is blocked (epic EPIC-3 is draft)', async () => {
     storeFailures = [];
     const { result } = await drag('S-3.3', 'backlog', 'ready-for-dev');
-    expect(result).toMatchObject({ ok: false, status: 'blocked', blockedBy: ['Blocked by policies: story-relations'] });
+    expect(result).toMatchObject({ ok: false, status: 'blocked' });
+    // The reason reaches the board's "Transition failed: …" toast, not just the policy id.
+    expect(result?.blockedBy).toEqual([
+      'Blocked by policies: story-relations — story-relations: Parent epic EPIC-3 is "draft"; it must be past draft/backlog before a story moves to "ready-for-dev"',
+    ]);
     expect(failedLines(storeFailures)).toEqual([
       'story-relations: Parent epic EPIC-3 is "draft"; it must be past draft/backlog before a story moves to "ready-for-dev"',
     ]);
@@ -165,6 +169,8 @@ describe('relational guards — real store, real lane engine', () => {
   it('S-2.3 → in-progress is blocked (S-2.1 not done)', async () => {
     const { result } = await drag('S-2.3', 'ready-for-dev', 'in-progress');
     expect(result).toMatchObject({ ok: false, status: 'blocked' });
+    // Only the failing policy, with its reason — passing policies are not listed.
+    expect(result?.blockedBy).toEqual(['story-relations: Blocked by S-2.1, which is "in-progress" (must be done)']);
     expect(statusOf('S-2.3')).toBe('ready-for-dev');
 
     // The lane engine reports every policy id it ran; re-run the same pre-flight

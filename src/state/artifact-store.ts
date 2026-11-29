@@ -20,6 +20,7 @@ import { generateAllArtifactsMarkdown } from './artifact-markdown-generator';
 import { writeMarkdownCompanion, normalizeLegacyArtifact, writeTextIfChanged, sameContentOnDisk } from './artifact-file-io';
 import { schemaValidator } from './schema-validator';
 import { harnessEngine, type EvaluationResult } from '../harness/policy-engine';
+import { describeBlockingFailures } from '../harness/blocking-reasons';
 import {
     BmadArtifacts,
     BmadMetadata,
@@ -727,7 +728,13 @@ export class ArtifactStore {
             const blocking = await this.blockingFailuresAddedBy(artifactType, artifactId, existingArtifact, preResults);
             if (blocking.length > 0) {
                 this._onHarnessFailures.fire(blocking);
-                throw new Error(`Blocked by policies: ${blocking.map(b => b.policyId).join(', ')}`);
+                // Keep the "Blocked by policies: <ids>" prefix (callers match on it)
+                // and append the reasons so the Kanban toast can show them.
+                const ids = blocking.map(b => b.policyId).join(', ');
+                const reasons = blocking.some(b => (b.failures?.length ?? 0) > 0)
+                    ? ` — ${describeBlockingFailures(blocking).join('; ')}`
+                    : '';
+                throw new Error(`Blocked by policies: ${ids}${reasons}`);
             }
             // Apply auto-fixes, but ONLY for fields genuinely absent from the
             // merged candidate. Never clobber values the existing artifact or

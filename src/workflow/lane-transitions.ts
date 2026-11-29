@@ -19,6 +19,7 @@ import { WorkflowExecutor } from './workflow-executor';
 import { concurrencyQueue } from './concurrency-queue';
 import { BmadModel } from '../chat/ai-provider';
 import { harnessEngine } from '../harness/policy-engine';
+import { describeBlockingFailures } from '../harness/blocking-reasons';
 import { terminalExecutor } from './terminal-executor';
 import { runViaLanguageModel } from './harness/headless-lm-run';
 import { readVerdictFile, resultFilePath, getOutputFolder, verdictReason } from './kanban-verdict';
@@ -155,8 +156,9 @@ export class LaneTransitionEngine {
         lookup: (id: string) => this.store.findArtifactById(id),
         transition: { from: fromStatus, to: toStatus },
       }, 'pre-flight');
-      if (issues.filter(r => !r.passed && r.severity === 'blocking').length > 0) {
-        return { ok: false, status: 'blocked', blockedBy: issues.map(i => i.policyId) };
+      const reasons = describeBlockingFailures(issues);
+      if (reasons.length > 0) {
+        return { ok: false, status: 'blocked', blockedBy: reasons };
       }
     }
 
