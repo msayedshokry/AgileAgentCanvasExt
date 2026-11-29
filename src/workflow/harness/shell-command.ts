@@ -21,6 +21,8 @@ export interface LaunchSpec {
   readonly stdinFile?: string;
   /** Extra environment variables for the CLI (e.g. a permission policy). */
   readonly env?: Readonly<Record<string, string>>;
+  /** A process the CLI's output is piped through (argv and its environment). */
+  readonly pipeTo?: { readonly args: readonly string[]; readonly env?: Readonly<Record<string, string>> };
 }
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -105,20 +107,30 @@ export function buildCommandLine(spec: LaunchSpec, kind: ShellKind): string {
   const invoke = kind === 'powershell' && !SAFE_ARG.test(exe)
     ? `& ${quoteArg(exe, kind)}`
     : quoteArg(exe, kind);
+  const pipe = pipeSegment(spec.pipeTo, kind);
   const argv = [invoke, ...rest.map((a) => quoteArg(a, kind))].join(' ');
-  const env = envPrefix(spec.env, kind);
+  // PowerShell and cmd set variables for the whole line; posix sets them per command (see pipeSegment).
+  const env = envPrefix({ ...spec.env, ...pipe.lineEnv }, kind);
   if (!spec.stdinFile) {
     // PowerShell needs a script block so the assignments and the call form one line.
-    return env && kind === 'powershell' ? `& { ${env}${argv} }` : `${env}${argv}`;
+    return env && kind === 'powershell' ? `& { ${env}${argv}${pipe.segment} }` : `${env}${argv}${pipe.segment}`;
   }
 
   const file = normalizePath(spec.stdinFile);
   switch (kind) {
     case 'powershell':
-      return `& { ${env}$OutputEncoding=[System.Text.UTF8Encoding]::new(); Get-Content -Raw -Encoding UTF8 ${quoteArg(file, kind)} | ${argv} }`;
-    case 'cmd':
-      return `${env}${argv} < ${quoteArg(file, kind)}`;
+      // With a viewer, the CLI's output is read as UTF-8 too, so it reaches the viewer intact.
+      return `& { ${env}$OutputEncoding=[System.Text.UTF8Encoding]::new(); ${spec.pipeTo ? '[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new(); ' : ''}Get-Content -Raw -Encoding UTF8 ${quoteArg(file, kind)} | ${argv}${pipe.segment} }`;
     default:
-      return `${env}${argv} < ${quoteArg(file, kind)}`;
+      return `${env}${argv} < ${quoteArg(file, kind)}${pipe.segment}`;
   }
+}
+
+/** ` | viewer args`, and the variables the line must set for it. */
+function pipeSegment(pipeTo: LaunchSpec['pipeTo'], kind: ShellKind): { segment: string; lineEnv: Record<string, string> } {
+  if (!pipeTo || pipeTo.args.length === 0) return { segment: '', lineEnv: {} };
+  const [exe, ...rest] = pipeTo.args;
+  const call = [kind === 'powershell' ? `& ${quoteArg(exe, kind)}` : quoteArg(exe, kind), ...rest.map((a) => quoteArg(a, kind))].join(' ');
+  if (kind === 'posix') return { segment: ` | ${envPrefix(pipeTo.env, kind)}${call}`, lineEnv: {} };
+  return { segment: ` | ${call}`, lineEnv: { ...pipeTo.env } };
 }

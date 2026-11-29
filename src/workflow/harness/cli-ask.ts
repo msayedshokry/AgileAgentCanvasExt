@@ -43,8 +43,9 @@ export function askLaunch(adapter: HarnessAdapter, binary: string, dir: string):
 }
 
 /** The adapter's launch (sandboxed unless told), with the prompt on stdin for stdin CLIs. */
-function sandboxedLaunch(adapter: HarnessAdapter, binary: string, promptFile: string, resultPath: string, workspaceDir: string, posture: PermissionPosture = 'sandboxed'): LaunchSpec {
-  const spec = adapter.buildLaunch({ binary, promptFile, resultPath, posture, workspaceDir });
+function sandboxedLaunch(adapter: HarnessAdapter, binary: string, promptFile: string, resultPath: string, workspaceDir: string, posture: PermissionPosture = 'sandboxed', stream = false): LaunchSpec {
+  const built = adapter.buildLaunch({ binary, promptFile, resultPath, posture, workspaceDir });
+  const spec = stream && adapter.streamArgs ? { ...built, args: [...built.args, ...adapter.streamArgs] } : built;
   return adapter.delivery === 'stdin' ? { ...spec, stdinFile: promptFile } : spec;
 }
 
@@ -91,13 +92,18 @@ export interface CliRunOptions {
   /** Card-run permissions for work in the project (chat); sandboxed by default. */
   readonly posture?: PermissionPosture;
   readonly platform?: NodeJS.Platform;
+  /**
+   * Ask CLIs with `streamArgs` to report each step as a JSON event line
+   * (read them with stream-view.ts); others print as usual.
+   */
+  readonly stream?: boolean;
 }
 
 /** Run the CLI once (sandboxed unless told), in the background. Never throws. */
 export function runCli(opts: CliRunOptions): Promise<CliRun> {
   const platform = opts.platform ?? process.platform;
   const shell = shellFor(platform);
-  const line = buildCommandLine(sandboxedLaunch(opts.adapter, opts.binary, opts.promptFile, opts.resultPath, opts.workspaceDir, opts.posture), shell.kind);
+  const line = buildCommandLine(sandboxedLaunch(opts.adapter, opts.binary, opts.promptFile, opts.resultPath, opts.workspaceDir, opts.posture, opts.stream), shell.kind);
   return new Promise<CliRun>((resolve) => {
     let stdout = '';
     let stderr = '';

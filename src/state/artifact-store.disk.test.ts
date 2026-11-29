@@ -57,6 +57,8 @@ import * as vscode from 'vscode';
 import { ArtifactStore } from './artifact-store';
 import { schemaValidator } from './schema-validator';
 import { buildArtifacts } from '../canvas/artifact-transformer';
+import { changedSince, snapshotArtifacts } from '../chat/agent-edits';
+import { isOwnWrite } from './own-writes';
 
 const SAMPLE = path.resolve(__dirname, '../../resources/sample-project');
 
@@ -148,6 +150,29 @@ describe('ArtifactStore saving a loaded project', { timeout: 30_000 }, () => {
       .filter(([, text]) => { const m = JSON.parse(text).metadata; return m?.timestamps && !m.timestamps.created; })
       .map(([f]) => f);
     expect(missing).toEqual([]);
+  });
+
+  it('an update during a reload waits for it, instead of creating a blank story', async () => {
+    const storyId = store.getEpics()[0].stories[0].id;
+    const before = snapshot(dir);
+    const reload = store.loadFromFolder(vscode.Uri.file(dir));
+    const update = store.updateArtifact('story', storyId, { status: 'review' });
+    await Promise.all([reload, update]);
+    await store.syncToFiles();
+    expect([...snapshot(dir).keys()].filter((f) => !before.has(f))).toEqual([]);
+    expect(store.findArtifactById(storyId)?.artifact.status).toBe('review');
+  });
+
+  it("records its own saves, so an agent's edit window leaves them out", async () => {
+    const storyId = store.getEpics()[0].stories[0].id;
+    const before = snapshotArtifacts(dir);
+    await new Promise((r) => setTimeout(r, 20));
+    await store.updateArtifact('story', storyId, { status: 'review' });
+    await store.syncToFiles();
+    const after = snapshotArtifacts(dir);
+    const changed = changedSince(before, after);
+    expect(changed.length).toBeGreaterThan(0);
+    expect(changed.filter((f) => !isOwnWrite(f, after.get(f)))).toEqual([]);
   });
 
   it("keeps a story's status and agent notes through save and reload", async () => {

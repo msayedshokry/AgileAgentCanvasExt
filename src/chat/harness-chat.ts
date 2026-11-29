@@ -10,11 +10,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type * as vscode from 'vscode';
-import { failureDetail, runCli, stripAnsi } from '../workflow/harness/cli-ask';
+import { failureDetail, runCli, stripAnsi, type CliRun } from '../workflow/harness/cli-ask';
 import type { HarnessAdapter, PermissionPosture } from '../workflow/harness/harness-adapters';
 import { disposePromptFile, stagePromptFile } from '../workflow/harness/prompt-staging';
 import { budgetBlockReason, CHAT_WORKFLOW, recordOneOffRun } from '../workflow/harness/one-off-runs';
 import { beginAgentEdits } from './agent-edits';
+import { StreamView, streamResult } from '../workflow/harness/stream-view';
 
 /** A long BMAD workflow step can take a while; the user can stop it any time. */
 export const CHAT_TURN_TIMEOUT_MS = 30 * 60_000;
@@ -64,6 +65,13 @@ export function withChatReply(prompt: string, replyPath: string): string {
   ].join('\n');
 }
 
+/** A streamed run's output as the readable lines, for failure messages. */
+function readable(run: CliRun, streamed: boolean): CliRun {
+  if (!streamed) return run;
+  const view = new StreamView();
+  return { ...run, stdout: [...view.feed(run.stdout), ...view.end()].join('\n') };
+}
+
 /** The last non-empty line a CLI printed, short enough for a progress line. */
 export function progressLine(output: string): string {
   const lines = stripAnsi(output).split(/\r?\n|\r/).map((l) => l.trim()).filter(Boolean);
@@ -106,6 +114,9 @@ export async function runHarnessChatTurn(
   // The agent may write artifacts: no "reload?" banner meanwhile; checked and reloaded at the end.
   const endEdits = beginAgentEdits(target.outputFolder);
   let output = '';
+  // CLIs that stream (Claude Code) report each step as an event; show those readably.
+  const streamed = !!target.adapter.streamArgs;
+  const view = new StreamView();
   let lastProgress = 0;
   let lastLine = '';
   stream.progress(`${label} is working…`);
@@ -115,8 +126,11 @@ export async function runHarnessChatTurn(
     const run = await runCli({
       adapter: target.adapter, binary: target.binary, promptFile, resultPath: replyPath,
       workspaceDir: target.workspaceDir, timeoutMs: CHAT_TURN_TIMEOUT_MS, signal: cancel.signal, posture: target.posture,
+      stream: streamed,
       onOutput: (text) => {
-        output = (output + text).slice(-8_000);
+        const shown = streamed ? view.feed(text).filter(Boolean).join('\n') : text;
+        if (!shown) return;
+        output = (output + '\n' + shown).slice(-8_000);
         if (Date.now() - lastProgress < PROGRESS_THROTTLE_MS) return;
         lastProgress = Date.now();
         const line = progressLine(output);
@@ -126,11 +140,12 @@ export async function runHarnessChatTurn(
       },
     });
     const replied = fs.existsSync(replyPath) ? fs.readFileSync(replyPath, 'utf-8').trim() : '';
-    const reply = replied || (run.code === 0 && !run.aborted ? stripAnsi(run.stdout).trim() : '');
+    const printed = streamed ? (streamResult(run.stdout) ?? '') : stripAnsi(run.stdout);
+    const reply = replied || (run.code === 0 && !run.aborted ? printed.trim() : '');
     const verdict = run.aborted ? 'ABORTED' : reply ? 'COMPLETED' : 'FAILED';
     const error = run.aborted ? `Stopped. ${label} was stopped.`
       : run.timedOut ? `${label} did not finish within ${CHAT_TURN_TIMEOUT_MS / 60_000} minutes.`
-      : !reply ? `${label} gave no answer${failureDetail(run) ? `: ${failureDetail(run)}` : '.'}` : '';
+      : !reply ? `${label} gave no answer${failureDetail(readable(run, streamed)) ? `: ${failureDetail(readable(run, streamed))}` : '.'}` : '';
     recordOneOffRun(target.outputFolder, {
       workflowId: CHAT_WORKFLOW, artifactId: CHAT_WORKFLOW, runId, harness: target.adapter.id, cwd: target.workspaceDir,
       startedAt, finishedAt: Date.now(), verdict, summary: error || undefined,

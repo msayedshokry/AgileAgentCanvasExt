@@ -695,6 +695,9 @@ export class ArtifactStore {
         changes: ArtifactChanges
     ): Promise<void> {
         logDebug('updateArtifact called:', artifactType, artifactId, changes);
+        // Mid-reload the store is empty: an update now would not find its
+        // artifact and would create a blank one. Wait for the reload.
+        if (this._loading) await this.loadDone;
         // ── Harness pre-flight checks (Epic 4) ──────────────────────────────
         const harnessEnabled = vscode.workspace.getConfiguration('agileagentcanvas').get('harness.enabled', true);
         if (harnessEnabled) {
@@ -995,8 +998,10 @@ export class ArtifactStore {
      */
     async loadFromFolder(folderUri: vscode.Uri): Promise<void> {
         this._loading = true;
+        const load = this.loadFromFolderOnce(folderUri);
+        this.loadDone = load.then(() => undefined, () => undefined);
         try {
-            await this.loadFromFolderOnce(folderUri);
+            await load;
         } finally {
             this._loading = false;
         }
@@ -1006,6 +1011,8 @@ export class ArtifactStore {
     }
 
     private _loading = false;
+    /** Settles when the current read from disk ends. */
+    private loadDone: Promise<void> = Promise.resolve();
 
     /** True while a project is being read from disk. */
     isLoading(): boolean {

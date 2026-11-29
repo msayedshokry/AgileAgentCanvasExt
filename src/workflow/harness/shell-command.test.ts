@@ -73,6 +73,26 @@ describe('buildCommandLine', () => {
   });
 });
 
+describe('buildCommandLine — output viewer', () => {
+  const pipeTo = { args: ['/opt/Code', '/ext/dist/stream-view.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
+  const spec = { args: ['claude', '-p'], stdinFile: '/p.md', pipeTo };
+
+  it('POSIX: pipes the CLI into the viewer, its variable set for the viewer only', () => {
+    expect(buildCommandLine(spec, 'posix')).toBe('claude -p < /p.md | ELECTRON_RUN_AS_NODE=1 /opt/Code /ext/dist/stream-view.js');
+  });
+
+  it('cmd: the redirect stays on the CLI, then the pipe', () => {
+    expect(buildCommandLine({ ...spec, pipeTo: { ...pipeTo, args: ['C:/Code.exe', 'C:/ext/stream-view.js'] } }, 'cmd'))
+      .toBe('set "ELECTRON_RUN_AS_NODE=1" && claude -p < /p.md | C:/Code.exe C:/ext/stream-view.js');
+  });
+
+  it('PowerShell: reads the CLI as UTF-8 and calls the viewer by path', () => {
+    const line = buildCommandLine({ ...spec, pipeTo: { ...pipeTo, args: ['C:/Program Files/Code.exe', 'C:/ext/stream-view.js'] } }, 'powershell');
+    expect(line).toMatch(/^& \{ \$env:ELECTRON_RUN_AS_NODE='1'; \$OutputEncoding=.*\[Console\]::OutputEncoding=/);
+    expect(line.endsWith("| claude -p | & 'C:/Program Files/Code.exe' C:/ext/stream-view.js }")).toBe(true);
+  });
+});
+
 describe('buildCommandLine — per-run environment', () => {
   const env = { OPENCODE_PERMISSION: '{"edit":"allow","bash":"deny"}' };
 

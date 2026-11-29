@@ -68,6 +68,17 @@ describe('per-harness flags (verified against CLI help/docs 2026-11-19)', () => 
       ['claude', '-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read Write Edit Glob Grep']);
   });
 
+  it('claude reports each step through the viewer when there is one; other CLIs ignore it', () => {
+    const view = { command: '/opt/Code', args: ['/ext/dist/stream-view.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
+    const claude = getHarnessAdapter('claude')!;
+    const streamed = buildHarnessLaunch(claude, { ...ctx('sandboxed', 'claude'), view });
+    expect(streamed.args.slice(-3)).toEqual(['--output-format', 'stream-json', '--verbose']);
+    expect(streamed.pipeTo).toEqual({ args: ['/opt/Code', '/ext/dist/stream-view.js'], env: { ELECTRON_RUN_AS_NODE: '1' } });
+    expect(launch('claude', 'sandboxed').pipeTo).toBeUndefined();
+    const codex = getHarnessAdapter('codex')!;
+    expect(buildHarnessLaunch(codex, { ...ctx('sandboxed', 'codex'), view }).pipeTo).toBeUndefined();
+  });
+
   it('claude names a new session or resumes the card session (verified against claude 2.1.294)', () => {
     const adapter = getHarnessAdapter('claude')!;
     expect(adapter.sessionResume).toBe(true);

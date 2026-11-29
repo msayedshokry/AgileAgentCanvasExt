@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { createLogger } from '../utils/logger';
+import { markOwnWrite } from './own-writes';
 
 const ioLogger = createLogger('artifact-file-io');
 
@@ -82,6 +83,7 @@ export async function writeJsonFile(targetUri: vscode.Uri, payload: Record<strin
 
     finalPayload = withCreatedTimestamp(finalPayload);
     await vscode.workspace.fs.writeFile(targetUri, Buffer.from(JSON.stringify(finalPayload, null, 2), 'utf-8'));
+    if (targetUri.scheme === 'file') markOwnWrite(targetUri.fsPath);
 }
 
 /** Metadata the writers fill with defaults; the file's own value wins. */

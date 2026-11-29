@@ -342,12 +342,11 @@ export class LaneTransitionEngine {
       if (!verdict) {
         verdict = { verdict: 'UNKNOWN', summary: `No verdict within ${Math.round(timeoutMs / 60000)}m` };
       }
-      // The run is over: the canvas picks up what the agent changed.
-      void terminalExecutor.finishCardEdits(artifactId);
-
       const successVerdicts = new Set(['COMPLETED', 'APPROVED']);
       if (successVerdicts.has(verdict.verdict)) {
         logger.info(`[E2] ${artifactId} (${workflowId}) verdict: ${verdict.verdict} — letting existing transition flow advance`);
+        // The run is over: the canvas picks up what the agent changed.
+        void terminalExecutor.finishCardEdits(artifactId);
         return;
       }
 
@@ -378,6 +377,8 @@ export class LaneTransitionEngine {
       } catch (err) {
         logger.error(`[E2] Failed to revert ${artifactId} after ${verdict.verdict}: ${errMsg(err)}`);
       }
+      // After the revert, so the reload does not race it.
+      void terminalExecutor.finishCardEdits(artifactId);
     })().catch((err) => {
       logger.error(`[E2] Verdict watcher crashed for ${artifactId}: ${errMsg(err)}`);
     });

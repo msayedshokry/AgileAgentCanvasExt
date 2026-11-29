@@ -61,6 +61,18 @@ export interface LaunchContext {
    * The caller decides; adapters whose sandbox blocks child processes honour it.
    */
   readonly inProcessNodeTests?: boolean;
+  /**
+   * A viewer the output is piped through (adapters with `streamArgs`): the
+   * CLI reports each step as an event and the viewer shows it readably.
+   */
+  readonly view?: StreamViewLaunch;
+}
+
+/** A process that reads the CLI's event stream on stdin and prints it readably (dist/stream-view.js). */
+export interface StreamViewLaunch {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
 }
 
 export interface BoardMcpLaunch {
@@ -113,6 +125,11 @@ export interface HarnessAdapter {
   readonly acceptsModel?: boolean;
   /** True when buildLaunch can register the board's MCP server for one run (`ctx.board`). */
   readonly boardTools?: boolean;
+  /**
+   * Flags that make the CLI report each step as it works (one JSON event per
+   * line) instead of printing only at the end; see stream-view.ts.
+   */
+  readonly streamArgs?: readonly string[];
   buildLaunch(ctx: LaunchContext): LaunchSpec;
 }
 
@@ -145,6 +162,8 @@ const claude: HarnessAdapter = {
   // --mcp-config loads the board server for this run only; in the sandboxed
   // posture its tools are allow-listed by server name (claude 2.1.294).
   boardTools: true,
+  // `-p` alone prints nothing until the end; these report every step.
+  streamArgs: ['--output-format', 'stream-json', '--verbose'],
   buildLaunch: ({ binary, posture, session, model, board }) => ({
     args: [
       ...(posture === 'full'
@@ -352,7 +371,10 @@ export function buildHarnessLaunch(adapter: HarnessAdapter, ctx: LaunchContext):
   }
   const spec = adapter.buildLaunch(ctx);
   const env = spec.env ? { env: spec.env } : {};
-  return adapter.delivery === 'stdin' ? { args: spec.args, stdinFile: ctx.promptFile, ...env } : { args: spec.args, ...env };
+  const streamed = ctx.view && adapter.streamArgs
+    ? { args: [...spec.args, ...adapter.streamArgs], pipeTo: { args: [ctx.view.command, ...ctx.view.args], env: ctx.view.env } }
+    : { args: spec.args };
+  return adapter.delivery === 'stdin' ? { ...streamed, stdinFile: ctx.promptFile, ...env } : { ...streamed, ...env };
 }
 
 /**

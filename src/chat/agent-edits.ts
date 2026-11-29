@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { isBoardStateDir, isBoardStateFile } from '../views/board-state-files';
 import { schemaValidator } from '../state/schema-validator';
+import { isOwnWrite } from '../state/own-writes';
 
 /** File events this long after a turn still belong to it. */
 const LATE_EVENTS_MS = 2_000;
@@ -116,7 +117,9 @@ export function openEditWindow(outputFolder: string): () => Promise<EditResult> 
     ended = true;
     activeTurns = Math.max(0, activeTurns - 1);
     quietUntil = Date.now() + LATE_EVENTS_MS;
-    const changed = changedSince(before, snapshotArtifacts(outputFolder));
+    const after = snapshotArtifacts(outputFolder);
+    // The board's own saves of the card (status, progress) are not the agent's edits.
+    const changed = changedSince(before, after).filter((f) => !isOwnWrite(f, after.get(f)));
     if (changed.length === 0) return { changed, problems: [] };
     try { await reloader?.(); } catch { /* the banner is still there to reload by hand */ }
     return { changed, problems: checkArtifacts(changed) };

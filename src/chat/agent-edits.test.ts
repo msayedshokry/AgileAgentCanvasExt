@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { schemaValidator } from '../state/schema-validator';
+import { markOwnWrite } from '../state/own-writes';
 import { beginAgentEdits, beginCardEdits, cardProblemMessage, changedSince, checkArtifacts, endCardEdits, isAgentEditing, reportLines, setAgentEditReloader, snapshotArtifacts } from './agent-edits';
 
 const bmad = path.resolve(__dirname, '..', '..', 'resources', '_aac');
@@ -82,6 +83,16 @@ describe("artifacts the chat's agent writes", () => {
     expect(await endCardEdits('S-1.2')).toBeUndefined();
     expect(reload).toHaveBeenCalledTimes(1);
     expect(cardProblemMessage('S-1.2', { changed: [], problems: [] }, out)).toBeUndefined();
+  });
+
+  it("leaves out the board's own saves of the card: they are not the agent's edits", async () => {
+    const reload = vi.fn(async () => undefined);
+    setAgentEditReloader(reload);
+    beginCardEdits('S-1.3', out);
+    await new Promise((r) => setTimeout(r, 20));
+    markOwnWrite(write('epics/epic-1/stories/S-1.3.json', validVision));
+    expect(await endCardEdits('S-1.3')).toMatchObject({ changed: [], problems: [] });
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('neither reloads nor reports when the turn changed nothing', async () => {

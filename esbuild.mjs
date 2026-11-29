@@ -49,6 +49,18 @@ const boardMcpShimOptions = {
 };
 
 /**
+ * Stream viewer (src/workflow/harness/stream-view-main.ts): a card's terminal
+ * pipes the agent CLI's event stream through it on VS Code's own runtime.
+ * @type {import('esbuild').BuildOptions}
+ */
+const streamViewOptions = {
+    ...buildOptions,
+    entryPoints: ['src/workflow/harness/stream-view-main.ts'],
+    outfile: 'dist/stream-view.js',
+    external: [],
+};
+
+/**
  * The `aac` CLI (dist/aac.js): project validation for agents in any harness
  * and for git hooks. Bundles the extension's ArtifactStore with `vscode`
  * aliased to a Node shim backed by the real file system.
@@ -116,12 +128,15 @@ async function main() {
         await shimCtx.watch();
         const aacCtx = await esbuild.context(cliBuildOptions);
         await aacCtx.watch();
+        const viewCtx = await esbuild.context(streamViewOptions);
+        await viewCtx.watch();
         console.log('[esbuild] Watching for changes...');
     } else {
         await esbuild.build(buildOptions);
         await esbuild.build(sprintPlanCliOptions);
         await esbuild.build(boardMcpShimOptions);
         await esbuild.build(cliBuildOptions);
+        await esbuild.build(streamViewOptions);
         copyPdfkitFontData();
         copyHeadroomAi();
         copyNodePty();

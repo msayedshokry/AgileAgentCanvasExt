@@ -20,7 +20,7 @@ import { getTraceRecorder } from '../trace/trace-recorder';
 import { concurrencyQueue } from './concurrency-queue';
 import { agentHealthMonitor } from './agent-health-monitor';
 import { createTerminalHealthChecks } from './terminal-health-checks';
-import { BOARD_MCP_SERVER, buildHarnessLaunch, type BoardMcpLaunch, type HarnessAdapter, type HarnessId } from './harness/harness-adapters';
+import { BOARD_MCP_SERVER, buildHarnessLaunch, type BoardMcpLaunch, type HarnessAdapter, type HarnessId, type StreamViewLaunch } from './harness/harness-adapters';
 import { type HarnessResolution } from './harness/harness-resolver';
 import { agentRunBlockReason, resolveBoardHarness, resolveEffectivePosture } from './harness/board-harness';
 import { buildCommandLine, detectShellKind, type ShellKind } from './harness/shell-command';
@@ -137,6 +137,16 @@ function loadProjectContext(outputFolder: string): string | undefined {
     logger.debug(`[TerminalExecutor] project context unavailable: ${errMsg(err)}`);
     return undefined;
   }
+}
+
+/**
+ * The viewer a card's terminal pipes the agent's event stream through, so the
+ * run shows each step as it happens (dist/stream-view.js, next to this bundle,
+ * on VS Code's own runtime). Undefined where it is not built (tests).
+ */
+function streamViewLaunch(): StreamViewLaunch | undefined {
+  const script = path.join(__dirname, 'stream-view.js');
+  return fs.existsSync(script) ? { command: process.execPath, args: [script], env: { ELECTRON_RUN_AS_NODE: '1' } } : undefined;
 }
 
 /** Project context plus, when a code graph exists, how to query it (agents in worktrees can't see graphify-out/). */
@@ -754,7 +764,8 @@ export class TerminalExecutor implements vscode.Disposable {
       // The assignee's model applies only when its CLI is the one running this step.
       const model = assignee?.harness === adapter.id ? assignee.model : undefined;
       const inProcessNodeTests = shouldRunNodeTestsInProcess(process.platform, posture, nodeVersion);
-      const spec = buildHarnessLaunch(adapter, { binary, promptFile, resultPath, posture, workspaceDir, session, model, inProcessNodeTests, ...(board ? { board } : {}) });
+      const view = streamViewLaunch();
+      const spec = buildHarnessLaunch(adapter, { binary, promptFile, resultPath, posture, workspaceDir, session, model, inProcessNodeTests, ...(board ? { board } : {}), ...(view ? { view } : {}) });
       cmdLine = buildCommandLine(spec, shellKind);
     } catch (err) {
       disposeStagedPrompt(promptFile);
