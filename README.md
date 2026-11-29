@@ -7,7 +7,7 @@
 ## What it does
 
 1. **Plan visually.** Your vision, requirements, architecture, epics and stories appear as linked cards on one canvas, arranged left to right from idea to implementation.
-2. **Draft with AI.** Ask `@agileagentcanvas` in Copilot Chat, or launch a guided workflow from the canvas. AI fills in the documents and the cards update as it goes.
+2. **Draft with AI.** Ask `@agileagentcanvas` in VS Code chat, or launch a guided workflow from the canvas. The agent CLI you already use fills in the documents, and the cards update as it goes. No API keys needed.
 3. **Build with agents.** Send ready stories to the Agentic Kanban board. The coding agent you already use (Claude Code, Codex, Gemini CLI, Copilot CLI and more) builds each one on its own git branch, runs your tests, and waits for your approval.
 
 Everything is saved as plain JSON and Markdown in your repository, so your plan is versioned and reviewed like code.
@@ -32,7 +32,7 @@ The steps follow the open-source [BMAD Method](https://github.com/bmad-code-org/
 1. **Install** Agile Agent Canvas from the Extensions view.
 2. **Open a folder** and click the **Agile Agent Canvas** icon in the Activity Bar.
 3. Click **Open Visual Canvas**, then **Create Sample Project** to explore a complete example. A short tour shows you around.
-4. **Start your own project** from Copilot Chat:
+4. **Start your own project** from VS Code chat:
 
    ```text
    @agileagentcanvas /vision I want to build a booking app for vet clinics
@@ -46,13 +46,13 @@ Not sure which command to use? Ask `@agileagentcanvas /help` and describe what y
 
 ### Visual Canvas
 
-Every artifact is a card, color-coded by lane and connected to what it depends on. Switch between three views with `L`: **Lanes**, **Mind Map** and **3D graph**. Each card has a **Refine with AI** menu with the workflows that fit it, such as Dev Story, Code Review or Sprint Planning.
+Every artifact is a card, color-coded by lane and connected to what it depends on. Switch between three views with `L`: **Lanes**, **Mind Map** and **3D graph**. Each card has a **Refine with AI** menu with the workflows that fit it, such as Dev Story, Code Review or Sprint Planning. The **Next Up** view in the sidebar lists what the process says to do next, grouped by step and role.
 
-![Close-up of canvas cards: product brief, vision, PRD, risks and requirements](images/canvas-cards.png)
+![Canvas cards for the product brief, vision, PRD, risks and requirements, with the Next Up view in the sidebar](images/canvas-cards.png)
 
-### AI chat in Copilot Chat
+### AI chat in VS Code
 
-`@agileagentcanvas` brings expert roles (analyst, product manager, architect, developer, QA) into Copilot Chat. It can read and update your artifacts directly, so you never copy text between windows.
+`@agileagentcanvas` brings expert roles (analyst, product manager, architect, developer, QA) into VS Code chat. It runs on the agent CLI picked on the board, or on a VS Code language model such as GitHub Copilot, and it reads and updates your artifacts directly, so you never copy text between windows.
 
 | Command | What it does |
 |---|---|
@@ -66,14 +66,17 @@ Every artifact is a card, color-coded by lane and connected to what it depends o
 
 ### Agentic Kanban
 
-The board turns stories into work your coding agent picks up: **Backlog → Ready for Dev → In Progress → Review → Done**.
+Switch the canvas header from **Plan** to **Agents** to open the board. It turns stories into work your coding agent picks up: **Backlog → Ready for Dev → In Progress → Review → Done**.
 
-![Agentic Kanban board with stories across Backlog, In Progress and Done](images/agentic-kanban.png)
+![Agents board with an Inbox, epic progress in the sidebar, and stories across Backlog, In Progress and Done](images/agentic-kanban.png)
 
 - **Your agent, your choice.** The board uses a coding agent you already have installed and shows whether it is signed in. You can switch agents with one click.
 - **Safe by default.** Each card runs on its own git branch. Your tests run after every step, and failures go back to the agent. Nothing merges until you approve it, and you can open a pull request instead.
 - **Spending limits.** Runs are capped at $5 per story and $25 per day by default. **Stop All Agents** stops everything at once.
+- **A page per card.** Open any card to read its brief and acceptance criteria, follow the agent's steps live, and message the agent directly. The **Inbox** collects everything that needs your decision.
 - **Hands-off when you want it.** Turn on auto-advance to move cards through implement, review and done on their own. The board only pauses when it needs a decision from you.
+
+![A story's card page: user story, acceptance criteria, status, epic and the agent assigned to it](images/card-page.png)
 
 ![Agent picker listing installed coding agents, their versions and sign-in status](images/agent-picker.png)
 
@@ -103,7 +106,7 @@ Before any code is written, the AI can produce a plan for you to review: affecte
 
 ## Architecture
 
-![Architecture: the canvas, chat and Kanban in VS Code sit on a workflow engine, artifact store and agent runner; they use your chosen AI model and coding agent and save plain files to your repository](images/architecture.png)
+![Architecture: the canvas, chat and Kanban in VS Code sit on a workflow engine, artifact store and agent runner; AI work runs on your agent CLI or a VS Code model, and everything is saved as plain files in your repository](images/architecture.png)
 
 - **What you see:** the canvas, the chat participant and the Kanban board, all inside VS Code.
 - **What does the work:** a workflow engine that runs the guided steps, an artifact store that checks every document against a schema, and an agent runner that manages branches, tests, budgets and approvals.

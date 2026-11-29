@@ -113,6 +113,16 @@ The extension keeps no API keys (Multica-style). Board agents and one-answer fea
 | `src/integrations/graphify/graphify-runner.ts` | graphify CLI orchestration |
 | `resources/_aac/` | BMAD framework files (workflows, agents, schemas) |
 
+## Before You Finish: Keep the Marketplace Page Current
+
+`README.md` is the Marketplace page and `package.json` `description` is the search-result summary. Before you wrap up any change users can see, check it against the table in `docs/marketplace-page.md` and update in the same branch:
+
+- **Text:** a feature, command, chat command or setting was added, renamed or removed, or the pitch changed → README (and `description` / `keywords` for the pitch).
+- **Screenshots:** a surface shown in `images/*.png` looks different → retake it from a VSIX built from your branch, using `scripts/readme-assets/setup-vscode.ps1` and `vscode-shot.ps1` with the sample project. Never stage screenshots from a dev server.
+- **Diagrams:** AI routing, supported agents, storage or integrations changed → edit `images/architecture.svg`; lanes or board columns changed → `images/workflow.svg`. Render with `node scripts/readme-assets/render-diagrams.mjs` and look at the PNG.
+
+If you can't retake screenshots in your environment (no Windows desktop), say which images are now stale in your final report instead of leaving them silently wrong. README-only changes need no CHANGELOG entry.
+
 ## Copilot Instructions
 
 This workspace uses BMAD methodology. The `.github/copilot-instructions.md` is automatically injected into Copilot Chat sessions. Before answering architecture or codebase questions, read `graphify-out/GRAPH_REPORT.md` if it exists. Use `/graphify` in Copilot Chat to build or update the knowledge graph.

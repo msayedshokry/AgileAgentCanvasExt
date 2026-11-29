@@ -1,7 +1,7 @@
 {
   "name": "agileagentcanvas",
   "displayName": "Agile Agent Canvas",
-  "description": "Plan your product on a visual canvas, let AI draft the vision, PRD, architecture, epics and stories, then hand stories to your coding agent (Claude Code, Codex, Copilot and more) on a Kanban board.",
+  "description": "Plan your product on a visual canvas, let the coding agent you already use (Claude Code, Codex, Copilot and more) draft the vision, PRD, architecture and stories, then build them from a Kanban board. No API keys.",
   "version": "0.6.0",
   "publisher": "msayedshokry",
   "license": "MIT",

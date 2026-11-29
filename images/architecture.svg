@@ -68,7 +68,7 @@
   <rect x="636" y="212" width="258" height="5" rx="2.5" fill="#b180d7"/>
   <text x="656" y="248" class="h">AI Chat</text>
   <text x="656" y="274" class="b">@agileagentcanvas in</text>
-  <text x="656" y="294" class="b">Copilot Chat, with expert roles</text>
+  <text x="656" y="294" class="b">VS Code chat, with expert roles</text>
   <rect x="656" y="316" width="218" height="38" rx="8" class="chipbox"/>
   <text x="672" y="340" class="mono">/vision  /epics  /dev</text>
 
@@ -129,36 +129,35 @@
   <text x="792" y="810" class="b">merge or pull request</text>
   <text x="792" y="830" class="b">after your approval</text>
 
-  <!-- Right column: AI models -->
-  <rect x="1238" y="212" width="302" height="186" rx="16" class="box"/>
-  <rect x="1238" y="212" width="302" height="5" rx="2.5" fill="#b180d7"/>
-  <text x="1258" y="248" class="h">AI model you choose</text>
+  <!-- Right column: agent CLI (does all AI work) -->
+  <rect x="1238" y="212" width="302" height="262" rx="16" class="box"/>
+  <rect x="1238" y="212" width="302" height="5" rx="2.5" fill="#4ec96b"/>
+  <text x="1258" y="248" class="h">Agent CLI you have</text>
+  <text x="1258" y="272" class="b">Chat, drafts and board cards,</text>
+  <text x="1258" y="292" class="b">on its own sign-in</text>
   <g class="chip">
-    <rect x="1258" y="266" width="128" height="32" rx="16" class="chipbox"/><text x="1322" y="287" text-anchor="middle">GitHub Copilot</text>
-    <rect x="1394" y="266" width="128" height="32" rx="16" class="chipbox"/><text x="1458" y="287" text-anchor="middle">OpenAI</text>
-    <rect x="1258" y="306" width="128" height="32" rx="16" class="chipbox"/><text x="1322" y="327" text-anchor="middle">Anthropic</text>
-    <rect x="1394" y="306" width="128" height="32" rx="16" class="chipbox"/><text x="1458" y="327" text-anchor="middle">Gemini</text>
-    <rect x="1258" y="346" width="128" height="32" rx="16" class="chipbox"/><text x="1322" y="367" text-anchor="middle">Ollama (local)</text>
+    <rect x="1258" y="306" width="128" height="32" rx="16" class="chipbox"/><text x="1322" y="327" text-anchor="middle">Claude Code</text>
+    <rect x="1394" y="306" width="128" height="32" rx="16" class="chipbox"/><text x="1458" y="327" text-anchor="middle">Codex CLI</text>
+    <rect x="1258" y="346" width="128" height="32" rx="16" class="chipbox"/><text x="1322" y="367" text-anchor="middle">Gemini CLI</text>
+    <rect x="1394" y="346" width="128" height="32" rx="16" class="chipbox"/><text x="1458" y="367" text-anchor="middle">Copilot CLI</text>
+    <rect x="1258" y="386" width="128" height="32" rx="16" class="chipbox"/><text x="1322" y="407" text-anchor="middle">Cursor CLI</text>
+    <rect x="1394" y="386" width="128" height="32" rx="16" class="chipbox"/><text x="1458" y="407" text-anchor="middle">OpenCode</text>
+    <rect x="1258" y="426" width="128" height="32" rx="16" class="chipbox"/><text x="1322" y="447" text-anchor="middle">Pi</text>
+    <rect x="1394" y="426" width="128" height="32" rx="16" class="chipbox"/><text x="1458" y="447" text-anchor="middle">Aider</text>
   </g>
-  <path d="M1168,470 C1212,470 1200,372 1236,372" stroke="#b180d7" stroke-width="2" fill="none" marker-end="url(#arrow-purple)"/>
-  <text x="1196" y="494" class="label">drafts</text>
+  <path d="M1168,500 C1206,500 1200,440 1236,440" stroke="#4ec96b" stroke-width="2" fill="none" marker-end="url(#arrow-green)"/>
+  <text x="1197" y="524" class="label">runs</text>
 
-  <!-- Right column: coding agents -->
-  <rect x="1238" y="430" width="302" height="226" rx="16" class="box"/>
-  <rect x="1238" y="430" width="302" height="5" rx="2.5" fill="#4ec96b"/>
-  <text x="1258" y="466" class="h">Coding agent you have</text>
-  <g class="chip">
-    <rect x="1258" y="484" width="128" height="32" rx="16" class="chipbox"/><text x="1322" y="505" text-anchor="middle">Claude Code</text>
-    <rect x="1394" y="484" width="128" height="32" rx="16" class="chipbox"/><text x="1458" y="505" text-anchor="middle">Codex CLI</text>
-    <rect x="1258" y="524" width="128" height="32" rx="16" class="chipbox"/><text x="1322" y="545" text-anchor="middle">Gemini CLI</text>
-    <rect x="1394" y="524" width="128" height="32" rx="16" class="chipbox"/><text x="1458" y="545" text-anchor="middle">Copilot CLI</text>
-    <rect x="1258" y="564" width="128" height="32" rx="16" class="chipbox"/><text x="1322" y="585" text-anchor="middle">Cursor CLI</text>
-    <rect x="1394" y="564" width="128" height="32" rx="16" class="chipbox"/><text x="1458" y="585" text-anchor="middle">OpenCode</text>
-    <rect x="1258" y="604" width="128" height="32" rx="16" class="chipbox"/><text x="1322" y="625" text-anchor="middle">Pi</text>
-    <rect x="1394" y="604" width="128" height="32" rx="16" class="chipbox"/><text x="1458" y="625" text-anchor="middle">Aider</text>
-  </g>
-  <path d="M1146,570 C1190,570 1196,570 1236,570" stroke="#4ec96b" stroke-width="2" fill="none" marker-end="url(#arrow-green)"/>
-  <text x="1197" y="560" class="label">builds</text>
+  <!-- Right column: VS Code model fallback -->
+  <rect x="1238" y="506" width="302" height="150" rx="16" class="box"/>
+  <rect x="1238" y="506" width="302" height="5" rx="2.5" fill="#b180d7"/>
+  <text x="1258" y="542" class="h">Or a VS Code model</text>
+  <text x="1258" y="568" class="b">GitHub Copilot or another VS</text>
+  <text x="1258" y="588" class="b">Code language model, when</text>
+  <text x="1258" y="608" class="b">you pick it on the agent chip</text>
+  <text x="1258" y="636" class="label">No API keys stored anywhere</text>
+  <path d="M1168,590 L1236,590" stroke="#b180d7" stroke-width="2" stroke-dasharray="5 5" fill="none" marker-end="url(#arrow-purple)"/>
+  <text x="1199" y="580" class="label">or</text>
 
   <!-- Right column: optional integrations -->
   <rect x="1238" y="688" width="302" height="178" rx="16" fill="#161b22" stroke="#2b333e" stroke-width="1.5" stroke-dasharray="6 5"/>
@@ -170,5 +169,5 @@
   <text x="1258" y="850" class="b">Claude Code, Cursor, OpenCode…</text>
   <path d="M1168,776 L1236,776" stroke="#8b98a9" stroke-width="2" stroke-dasharray="5 5" fill="none" marker-end="url(#arrow)"/>
 
-  <text x="60" y="930" class="label">Solid arrows: what happens on every run · Dashed: optional, off until you set it up</text>
+  <text x="60" y="930" class="label">Solid arrows: what happens on every run · Dashed: an alternative, or optional until you set it up</text>
 </svg>

@@ -26,3 +26,7 @@ GitHub Copilot reads `.github/copilot-instructions.md` automatically for all wor
 Before answering architecture or codebase questions, read `graphify-out/GRAPH_REPORT.md` if it exists.
 If `graphify-out/wiki/index.md` exists, navigate it for deep questions.
 Type `/graphify` in Copilot Chat to build or update the knowledge graph.
+
+## Before finishing a user-visible change
+
+`README.md` is the VS Code Marketplace page. When a change adds, renames or removes a feature, command or setting, or changes how a screen looks, update the README text, screenshots and diagrams in the same branch, following `docs/marketplace-page.md`.
