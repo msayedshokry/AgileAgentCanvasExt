@@ -55,3 +55,4 @@
 "aac-retrospective","workflow","Post-epic review to extract lessons and assess success. Use when the user says ""run a retrospective"" or ""lets retro the epic [epic]""","bmm"
 "aac-to-json","workflow","Convert markdown artifacts to structured JSON format. Use when the user says ""convert to json"" or ""convert markdown to JSON""","bmm"
 "aac-product-brief","workflow","Create or update product briefs through guided or autonomous discovery. Use when the user says ""lets create a product brief"" or ""help me create a project brief""","bmm"
+"aac-tester","workflow","Find the gaps project validation reports and write the missing test cases until validation is clean. Use when the user says ""fix the validation warnings"", ""write the missing tests"" or ""which requirements are untested""","tea"

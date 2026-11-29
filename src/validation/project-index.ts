@@ -1,0 +1,208 @@
+// ─── Project index ──────────────────────────────────────────────────────────
+// A read-only view over BmadArtifacts for validation and traceability:
+// every requirement, epic, story and test case by id, plus the "traces to"
+// edges between them. Pure: no VS Code, no file system.
+//
+// Edges point from the more concrete element to the one it traces to:
+//   epic → requirement        (functionalRequirements / nonFunctional / additional, requirement.relatedEpics)
+//   story → epic              (containment)
+//   story → requirement       (requirementRefs, requirement.relatedStories)
+//   test case → requirement   (relatedRequirements)
+//   test case → story / epic  (storyId / epicId)
+
+import type { BmadArtifacts, Epic, Story, TestCase } from '../types';
+import type { ArtifactLookup } from '../harness/relational-guards';
+import type { ArtifactKind } from './types';
+
+export type RequirementCategory = 'functional' | 'nonFunctional' | 'additional';
+
+export interface RequirementEntry {
+  id: string;
+  category: RequirementCategory;
+  data: Readonly<Record<string, unknown>>;
+}
+
+export interface StoryEntry {
+  story: Readonly<Story>;
+  epicId: string;
+}
+
+/**
+ * contains  — a story or test case sits inside an epic (structure)
+ * satisfies — an epic lists a requirement
+ * traces    — a story implements, or a test case verifies, a specific element
+ */
+export type EdgeKind = 'contains' | 'satisfies' | 'traces';
+
+export interface TraceEdge {
+  from: string;
+  to: string;
+  kind: EdgeKind;
+}
+
+export interface DuplicateId {
+  id: string;
+  kind: 'epic' | 'story';
+}
+
+export interface ProjectIndex {
+  requirements: ReadonlyMap<string, RequirementEntry>;
+  epics: ReadonlyMap<string, Readonly<Epic>>;
+  stories: ReadonlyMap<string, StoryEntry>;
+  testCases: ReadonlyMap<string, Readonly<TestCase>>;
+  edges: readonly TraceEdge[];
+  /** Epic or story ids defined more than once (only the first is indexed). */
+  duplicates: readonly DuplicateId[];
+  /** Resolve an id (including short story/epic forms) to its kind, or null. */
+  kindOf(id: string): ArtifactKind | null;
+  resolveEpicId(raw: string): string | null;
+  resolveStoryId(raw: string): string | null;
+  /** Lookup in the shape the harness guards expect. */
+  lookup: ArtifactLookup;
+}
+
+/** True for entries that look like ids ("FR-1", "S-1.2") rather than prose. */
+export function looksLikeId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 40 && !/\s/.test(value);
+}
+
+/** The string entries of `value` if it is an array; [] for anything else. */
+export function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+function indexRequirements(state: Readonly<BmadArtifacts>): Map<string, RequirementEntry> {
+  const out = new Map<string, RequirementEntry>();
+  const categories: RequirementCategory[] = ['functional', 'nonFunctional', 'additional'];
+  for (const category of categories) {
+    const list = (state.requirements?.[category] ?? []) as unknown as Record<string, unknown>[];
+    for (const data of list) {
+      if (typeof data?.id === 'string') out.set(data.id, { id: data.id, category, data });
+    }
+  }
+  return out;
+}
+
+/** Story ids from `dependencies.blockedBy` (plain ids or `{ storyId }`), tolerating any shape. */
+export function blockerIds(story: Readonly<Story>): string[] {
+  const raw = (story.dependencies as { blockedBy?: unknown } | undefined)?.blockedBy;
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap(ref => {
+    if (typeof ref === 'string') return [ref];
+    const id = ref && typeof ref === 'object' ? (ref as { storyId?: unknown }).storyId : undefined;
+    return typeof id === 'string' ? [id] : [];
+  });
+}
+
+function indexStories(epics: readonly Epic[], duplicates: DuplicateId[]): Map<string, StoryEntry> {
+  const out = new Map<string, StoryEntry>();
+  for (const epic of epics) {
+    const stories = Array.isArray(epic.stories) ? epic.stories : [];
+    for (const story of stories) {
+      if (!story?.id) continue;
+      if (out.has(story.id)) { duplicates.push({ id: story.id, kind: 'story' }); continue; }
+      out.set(story.id, { story, epicId: epic.id });
+    }
+  }
+  return out;
+}
+
+export function buildProjectIndex(state: Readonly<BmadArtifacts>): ProjectIndex {
+  const requirements = indexRequirements(state);
+  const duplicates: DuplicateId[] = [];
+  const epicList = (Array.isArray(state.epics) ? state.epics : []).filter(e => e?.id);
+  const epics = new Map<string, Epic>();
+  for (const e of epicList) {
+    if (epics.has(e.id)) duplicates.push({ id: e.id, kind: 'epic' });
+    else epics.set(e.id, e);
+  }
+  const stories = indexStories([...epics.values()], duplicates);
+  const testCases = new Map((state.testCases ?? []).filter(t => t?.id).map(t => [t.id, t] as const));
+
+  const resolveEpicId = (raw: string): string | null => {
+    if (epics.has(raw)) return raw;
+    const m = raw.match(/^(?:EPIC[\s-]*)?(\d+)$/i);
+    const candidate = m ? `EPIC-${parseInt(m[1], 10)}` : null;
+    return candidate && epics.has(candidate) ? candidate : null;
+  };
+  const resolveStoryId = (raw: string): string | null => {
+    if (stories.has(raw)) return raw;
+    const candidate = /^\d+\.\d+$/.test(raw) ? `S-${raw}` : null;
+    return candidate && stories.has(candidate) ? candidate : null;
+  };
+  const kindOf = (id: string): ArtifactKind | null => {
+    if (requirements.has(id)) return 'requirement';
+    if (testCases.has(id)) return 'test-case';
+    if (resolveStoryId(id)) return 'story';
+    if (resolveEpicId(id)) return 'epic';
+    return null;
+  };
+
+  const edges = buildEdges({ requirements, epics, stories, testCases, resolveEpicId, resolveStoryId });
+
+  const lookup: ArtifactLookup = (id) => {
+    const req = requirements.get(id);
+    if (req) return { type: 'requirement', artifact: req.data };
+    const storyId = resolveStoryId(id);
+    if (storyId) {
+      const entry = stories.get(storyId)!;
+      return { type: 'story', artifact: { ...entry.story, epicId: entry.epicId } as Record<string, unknown> };
+    }
+    const epicId = resolveEpicId(id);
+    if (epicId) return { type: 'epic', artifact: epics.get(epicId) as unknown as Record<string, unknown> };
+    const tc = testCases.get(id);
+    return tc ? { type: 'test-case', artifact: tc as unknown as Record<string, unknown> } : null;
+  };
+
+  return { requirements, epics, stories, testCases, edges, duplicates, kindOf, resolveEpicId, resolveStoryId, lookup };
+}
+
+interface EdgeSources {
+  requirements: ReadonlyMap<string, RequirementEntry>;
+  epics: ReadonlyMap<string, Readonly<Epic>>;
+  stories: ReadonlyMap<string, StoryEntry>;
+  testCases: ReadonlyMap<string, Readonly<TestCase>>;
+  resolveEpicId(raw: string): string | null;
+  resolveStoryId(raw: string): string | null;
+}
+
+/** Epic requirement ids from all three lists. */
+export function epicRequirementIds(epic: Readonly<Epic>): string[] {
+  return [
+    ...stringList(epic.functionalRequirements),
+    ...stringList(epic.nonFunctionalRequirements),
+    ...stringList(epic.additionalRequirements),
+  ];
+}
+
+function buildEdges(src: EdgeSources): TraceEdge[] {
+  const edges: TraceEdge[] = [];
+  const seen = new Set<string>();
+  const add = (from: string, to: string | null, kind: EdgeKind) => {
+    if (!from || !to || from === to) return;
+    const key = `${from}→${to}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    edges.push({ from, to, kind });
+  };
+  const req = (id: string) => (src.requirements.has(id) ? id : null);
+
+  for (const epic of src.epics.values()) {
+    for (const id of epicRequirementIds(epic)) add(epic.id, req(id), 'satisfies');
+  }
+  for (const [storyId, { story, epicId }] of src.stories) {
+    for (const id of stringList(story.requirementRefs)) add(storyId, req(id), 'traces');
+    add(storyId, epicId, 'contains');
+  }
+  for (const r of src.requirements.values()) {
+    for (const e of stringList(r.data.relatedEpics)) add(src.resolveEpicId(e) ?? '', r.id, 'satisfies');
+    for (const s of stringList(r.data.relatedStories)) add(src.resolveStoryId(s) ?? '', r.id, 'traces');
+  }
+  for (const tc of src.testCases.values()) {
+    for (const id of stringList(tc.relatedRequirements)) add(tc.id, req(id), 'traces');
+    if (typeof tc.storyId === 'string') add(tc.id, src.resolveStoryId(tc.storyId), 'traces');
+    const epicId = tc.epicId ?? tc.epicInfo?.epicId;
+    if (typeof epicId === 'string') add(tc.id, src.resolveEpicId(epicId), 'contains');
+  }
+  return edges;
+}

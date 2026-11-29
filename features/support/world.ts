@@ -391,6 +391,9 @@ export class BmadWorld extends World {
       languages: {
         registerCompletionItemProvider: this.createMockFn('languages.registerCompletionItemProvider', { dispose: () => {} }),
         registerHoverProvider: this.createMockFn('languages.registerHoverProvider', { dispose: () => {} }),
+        createDiagnosticCollection: this.createMockFn('languages.createDiagnosticCollection', {
+          set: () => {}, delete: () => {}, clear: () => {}, dispose: () => {},
+        }),
       },
       chat: {
         createChatParticipant: this.createMockFn('chat.createChatParticipant', {

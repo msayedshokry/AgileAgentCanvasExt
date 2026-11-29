@@ -400,6 +400,34 @@ describe('ArtifactCard', () => {
     });
   });
 
+  describe('Validation badge', () => {
+    it('shows error and warning counts with the messages as a tooltip', () => {
+      const artifact = createMockArtifact({
+        validation: { errors: 1, warnings: 2, messages: ['broken link', 'no test case', 'no story'] },
+      });
+      render(<ArtifactCard {...defaultProps} artifact={artifact} />);
+
+      const badge = screen.getByTestId('validation-badge');
+      expect(badge).toHaveTextContent('1 error · 2 warnings');
+      expect(badge).toHaveClass('has-errors');
+      expect(badge).toHaveAttribute('title', ['broken link', 'no test case', 'no story'].join('\n'));
+    });
+
+    it('uses the warning style when there are only warnings', () => {
+      const artifact = createMockArtifact({ validation: { errors: 0, warnings: 1, messages: ['no test case'] } });
+      render(<ArtifactCard {...defaultProps} artifact={artifact} />);
+
+      const badge = screen.getByTestId('validation-badge');
+      expect(badge).toHaveTextContent('1 warning');
+      expect(badge).not.toHaveClass('has-errors');
+    });
+
+    it('shows nothing when the card has no findings', () => {
+      render(<ArtifactCard {...defaultProps} artifact={createMockArtifact({})} />);
+      expect(screen.queryByTestId('validation-badge')).not.toBeInTheDocument();
+    });
+  });
+
   describe('Dependencies', () => {
     it('should show dependency badges when story has blockedBy dependencies', () => {
       const artifact = createMockArtifact({

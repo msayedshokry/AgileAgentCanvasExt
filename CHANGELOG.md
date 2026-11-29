@@ -119,6 +119,26 @@ Ported the useful parts of upstream Test Architect 1.27.2, Creative Intelligence
 - Party mode gained an anti-consensus room and stays open until you end it. Added two elicitation methods (Subtraction, Map Is Not the Territory). Epics stay in draft until final validation passes.
 - Upgraded the Headroom compression engine from 0.22 to 0.45; every compression call the extension makes behaves the same. The built-in proxy answers a request whose message list is malformed with a clear 400 error instead of failing.
 
+### Feature: Project validation
+
+A deterministic check of the whole artifact graph (requirements, epics, stories, test cases): errors for an inconsistent model, warnings for gaps, each with a fix hint.
+
+- **Rules.** Errors: `duplicate-id`, `dangling-reference`, `status-order`. Warnings: `unverified-requirement`, `unimplemented-requirement`, `epic-without-stories`, `story-without-acceptance-criteria`, `orphan-test-case`. Short story and epic ids (`1.1`, `1`) resolve the way the canvas does.
+- **Queries.** `unverified-requirements`, `unimplemented-requirements`, and `trace <id>` (everything upstream and downstream of an element).
+- **Where it shows.** The Problems panel, an error/warning badge on canvas cards, three LM tools (`agileagentcanvas_validate`, `agileagentcanvas_trace`, `agileagentcanvas_validation_query`), and the bundled `dist/aac.js` CLI for agents in any harness.
+- **Install Validation Pre-commit Hook** blocks commits that have validation errors; warnings are only printed.
+- **`aac-tester` skill:** validate, write the missing test cases, validate again until clean.
+- **Opt-in Kanban gates:** `harness.relationalGuards` (epic and blocker order) and `harness.doneRequiresValidation` (no Done with errors or untested requirements).
+- Validation never writes to the project: the CLI loads it through the extension's own store with a read-only file system.
+
+### Fixed: Blocked Kanban moves say why
+
+The "Transition failed" toast lists each failing policy with its reason, instead of every policy that ran.
+
+### Fixed: Additional requirements are found by id
+
+`ADD-*` requirements were invisible to lookups, so anything referencing them looked broken.
+
 ### Fixed: The board noticing a sign-in, and saying when a drag runs nothing
 
 - Signing in to an agent from your own terminal now shows up when you come back to the board; it no longer says "Signed out" until you press refresh.

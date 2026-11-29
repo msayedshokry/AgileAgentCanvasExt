@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import { attachValidationSummaries } from '../validation/card-summary';
+import { validateProject } from '../validation/validate';
 import { ArtifactStore } from '../state/artifact-store';
 import { createLogger } from '../utils/logger';
 import type { AcceptanceCriterion } from '../types/index';
@@ -1438,7 +1440,14 @@ export function buildArtifacts(store: ArtifactStore, workspaceRoot?: string, pla
     // relationship is already implied by the spatial layout hierarchy.
     // =========================================================================
 
-    return artifacts;
+    // Project-validation summary per card (errors / warnings badge). Artifact
+    // JSON is often LLM-written; a validation failure must never blank the canvas.
+    try {
+        return attachValidationSummaries(artifacts, validateProject(state));
+    } catch (err) {
+        logger.warn(`[ArtifactTransformer] Validation badges skipped: ${err instanceof Error ? err.message : String(err)}`);
+        return artifacts;
+    }
 }
 
 /**

@@ -155,6 +155,7 @@ export class LaneTransitionEngine {
         artifactType, artifactId, artifact: found.artifact,
         lookup: (id: string) => this.store.findArtifactById(id),
         transition: { from: fromStatus, to: toStatus },
+        projectState: () => this.store.getState(),
       }, 'pre-flight');
       const reasons = describeBlockingFailures(issues);
       if (reasons.length > 0) {

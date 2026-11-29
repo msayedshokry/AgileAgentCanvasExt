@@ -627,6 +627,81 @@
             "query"
           ]
         }
+      },
+      {
+        "name": "agileagentcanvas_validate",
+        "displayName": "Agile Agent Canvas Validate Project",
+        "modelDescription": "Validate the whole project's artifacts (requirements, epics, stories, test cases) and return findings. Errors mean the model is inconsistent: two epics or stories share an id, a reference points to something that does not exist, or a status is impossible (a committed story under a draft epic, a started story whose blocker is not done). Warnings are gaps to fill: requirements with no test case verifying them, requirements no epic or story implements, epics without stories, stories without acceptance criteria, test cases linked to nothing. Every finding has a hint saying how to fix it. Run this before and after writing artifacts; the work is done when it reports clean.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "severity": {
+              "type": "string",
+              "enum": [
+                "error",
+                "warning"
+              ],
+              "description": "Only return findings of this severity"
+            },
+            "rule": {
+              "type": "string",
+              "enum": [
+                "duplicate-id",
+                "dangling-reference",
+                "status-order",
+                "unverified-requirement",
+                "unimplemented-requirement",
+                "epic-without-stories",
+                "story-without-acceptance-criteria",
+                "orphan-test-case"
+              ],
+              "description": "Only return findings of this rule"
+            },
+            "limit": {
+              "type": "number",
+              "description": "Max findings to return (default 100, max 500). Counts always cover everything."
+            }
+          },
+          "required": []
+        }
+      },
+      {
+        "name": "agileagentcanvas_trace",
+        "displayName": "Agile Agent Canvas Trace Element",
+        "modelDescription": "Trace a requirement, epic, story or test case through the project: upstream lists everything it traces to (e.g. a test case → its story, epic and requirements), downstream lists everything that traces to it (e.g. a requirement → the epics, stories and test cases that implement or verify it), transitively. Accepts short story/epic ids such as \"1.1\" or \"1\".",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Id to trace, e.g. \"FR-1\", \"EPIC-2\", \"S-1.1\", \"TC-3\""
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "name": "agileagentcanvas_validation_query",
+        "displayName": "Agile Agent Canvas Validation Query",
+        "modelDescription": "Run a named gap query. \"unverified-requirements\": active requirements verified by test (or with no verification method) that no test case verifies — write test cases for these. \"unimplemented-requirements\": active requirements that no epic or story implements — add them to an epic or story.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "enum": [
+                "unverified-requirements",
+                "unimplemented-requirements"
+              ],
+              "description": "Query to run"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
       }
     ],
     "chatParticipants": [
@@ -862,6 +937,15 @@
         "command": "agileagentcanvas.openCanvas",
         "title": "Agile Agent Canvas: Open Visual Canvas",
         "icon": "$(layout)"
+      },
+      {
+        "command": "agileagentcanvas.validateProject",
+        "title": "Agile Agent Canvas: Validate Project",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "agileagentcanvas.installValidationHook",
+        "title": "Agile Agent Canvas: Install Validation Pre-commit Hook"
       },
       {
         "command": "agileagentcanvas.newProject",
@@ -1444,6 +1528,16 @@
             "type": "boolean",
             "default": false,
             "description": "Experimental. Block a story from moving to ready-for-dev or beyond unless its parent epic is past draft/backlog, its requirement references exist, and (for in-progress and beyond) every story blocking it is done."
+          },
+          "agileagentcanvas.harness.doneRequiresValidation": {
+            "type": "boolean",
+            "default": false,
+            "description": "Experimental. Block a story from moving to done or complete while project validation reports errors on it or any requirement it implements has no test case verifying it."
+          },
+          "agileagentcanvas.validation.showInProblems": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show project-validation findings (broken references, impossible statuses, untested or unimplemented requirements, …) in the Problems panel, on the artifact's line."
           },
           "agileagentcanvas.agentTeam.enabled": {
             "type": "boolean",

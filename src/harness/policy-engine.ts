@@ -28,6 +28,8 @@ import { getTraceRecorder, TraceEntry } from '../trace/trace-recorder';
 import { harnessFeedback } from './harness-feedback';
 import { createStoryRelationsPolicy } from './relational-guards';
 import type { ArtifactLookup, StatusTransition } from './relational-guards';
+import { createDoneGatePolicy } from '../validation/done-gate';
+import type { BmadArtifacts } from '../types';
 
 const logger = createLogger('harness-policy-engine');
 
@@ -57,6 +59,8 @@ export interface EvaluationContext {
   lookup?: ArtifactLookup;
   /** The status change being attempted, when the evaluation guards one. */
   transition?: StatusTransition;
+  /** The whole project, for policies that need project-wide validation. */
+  projectState?: () => Readonly<BmadArtifacts>;
 }
 
 export interface EvaluationResult {
@@ -365,6 +369,9 @@ export class HarnessEngine extends EventEmitter {
       },
       createStoryRelationsPolicy(() =>
         vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('harness.relationalGuards', false)
+      ),
+      createDoneGatePolicy(() =>
+        vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('harness.doneRequiresValidation', false)
       ),
 
       // =====================================================================

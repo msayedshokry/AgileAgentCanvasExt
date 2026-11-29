@@ -722,6 +722,7 @@ export class ArtifactStore {
                     artifactType, artifactId, artifact: candidate,
                     lookup: (id: string) => this.findArtifactById(id),
                     transition,
+                    projectState: () => this.getState(),
                 },
                 'pre-flight'
             );

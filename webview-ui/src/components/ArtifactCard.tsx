@@ -608,6 +608,26 @@ export const ArtifactCard = React.memo(
         );
       })()}
 
+      {/* Project-validation badge — errors break the model, warnings are gaps to fill */}
+      {artifact.validation && (artifact.validation.errors > 0 || artifact.validation.warnings > 0) && (() => {
+        const { errors, warnings, messages } = artifact.validation;
+        const parts = [
+          errors > 0 ? `${errors} error${errors === 1 ? '' : 's'}` : null,
+          warnings > 0 ? `${warnings} warning${warnings === 1 ? '' : 's'}` : null,
+        ].filter(Boolean);
+        return (
+          <div className="artifact-validation">
+            <span
+              className={`validation-badge${errors > 0 ? ' has-errors' : ''}`}
+              data-testid="validation-badge"
+              title={messages.join('\n')}
+            >
+              <Icon name="risk" size={11} /> {parts.join(' · ')}
+            </span>
+          </div>
+        );
+      })()}
+
       {/* Story dependency badges — only show genuine blocking relationships */}
       {artifact.type === 'story' && (() => {
         const sm = artifact.metadata as StoryMetadata;

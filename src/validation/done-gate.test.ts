@@ -1,0 +1,85 @@
+// ─── Unit tests: "validation clean before Done" policy ──────────────────────
+
+import { describe, it, expect } from 'vitest';
+import type { BmadArtifacts } from '../types';
+import type { EvaluationContext } from '../harness/policy-engine';
+import { createDoneGatePolicy } from './done-gate';
+
+function state(overrides: { testReqs?: string[]; storyRefs?: string[] } = {}): BmadArtifacts {
+  return {
+    projectName: 'T',
+    currentStep: 'vision',
+    requirements: { functional: [{ id: 'FR-1', title: 'Order' }, { id: 'FR-2', title: 'Refund' }], nonFunctional: [], additional: [] },
+    epics: [{
+      id: 'EPIC-1', title: 'E', status: 'in-progress', functionalRequirements: ['FR-1', 'FR-2'],
+      stories: [{ id: 'S-1.1', title: 'Place order', status: 'review', acceptanceCriteria: [{ id: 'AC-1' }], requirementRefs: overrides.storyRefs ?? ['FR-1'] }],
+    }],
+    testCases: [{ id: 'TC-1', title: 'T', relatedRequirements: overrides.testReqs ?? ['FR-1'] }],
+  } as unknown as BmadArtifacts;
+}
+
+function ctx(s: BmadArtifacts, to = 'done', from = 'review'): EvaluationContext {
+  const story = s.epics![0].stories[0];
+  return {
+    artifactType: 'story',
+    artifactId: story.id,
+    artifact: { ...story, status: to },
+    transition: { from, to },
+    projectState: () => s,
+  };
+}
+
+describe('createDoneGatePolicy', () => {
+  const policy = createDoneGatePolicy(() => true);
+
+  it('is a blocking pre-flight policy for stories', () => {
+    expect(policy).toMatchObject({ id: 'story-done-validation', type: 'pre-flight', severity: 'blocking', artifactType: 'story' });
+  });
+
+  it('passes when the story is clean and its requirements are tested', async () => {
+    expect(await policy.evaluate(ctx(state()))).toBeNull();
+  });
+
+  it('blocks Done while a requirement the story implements has no test case', async () => {
+    expect(await policy.evaluate(ctx(state({ storyRefs: ['FR-1', 'FR-2'] })))).toEqual([
+      'Requirement FR-2 ("Refund") has no test case verifying it',
+    ]);
+  });
+
+  it('blocks Done while the story itself has validation errors', async () => {
+    const failures = await policy.evaluate(ctx(state({ storyRefs: ['FR-1', 'FR-9'] })));
+    expect(failures).toEqual(['requirementRefs points to FR-9, which does not exist']);
+  });
+
+  it('judges the story as it will be: a blocker that is not done stops a jump to done', async () => {
+    const s = state();
+    const epic = s.epics![0];
+    const withBlocker = {
+      ...s,
+      epics: [{ ...epic, stories: [
+        { ...epic.stories[0], status: 'ready-for-dev', dependencies: { blockedBy: ['S-1.2'] } },
+        { id: 'S-1.2', title: 'Blocker', status: 'in-progress', acceptanceCriteria: [{ id: 'AC-2' }] },
+      ] }],
+    } as unknown as BmadArtifacts;
+    expect(await policy.evaluate(ctx(withBlocker, 'done', 'ready-for-dev'))).toEqual([
+      'Story is "done" but its blocker S-1.2 is "in-progress" (must be done)',
+    ]);
+  });
+
+  it('uses the requirementRefs being saved, not the stored ones', async () => {
+    const c = ctx(state());
+    expect(await policy.evaluate({ ...c, artifact: { ...c.artifact, requirementRefs: ['FR-1', 'FR-2'] } })).toEqual([
+      'Requirement FR-2 ("Refund") has no test case verifying it',
+    ]);
+  });
+
+  it('only applies to moves into done/complete', async () => {
+    expect(await policy.evaluate(ctx(state({ storyRefs: ['FR-2'] }), 'review', 'in-progress'))).toBeNull();
+    expect(await policy.evaluate(ctx(state({ storyRefs: ['FR-2'] }), 'complete'))).not.toBeNull();
+  });
+
+  it('passes when disabled or when there is no project state', async () => {
+    expect(await createDoneGatePolicy(() => false).evaluate(ctx(state({ storyRefs: ['FR-2'] })))).toBeNull();
+    expect(await policy.evaluate({ ...ctx(state({ storyRefs: ['FR-2'] })), projectState: undefined })).toBeNull();
+  });
+});

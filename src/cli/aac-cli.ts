@@ -1,0 +1,199 @@
+// ─── aac CLI ────────────────────────────────────────────────────────────────
+// Command-line access to project validation, for agents in any harness
+// (Claude Code, Cursor, OpenCode, …) and for git hooks:
+//
+//   aac validate [--severity error|warning] [--rule <id>] [--fail-on error|warning|never] [--json]
+//   aac query <unverified-requirements|unimplemented-requirements> [--json]
+//   aac trace <id> [--json]
+//   common: --folder <artifacts folder>   (default: found from the current directory)
+//
+// Exit codes: 0 ok · 1 validation failed / id not found · 2 usage or load error.
+
+import * as fs from 'fs';
+import * as path from 'path';
+import type { BmadArtifacts } from '../types';
+import { QUERY_NAMES, runQueryTool, runTraceTool, runValidateTool } from '../validation/tool-handlers';
+import type { ValidationFinding } from '../validation/types';
+
+export interface CliIo {
+  stdout(text: string): void;
+  stderr(text: string): void;
+}
+
+export type ProjectLoader = (outputFolder: string) => Promise<BmadArtifacts>;
+
+export interface ParsedArgs {
+  command: string;
+  positional: string[];
+  flags: Record<string, string | true>;
+}
+
+const USAGE = `Usage: aac <command> [options]
+
+Commands:
+  validate                 Check all artifacts; errors first, then warnings, each with a fix hint
+      --severity <level>   Only show error or warning findings
+      --rule <id>          Only show one rule (e.g. unverified-requirement)
+      --fail-on <level>    Exit 1 on: error (default), warning, or never
+  query <name>             ${QUERY_NAMES.join(' | ')}
+  trace <id>               Everything an element traces to (upstream) and from (downstream)
+
+Options:
+  --folder <path>          Artifacts folder (default: .agileagentcanvas-context found from here up)
+  --json                   Machine-readable output
+`;
+
+const DEFAULT_FOLDERS = ['.agileagentcanvas-context', '_bmad-output'];
+
+export function parseArgs(argv: readonly string[]): ParsedArgs {
+  const [command = '', ...rest] = argv;
+  const positional: string[] = [];
+  const flags: Record<string, string | true> = {};
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (!arg.startsWith('--')) { positional.push(arg); continue; }
+    const [name, inline] = arg.slice(2).split(/=(.*)/s, 2);
+    if (inline !== undefined) { flags[name] = inline; continue; }
+    const next = rest[i + 1];
+    if (next !== undefined && !next.startsWith('--') && name !== 'json') { flags[name] = next; i++; }
+    else flags[name] = true;
+  }
+  return { command, positional, flags };
+}
+
+/**
+ * JSONC → JSON: drops `//` and `/* *\/` comments and trailing commas, leaving
+ * string contents (e.g. glob keys like "**\/node_modules/**") untouched.
+ */
+export function stripJsonc(text: string): string {
+  let out = '';
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      out += ch;
+      if (ch === '\\') { out += text[++i] ?? ''; continue; }
+      if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') { inString = true; out += ch; continue; }
+    if (ch === '/' && text[i + 1] === '/') { while (i < text.length && text[i] !== '\n') i++; out += '\n'; continue; }
+    if (ch === '/' && text[i + 1] === '*') { const end = text.indexOf('*/', i + 2); i = end < 0 ? text.length : end + 1; continue; }
+    if (ch === ',') {
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j])) j++;
+      if (text[j] === '}' || text[j] === ']') continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function configuredOutputFolder(dir: string): string | null {
+  const settingsPath = path.join(dir, '.vscode', 'settings.json');
+  if (!fs.existsSync(settingsPath)) return null;
+  try {
+    const text = stripJsonc(fs.readFileSync(settingsPath, 'utf8'));
+    const value = (JSON.parse(text) as Record<string, unknown>)['agileagentcanvas.outputFolder'];
+    return typeof value === 'string' && value ? path.resolve(dir, value) : null;
+  } catch {
+    return null; // unreadable settings: fall back to the default folder names
+  }
+}
+
+/** Find the artifacts folder from `start` upwards, stopping at `stopAt` (inclusive) or the root. */
+export function findOutputFolder(start: string, stopAt?: string): string | null {
+  let dir = path.resolve(start);
+  for (;;) {
+    const configured = configuredOutputFolder(dir);
+    if (configured && fs.existsSync(configured)) return configured;
+    for (const name of DEFAULT_FOLDERS) {
+      const candidate = path.join(dir, name);
+      if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) return candidate;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir || (stopAt && dir === path.resolve(stopAt))) return null;
+    dir = parent;
+  }
+}
+
+function table(headers: string[], rows: string[][]): string {
+  const widths = headers.map((h, i) => Math.max(h.length, ...rows.map(r => (r[i] ?? '').length)));
+  const line = (cells: string[]) => cells.map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i]))).join('  ').trimEnd();
+  const plural = rows.length === 1 ? 'row' : 'rows';
+  return [line(headers), line(widths.map(w => '-'.repeat(w))), ...rows.map(line), `(${rows.length} ${plural})`].join('\n') + '\n';
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+function formatFinding(f: ValidationFinding): string {
+  return `${f.severity.padEnd(7)}  ${f.ruleId}  ${f.artifactId}  ${f.message}\n         → ${f.hint}\n`;
+}
+
+const FAIL_ON = new Set(['error', 'warning', 'never']);
+
+function runValidate(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number {
+  const failOn = String(args.flags['fail-on'] ?? 'error');
+  if (!FAIL_ON.has(failOn)) { io.stderr(`--fail-on must be error, warning or never\n`); return 2; }
+  const out = runValidateTool(state, {
+    severity: typeof args.flags.severity === 'string' ? args.flags.severity : undefined,
+    rule: typeof args.flags.rule === 'string' ? args.flags.rule : undefined,
+    limit: 500,
+  });
+  if (args.flags.json) io.stdout(JSON.stringify(out, null, 2) + '\n');
+  else {
+    io.stdout(`aac validate — ${plural(out.artifactCount, 'artifact')} · ${plural(out.counts.error, 'error')} · ${plural(out.counts.warning, 'warning')}\n`);
+    if (out.clean) io.stdout('clean\n');
+    else io.stdout('\n' + out.findings.map(formatFinding).join('\n'));
+    if (out.truncated) io.stdout('… more findings not shown; use --rule or --severity to narrow\n');
+  }
+  const failed = (failOn === 'error' && out.counts.error > 0)
+    || (failOn === 'warning' && out.counts.error + out.counts.warning > 0);
+  return failed ? 1 : 0;
+}
+
+function runQuery(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number {
+  const out = runQueryTool(state, { name: args.positional[0] });
+  if (!out.ok) { io.stderr(out.message + '\n'); return 2; }
+  if (args.flags.json) io.stdout(JSON.stringify(out, null, 2) + '\n');
+  else io.stdout(table(['id', 'title', 'status', 'verification'], out.rows.map(r => [r.id, r.title, r.status || '-', r.verificationMethod || '-'])));
+  return 0;
+}
+
+function runTrace(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number {
+  const out = runTraceTool(state, { id: args.positional[0] });
+  if (!out.ok) { io.stderr(out.message + '\n'); return out.reason === 'missing_id' ? 2 : 1; }
+  if (args.flags.json) io.stdout(JSON.stringify(out, null, 2) + '\n');
+  else io.stdout(table(['direction', 'id', 'type', 'status', 'title'], out.rows.map(r => [r.direction, r.id, r.type, r.status || '-', r.title])));
+  return 0;
+}
+
+const COMMANDS: Record<string, (state: BmadArtifacts, args: ParsedArgs, io: CliIo) => number> = {
+  validate: runValidate,
+  query: runQuery,
+  trace: runTrace,
+};
+
+export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLoader, cwd: string = process.cwd()): Promise<number> {
+  const args = parseArgs(argv);
+  const command = Object.prototype.hasOwnProperty.call(COMMANDS, args.command) ? COMMANDS[args.command] : undefined;
+  if (!command || args.flags.help) {
+    (command ? io.stdout : io.stderr)(USAGE);
+    return command ? 0 : 2;
+  }
+  const folder = typeof args.flags.folder === 'string' ? path.resolve(cwd, args.flags.folder) : findOutputFolder(cwd);
+  if (!folder) {
+    io.stderr('No artifacts folder found (.agileagentcanvas-context). Run from the project or pass --folder.\n');
+    return 2;
+  }
+  let state: BmadArtifacts;
+  try {
+    state = await load(folder);
+  } catch (err) {
+    io.stderr(`Could not load artifacts from ${folder}: ${err instanceof Error ? err.message : String(err)}\n`);
+    return 2;
+  }
+  return command(state, args, io);
+}

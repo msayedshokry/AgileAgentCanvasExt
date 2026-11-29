@@ -1,0 +1,134 @@
+// ─── Unit tests: aac CLI (argument parsing, folder discovery, output, exit codes) ─
+
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import type { BmadArtifacts } from '../types';
+import { findOutputFolder, parseArgs, runCli } from './aac-cli';
+
+const state = {
+  projectName: 'T',
+  currentStep: 'vision',
+  requirements: { functional: [{ id: 'FR-1', title: 'Order' }, { id: 'FR-2', title: 'Refund' }], nonFunctional: [], additional: [] },
+  epics: [{
+    id: 'EPIC-1', title: 'Ordering', status: 'in-progress', functionalRequirements: ['FR-1', 'FR-2'],
+    stories: [{ id: 'S-1.1', title: 'Place order', status: 'in-progress', acceptanceCriteria: [{ id: 'AC-1' }], requirementRefs: ['FR-1'] }],
+  }],
+  testCases: [{ id: 'TC-1', title: 'Order two products', relatedRequirements: ['FR-1'] }],
+} as unknown as BmadArtifacts;
+
+function capture() {
+  const out: string[] = [];
+  const err: string[] = [];
+  return { out, err, io: { stdout: (s: string) => out.push(s), stderr: (s: string) => err.push(s) } };
+}
+
+const loader = (s: BmadArtifacts) => async () => s;
+
+describe('parseArgs', () => {
+  it('reads the command, positional and flags', () => {
+    expect(parseArgs(['trace', 'FR-1', '--json', '--folder', 'x'])).toEqual({
+      command: 'trace', positional: ['FR-1'], flags: { json: true, folder: 'x' },
+    });
+  });
+
+  it('supports --flag=value', () => {
+    expect(parseArgs(['validate', '--fail-on=warning']).flags).toEqual({ 'fail-on': 'warning' });
+  });
+});
+
+describe('findOutputFolder', () => {
+  let root: string;
+  beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-cli-')); });
+  afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
+
+  it('walks up from the start directory to find .agileagentcanvas-context', () => {
+    fs.mkdirSync(path.join(root, '.agileagentcanvas-context'));
+    const deep = path.join(root, 'src', 'a');
+    fs.mkdirSync(deep, { recursive: true });
+    expect(findOutputFolder(deep)).toBe(path.join(root, '.agileagentcanvas-context'));
+  });
+
+  it('honours agileagentcanvas.outputFolder in .vscode/settings.json (comments allowed)', () => {
+    fs.mkdirSync(path.join(root, '.vscode'));
+    fs.mkdirSync(path.join(root, 'docs', 'specs'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.vscode', 'settings.json'), '{\n  // where artifacts live\n  "agileagentcanvas.outputFolder": "docs/specs"\n}');
+    expect(findOutputFolder(root)).toBe(path.join(root, 'docs', 'specs'));
+  });
+
+  it('keeps glob keys that look like comments (e.g. "**/node_modules/**") when reading settings', () => {
+    fs.mkdirSync(path.join(root, '.vscode'));
+    fs.mkdirSync(path.join(root, 'specs'));
+    fs.writeFileSync(path.join(root, '.vscode', 'settings.json'), [
+      '{',
+      '  "files.exclude": { "**/node_modules/**": true, "**/*.js": true }, /* block',
+      '  comment */',
+      '  "agileagentcanvas.outputFolder": "specs", // trailing comment',
+      '  "search.exclude": { "dist/**": true },',
+      '}',
+    ].join('\n'));
+    expect(findOutputFolder(root)).toBe(path.join(root, 'specs'));
+  });
+
+  it('returns null when nothing is found', () => {
+    expect(findOutputFolder(root, root)).toBeNull();
+  });
+});
+
+describe('runCli', () => {
+  it('validate prints findings with hints and exits 0 when there are only warnings', async () => {
+    const c = capture();
+    const code = await runCli(['validate', '--folder', 'p'], c.io, loader(state));
+    expect(code).toBe(0);
+    const text = c.out.join('');
+    expect(text).toContain('5 artifacts · 0 errors · 1 warning');
+    expect(text).toContain('warning  unverified-requirement  FR-2');
+    expect(text).toContain('→ Write test cases with relatedRequirements: ["FR-2"]');
+  });
+
+  it('validate --fail-on warning exits 1 when there are warnings', async () => {
+    const c = capture();
+    expect(await runCli(['validate', '--folder', 'p', '--fail-on', 'warning'], c.io, loader(state))).toBe(1);
+  });
+
+  it('validate exits 1 on errors and prints "clean" when there is nothing', async () => {
+    const broken = { ...state, epics: [{ ...state.epics![0], status: 'draft' }] } as BmadArtifacts;
+    expect(await runCli(['validate', '--folder', 'p'], capture().io, loader(broken))).toBe(1);
+
+    const clean = { ...state, testCases: [...state.testCases!, { id: 'TC-2', title: 'Refund', relatedRequirements: ['FR-2'] }] } as BmadArtifacts;
+    const c = capture();
+    expect(await runCli(['validate', '--folder', 'p'], c.io, loader(clean))).toBe(0);
+    expect(c.out.join('')).toContain('clean');
+  });
+
+  it('validate --json prints the machine-readable report', async () => {
+    const c = capture();
+    await runCli(['validate', '--folder', 'p', '--json'], c.io, loader(state));
+    expect(JSON.parse(c.out.join(''))).toMatchObject({ ok: true, counts: { error: 0, warning: 1 } });
+  });
+
+  it('query prints a table of rows', async () => {
+    const c = capture();
+    expect(await runCli(['query', 'unverified-requirements', '--folder', 'p'], c.io, loader(state))).toBe(0);
+    expect(c.out.join('')).toMatch(/FR-2\s+Refund/);
+    expect(c.out.join('')).toContain('(1 row)');
+  });
+
+  it('trace prints upstream/downstream rows, and exits 1 for an unknown id', async () => {
+    const c = capture();
+    expect(await runCli(['trace', 'TC-1', '--folder', 'p'], c.io, loader(state))).toBe(0);
+    expect(c.out.join('')).toMatch(/upstream\s+FR-1\s+requirement/);
+    expect(await runCli(['trace', 'NOPE', '--folder', 'p'], capture().io, loader(state))).toBe(1);
+  });
+
+  it('exits 2 with usage on a bad command or a load failure', async () => {
+    const c = capture();
+    expect(await runCli(['frobnicate'], c.io, loader(state))).toBe(2);
+    expect(c.err.join('')).toContain('Usage: aac');
+    const failing = async () => { throw new Error('boom'); };
+    const d = capture();
+    expect(await runCli(['validate', '--folder', 'p'], d.io, failing)).toBe(2);
+    expect(d.err.join('')).toContain('boom');
+  });
+});

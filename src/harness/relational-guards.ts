@@ -27,13 +27,14 @@ export interface StatusTransition {
 }
 
 /** Statuses at or beyond "ready-for-dev": the story has been committed to. */
-const COMMITTED_STATUSES = new Set(['ready-for-dev', 'in-progress', 'in-review', 'review', 'done', 'complete']);
+export const COMMITTED_STATUSES = new Set(['ready-for-dev', 'in-progress', 'in-review', 'review', 'done', 'complete']);
 /** Statuses at or beyond "in-progress": work has started. */
-const STARTED_STATUSES = new Set(['in-progress', 'in-review', 'review', 'done', 'complete']);
-const DONE_STATUSES = new Set(['done', 'complete']);
-const EPIC_NOT_READY_STATUSES = new Set(['draft', 'backlog']);
+export const STARTED_STATUSES = new Set(['in-progress', 'in-review', 'review', 'done', 'complete']);
+export const DONE_STATUSES = new Set(['done', 'complete']);
+export const EPIC_NOT_READY_STATUSES = new Set(['draft', 'backlog']);
 
-function blockerId(ref: unknown): string | null {
+/** Story id from a blockedBy entry (plain id or `{ storyId }`). */
+export function blockerId(ref: unknown): string | null {
   if (typeof ref === 'string') return ref;
   if (ref && typeof ref === 'object' && typeof (ref as { storyId?: unknown }).storyId === 'string') {
     return (ref as { storyId: string }).storyId;

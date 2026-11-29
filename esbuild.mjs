@@ -49,6 +49,21 @@ const boardMcpShimOptions = {
 };
 
 /**
+ * The `aac` CLI (dist/aac.js): project validation for agents in any harness
+ * and for git hooks. Bundles the extension's ArtifactStore with `vscode`
+ * aliased to a Node shim backed by the real file system.
+ * @type {import('esbuild').BuildOptions}
+ */
+const cliBuildOptions = {
+    ...buildOptions,
+    entryPoints: ['src/cli/aac-main.ts'],
+    outfile: 'dist/aac.js',
+    external: ['node-pty', 'headroom-ai'],
+    alias: { vscode: './src/cli/vscode-shim.ts' },
+    banner: { js: '#!/usr/bin/env node' },
+};
+
+/**
  * Copy pdfkit font data files (.afm) to dist/data/ so they can be found
  * at runtime.  PDFKit's built-in font loader reads:
  *   fs.readFileSync(__dirname + '/data/Helvetica.afm', 'utf8')
@@ -99,11 +114,14 @@ async function main() {
         await cliCtx.watch();
         const shimCtx = await esbuild.context(boardMcpShimOptions);
         await shimCtx.watch();
+        const aacCtx = await esbuild.context(cliBuildOptions);
+        await aacCtx.watch();
         console.log('[esbuild] Watching for changes...');
     } else {
         await esbuild.build(buildOptions);
         await esbuild.build(sprintPlanCliOptions);
         await esbuild.build(boardMcpShimOptions);
+        await esbuild.build(cliBuildOptions);
         copyPdfkitFontData();
         copyHeadroomAi();
         copyNodePty();

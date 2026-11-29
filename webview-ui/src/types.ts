@@ -1386,6 +1386,8 @@ export interface Artifact {
   proposedFor?: string;
   rowY?: number;
   rowHeight?: number;
+  /** Project-validation findings on this artifact (set by the extension). */
+  validation?: { errors: number; warnings: number; messages: string[] };
 }
 
 // =============================================================================

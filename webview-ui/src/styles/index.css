@@ -1341,6 +1341,32 @@ body.ac-force-dark {
   color: var(--vscode-charts-orange);
 }
 
+/* Project-validation badge — icon + count, no side stripe */
+.artifact-validation {
+  margin-top: 6px;
+  font-size: 10px;
+}
+
+.validation-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 1px 6px;
+  white-space: nowrap;
+  cursor: help;
+  background: color-mix(in srgb, var(--vscode-charts-yellow) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--vscode-charts-yellow) 35%, transparent);
+  color: var(--vscode-editorWarning-foreground, var(--vscode-charts-yellow));
+}
+
+.validation-badge.has-errors {
+  background: color-mix(in srgb, var(--vscode-charts-red) 12%, transparent);
+  border-color: color-mix(in srgb, var(--vscode-charts-red) 35%, transparent);
+  color: var(--vscode-editorError-foreground, var(--vscode-charts-red));
+}
+
 /* Agile badges row — priority, story points, done/total */
 .artifact-agile-badges {
   display: flex;

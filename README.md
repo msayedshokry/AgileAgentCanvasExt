@@ -123,6 +123,26 @@ Agile Agent Canvas keeps no API keys. It uses what is already installed on your 
 
 `agileagentcanvas.chatProvider` chooses which chat tool the canvas buttons open (Copilot, Claude, Cursor, Windsurf, Codex, Aider, OpenCode and others).
 
+## Project validation
+
+A deterministic check of the whole artifact graph (requirements, epics, stories, test cases), with no LLM involved. **Errors** mean the model is inconsistent: two epics or stories share an id, a reference points to something that does not exist, or a status is impossible (a committed story under a draft epic, a started story whose blocker is not done). **Warnings** are gaps to fill: requirements no test case verifies, requirements no epic or story implements, epics without stories, stories without acceptance criteria, test cases linked to nothing. Every finding comes with a hint saying how to fix it.
+
+The same engine runs everywhere:
+
+| Where | How |
+|---|---|
+| **Problems panel** | Findings on the artifact's line, refreshed as artifacts change |
+| **Canvas** | An error/warning badge on each affected card (hover for details) |
+| **Copilot Chat agents** | `agileagentcanvas_validate`, `agileagentcanvas_trace`, `agileagentcanvas_validation_query` |
+| **Other harnesses and scripts** | The bundled CLI: `node <extension>/dist/aac.js validate \| query <name> \| trace <id> [--json]` |
+| **Git** | **Install Validation Pre-commit Hook**: commits with errors are blocked, warnings are printed |
+
+Inside VS Code the Problems panel and badges follow the loaded project, so edits made outside VS Code show up after you reload (the canvas reload badge). The CLI and the hook always read the files on disk.
+
+The **aac-tester** skill closes the loop: it runs validation, writes the missing test cases (expected behaviour plus each boundary or failure the requirement names), and repeats until no requirement is left untested.
+
+Two opt-in gates use the same checks on the Kanban board: `agileagentcanvas.harness.relationalGuards` (a story can't be committed while its epic is draft, or started while a blocker isn't done) and `agileagentcanvas.harness.doneRequiresValidation` (a story can't be done while it has errors or an untested requirement). A blocked move says why.
+
 ## Requirements
 
 - VS Code 1.93 or later.
@@ -146,6 +166,9 @@ Agile Agent Canvas keeps no API keys. It uses what is already installed on your 
 | `agileagentcanvas.kanban.autoAdvance` | `false` | Move cards through implement → review → done automatically |
 | `agileagentcanvas.autoSync` | `true` | Save canvas changes to disk automatically |
 | `agileagentcanvas.graphify.pythonPath` | `python` | Python to use if it isn't on PATH |
+| `agileagentcanvas.validation.showInProblems` | `true` | Show project-validation findings in the Problems panel |
+| `agileagentcanvas.harness.relationalGuards` | `false` | Block story moves that break epic/blocker order |
+| `agileagentcanvas.harness.doneRequiresValidation` | `false` | Block Done while a story has errors or untested requirements |
 
 All settings are under **Settings → Extensions → Agile Agent Canvas**.
 
@@ -163,6 +186,7 @@ Run these from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
 - **Install Framework to IDE**
 - **Fetch from Jira** / **Set Jira API Token**
 - **Bootstrap graphify** / **Update graphify Graph**
+- **Validate Project** / **Install Validation Pre-commit Hook**
 
 </details>
 

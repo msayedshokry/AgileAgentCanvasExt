@@ -11,6 +11,7 @@ import { AgentSessionsViewProvider } from './views/agent-sessions-view-provider'
 import { AgileAgentCanvasViewProvider } from './views/canvas-view-provider';
 import { ArtifactStore } from './state/artifact-store';
 import { WorkspaceResolver } from './state/workspace-resolver';
+import { registerValidation } from './validation/register';
 import { getWorkflowExecutor } from './workflow/workflow-executor';
 import { initializeLaneTransitionEngine, laneTransitionEngine } from './workflow/lane-transitions';
 import { initializeKanbanOrchestrator } from './workflow/kanban-orchestrator';
@@ -167,6 +168,15 @@ export function activate(context: vscode.ExtensionContext) {
     sharedToolContext.store = artifactStore;
     const toolDisposables = registerTools(sharedToolContext);
     context.subscriptions.push(...toolDisposables);
+
+    // Project validation: Problems panel, Validate Project command, pre-commit hook.
+    // The resolver is created later in activation, so resolve the folder lazily.
+    // Optional feature: a failure here must never stop activation.
+    try {
+        registerValidation(context, artifactStore, () => workspaceResolver?.getActiveOutputUri() ?? null);
+    } catch (err) {
+        logger.warn(`[activate] Project validation unavailable: ${errMsg(err)}`);
+    }
 
     // Register the Copilot Chat participant — pass extensionContext for bundled resources path + tool registration
     // vscode.chat is only available when a Copilot-compatible extension is installed.

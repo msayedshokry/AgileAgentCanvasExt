@@ -18,13 +18,16 @@ import {
 import { graphQuery, graphPath, loadCommunityWiki } from '../integrations/graphify/graph-query';
 import { trackToolCall, toolTelemetry } from './tool-telemetry';
 import { getTraceRecorder } from '../trace/trace-recorder';
+import { runQueryTool, runTraceTool, runValidateTool } from '../validation/tool-handlers';
+import type { ValidateInput } from '../validation/tool-handlers';
 import microdiff, { type Difference } from 'microdiff';
 import deepmerge, { type Options as DeepmergeOptions } from 'deepmerge';
 
 /**
  * AgileAgentCanvas Language Model Tools
  *
- * Registers 25 LM tools that the LLM can call during workflow execution:
+ * Registers the LM tools that the LLM can call during workflow execution
+ * (see `contributes.languageModelTools` in package.json for the full list), e.g.:
  *   agileagentcanvas_read_file       — read any file under bmadPath, outputPath, or workspace folders
  *   agileagentcanvas_list_directory  — list contents of any directory under bmadPath, outputPath, or workspace folders
  *   agileagentcanvas_update_artifact — write changes to an artifact in the store
@@ -1770,7 +1773,42 @@ export function registerTools(ctx: AgileAgentCanvasToolContext): vscode.Disposab
         )
     );
 
+    disposables.push(...registerValidationTools(ctx));
+
     return disposables;
+}
+
+// ── Project validation tools (validate / trace / query) ─────────────────────
+// Deterministic graph checks over the artifact store — the same engine the
+// `aac` CLI and the pre-commit hook run.
+
+function jsonResult(value: unknown): vscode.LanguageModelToolResult {
+    return new vscode.LanguageModelToolResult([new vscode.LanguageModelTextPart(JSON.stringify(value))]);
+}
+
+function registerValidationTools(ctx: AgileAgentCanvasToolContext): vscode.Disposable[] {
+    const tools: Array<[string, (input: Record<string, unknown>) => unknown]> = [
+        ['agileagentcanvas_validate', (input) => runValidateTool(ctx.store.getState(), input as ValidateInput)],
+        ['agileagentcanvas_trace', (input) => runTraceTool(ctx.store.getState(), input as { id?: string })],
+        ['agileagentcanvas_validation_query', (input) => runQueryTool(ctx.store.getState(), input as { name?: string })],
+    ];
+    return tools.map(([name, handler]) =>
+        vscode.lm.registerTool<Record<string, unknown>>(
+            name,
+            wrapToolWithDynamicTracing({
+                async invoke(request) {
+                    return trackToolCall(name, async () => {
+                        try {
+                            return jsonResult(handler(request.input ?? {}));
+                        } catch (err) {
+                            logger.debug(`[${name}] Error: ${errMsg(err)}`);
+                            return jsonResult({ ok: false, reason: 'error', message: errMsg(err) });
+                        }
+                    });
+                }
+            }, name)
+        )
+    );
 }
 
 // ─── Tool definitions for sendRequest ───────────────────────────────────────
