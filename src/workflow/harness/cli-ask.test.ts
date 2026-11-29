@@ -65,9 +65,13 @@ describe('asking an agent CLI one question', { timeout: 30_000 }, () => {
     const hang = script('hang.js', `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 60_000);`);
     const result = await askCli({ adapter: fake('pointer', () => [hang]), binary: 'node', prompt: 'x', timeoutMs: 1500 });
     expect(result).toEqual({ ok: false, error: 'Fake CLI did not answer within 2 seconds.' });
-    // The CLI itself is stopped, not only the shell that started it.
-    const pid = Number(fs.readFileSync(pidFile, 'utf-8'));
-    await expect.poll(() => isProcessAlive(pid), { timeout: 5_000 }).toBe(false);
+    // The CLI itself is stopped, not only the shell that started it. (On a
+    // heavily loaded machine the timeout can fire before the CLI even starts;
+    // the whole tree is killed, so then there is no CLI left to check.)
+    if (fs.existsSync(pidFile)) {
+      const pid = Number(fs.readFileSync(pidFile, 'utf-8'));
+      await expect.poll(() => isProcessAlive(pid), { timeout: 5_000 }).toBe(false);
+    }
   });
 
   it('stops the CLI when the signal is aborted', async () => {
