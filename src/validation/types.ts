@@ -31,8 +31,10 @@ export interface ValidationFinding {
   message: string;
   /** What to do about it, phrased for a person or an agent. */
   hint: string;
-  /** For a broken reference: the field holding it and the missing id. */
+  /** For a broken reference (or a missing file): the field holding it and the missing id or path. */
   ref?: { field: string; target: string };
+  /** For an impossible status: the furthest status the story may have now. */
+  suggestedStatus?: string;
 }
 
 export interface ValidationReport {
