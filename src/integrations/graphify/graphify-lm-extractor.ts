@@ -35,8 +35,8 @@ interface DetectResult {
 }
 
 export interface ExtractionFragment {
-    nodes: Array<{ id: string; label: string; file_type?: string }>;
-    edges: Array<{ source: string; target: string; relation: string; confidence?: string }>;
+    nodes: Array<{ id: string; label: string; file_type?: string; source_file?: string }>;
+    edges: Array<{ source: string; target: string; relation: string; confidence?: string; source_file?: string }>;
     hyperedges?: any[];
 }
 
@@ -141,8 +141,9 @@ export async function buildGraphIntegrated(
 const EXTRACTION_PROMPT = `You are a graphify extraction subagent. Read the files listed below and extract a knowledge graph fragment.
 Output ONLY valid JSON (no markdown fences, no explanation): {"nodes": [...], "edges": [...], "hyperedges": []}
 
-Each node: {"id": "unique_id", "label": "Human Name", "file_type": "code|document|paper|image"}
-Each edge: {"source": "node_id", "target": "node_id", "relation": "verb_phrase", "confidence": "EXTRACTED|INFERRED|AMBIGUOUS"}
+Each node: {"id": "unique_id", "label": "Human Name", "file_type": "code|document|paper|image", "source_file": "path from its --- FILE: header"}
+Each edge: {"source": "node_id", "target": "node_id", "relation": "verb_phrase", "confidence": "EXTRACTED|INFERRED|AMBIGUOUS", "source_file": "path of the file that shows it"}
+Every node and edge needs source_file, exactly as written in a --- FILE: header.
 hyperedges: [] unless you find a genuine group relationship (3+ nodes sharing one semantic role)
 
 Focus on: modules, classes, key functions, architectural concepts, data flows, dependencies, and domain entities.

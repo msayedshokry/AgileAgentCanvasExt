@@ -1,10 +1,9 @@
 // Build with AI against a real model: the exact prompt the extension sends,
-// answered by Claude Code in print mode, parsed by the extension's parser.
+// answered by the board CLI (Claude Code by default), parsed by the extension's parser.
 // Skipped unless AAC_LIVE_MODEL=1 (it spends tokens and needs `claude` signed in).
 //   AAC_LIVE_MODEL=1 npx vitest run src/test/live/agent-builder.live.test.ts
 
 import { describe, it, expect } from 'vitest';
-import * as cp from 'child_process';
 import * as path from 'path';
 import { agentBuilderPrompt, parseAgentDraft } from '../../workflow/harness/agent-builder';
 import { listSkills } from '../../workflow/harness/skill-catalog';
@@ -14,16 +13,17 @@ import { getHarnessAdapter } from '../../workflow/harness/harness-adapters';
 const LIVE = process.env.AAC_LIVE_MODEL === '1';
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
 
-function askClaude(prompt: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = cp.spawn('claude', ['-p', '--model', process.env.AAC_LIVE_MODEL_ID ?? 'haiku'], { shell: process.platform === 'win32' });
-    let out = '';
-    let err = '';
-    child.stdout.on('data', (d) => { out += String(d); });
-    child.stderr.on('data', (d) => { err += String(d); });
-    child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(`claude exited ${code}: ${err.slice(0, 400)}`))));
-    child.stdin.end(prompt);
-  });
+/**
+ * The board CLI's answer (Claude Code unless AAC_LIVE_HARNESS says otherwise),
+ * through askCli as the extension asks it. No model is passed: the CLI uses
+ * whatever model its own configuration picks.
+ */
+async function askClaude(prompt: string): Promise<string> {
+  const adapter = getHarnessAdapter(process.env.AAC_LIVE_HARNESS ?? 'claude');
+  if (!adapter) throw new Error(`unknown harness ${process.env.AAC_LIVE_HARNESS}`);
+  const answer = await askCli({ adapter, binary: adapter.binaries[0], prompt });
+  if (!answer.ok) throw new Error(answer.error);
+  return answer.text;
 }
 
 describe.skipIf(!LIVE)('Build with AI (live model)', () => {

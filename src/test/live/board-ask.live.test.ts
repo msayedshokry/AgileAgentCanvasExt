@@ -11,7 +11,7 @@ import * as path from 'path';
 
 const LIVE = process.env.AAC_LIVE_MODEL === '1';
 const harness = process.env.AAC_LIVE_HARNESS ?? 'claude';
-const h = vi.hoisted(() => ({ folder: '' }));
+const h = vi.hoisted(() => ({ folder: '', channel: [] as string[] }));
 
 // The board's agent chip set to the CLI under test; history goes to a temp folder.
 vi.mock('../../workflow/harness/board-harness', async (importOriginal) => {
@@ -22,12 +22,16 @@ vi.mock('../../workflow/harness/board-harness', async (importOriginal) => {
     resolveBoardHarness: async () => ({ kind: 'cli', adapter, binary: adapter.binaries[0], reason: 'live test' }),
   };
 });
+// graphify's output channel, kept for the assertions (errors go only there).
+vi.mock('../../integrations/graphify/graphify-runner', () => ({
+  getGraphifyOutputChannel: () => ({ appendLine: (line: string) => h.channel.push(line) }),
+}));
 vi.mock('../../workflow/kanban-verdict', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../workflow/kanban-verdict')>()),
   getOutputFolder: () => h.folder,
 }));
 
-import { callLmForExtraction } from '../../integrations/graphify/graphify-lm-extractor';
+import { buildGraphIntegrated, callLmForExtraction } from '../../integrations/graphify/graphify-lm-extractor';
 import { buildConversionPrompt, convertWithBoardAgent } from '../../chat/convert-to-json';
 import { readRunHistory } from '../../workflow/harness/run-history';
 import { schemaValidator } from '../../state/schema-validator';
@@ -101,5 +105,27 @@ describe.skipIf(!LIVE)(`the board's agent answers once (live ${harness})`, () =>
     console.info('[live convert schema]', JSON.stringify(check.errors.slice(0, 10)));
     expect(check.valid, JSON.stringify(check.errors.slice(0, 10))).toBe(true);
     expect(readRunHistory(h.folder).at(-1)).toMatchObject({ workflowId: 'convert-to-json', harness, verdict: 'COMPLETED' });
+  }, 900_000);
+
+  it('graphify: runs the whole pipeline on a small project (needs `pip install graphifyy`)', async () => {
+    const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-live-graph-'));
+    fs.mkdirSync(path.join(ws, 'src'));
+    fs.mkdirSync(path.join(ws, 'test'));
+    fs.writeFileSync(path.join(ws, 'src', 'tasks.js'), TASKS_JS);
+    fs.writeFileSync(path.join(ws, 'test', 'tasks.test.js'), TASKS_TEST);
+    fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ name: 'taskflow', type: 'module', scripts: { test: 'node --test' } }));
+    fs.writeFileSync(path.join(ws, 'README.md'), ['# TaskFlow', '', 'Task model: createTask and completeTask, tested with node --test.', ''].join('\n'));
+    h.channel.length = 0;
+    const ok = await buildGraphIntegrated(ws, token);
+    const log = h.channel.join('\n');
+    console.info(`[live graphify pipeline]\n${log}`);
+    expect(ok, log).toBe(true);
+    expect(h.channel.some((l) => l.startsWith('[graphify] Semantic extraction by'))).toBe(true);
+    // graphify's own validation accepts every node and edge the agent added.
+    expect(log).not.toMatch(/missing required field/);
+    expect(fs.existsSync(path.join(ws, 'graphify-out', 'GRAPH_REPORT.md'))).toBe(true);
+    const graph = JSON.parse(fs.readFileSync(path.join(ws, 'graphify-out', 'graph.json'), 'utf-8'));
+    console.info('[live graphify graph]', JSON.stringify({ nodes: graph.nodes?.length, links: (graph.links ?? graph.edges)?.length }));
+    expect(graph.nodes?.length ?? 0).toBeGreaterThan(1);
   }, 900_000);
 });
