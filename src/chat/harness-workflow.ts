@@ -4,6 +4,7 @@
 // CLI reads only the project), the artifact's schema goes in the prompt, and
 // the CLI writes the artifact files itself; the canvas reloads them.
 
+import * as fs from 'fs';
 import * as path from 'path';
 import type * as vscode from 'vscode';
 import { streamChatResponse, type BmadModel } from './ai-provider';
@@ -32,12 +33,18 @@ export function lastHarnessWorkflow(): RememberedWorkflow | undefined {
   return lastWorkflow;
 }
 
-let workflowRuns = 0;
+let awaitingRuns = 0;
 
-/** How many workflows have run on the board's CLI: a chat turn that changed it ran one. */
+/**
+ * How many workflow runs on the board's CLI stopped to wait for the user's
+ * answer: a chat turn that changed it ended on a question, so the next plain
+ * message answers it (a new topic after a finished workflow does not).
+ */
 export function harnessWorkflowRuns(): number {
-  return workflowRuns;
+  return awaitingRuns;
 }
+
+let awaitCounter = 0;
 
 /** The task for a follow-up: carry on from the workflow's question, with the conversation. */
 export function continueTask(answer: string, history: string): string {
@@ -65,6 +72,8 @@ export function workflowPrompt(opts: {
   outputFolder: string;
   workspaceDir: string;
   schema?: string;
+  /** Where to signal "waiting for the user's answer". */
+  awaitingPath?: string;
 }): string {
   const artifacts = path.relative(opts.workspaceDir, opts.outputFolder).replace(/\\/g, '/') || '.';
   return [
@@ -79,6 +88,7 @@ export function workflowPrompt(opts: {
       : 'There is no artifact yet: this task creates it.',
     `Task: ${opts.task}`,
     "Honour the workflow's checkpoints: where it says to stop for the user, stop and ask in your reply.",
+    opts.awaitingPath ? `If you stop to wait for the user's answer, also create this empty file: ${opts.awaitingPath.replace(/\\/g, '/')} (only then).` : '',
   ].filter(Boolean).join('\n\n');
 }
 
@@ -87,7 +97,6 @@ export async function runWorkflowOnHarness(run: HarnessWorkflowRun, stream: vsco
   const target = run.model.harness;
   if (!target) return;
   lastWorkflow = { artifact: run.artifact, workflowPath: run.workflowPath, bmadPath: run.bmadPath };
-  workflowRuns++;
   const workflowName = run.workflowPath ? path.basename(path.dirname(run.workflowPath)) : undefined;
   let skillPath: string | undefined;
   try {
@@ -100,9 +109,18 @@ export async function runWorkflowOnHarness(run: HarnessWorkflowRun, stream: vsco
   }
   const schema = run.artifact?.type ? schemaValidator.getSchemaContent(run.artifact.type) ?? undefined : undefined;
   stream.markdown(`*${run.continuing ? 'Continuing' : 'Running'} BMAD workflow${workflowName ? ` \`${workflowName}\`` : ''} on ${run.model.label}…*\n\n`);
+  // The CLI says it stopped for the user's answer by creating this file (kept out of the chat text).
+  const awaitingPath = path.join(target.outputFolder, '_terminal-output', 'chat', `awaiting-${Date.now()}-${++awaitCounter}`);
   const prompt = workflowPrompt({
     task: run.task, artifact: run.artifact, skillPath, workflowName,
-    outputFolder: target.outputFolder, workspaceDir: target.workspaceDir, schema,
+    outputFolder: target.outputFolder, workspaceDir: target.workspaceDir, schema, awaitingPath,
   });
-  await streamChatResponse(run.model, [{ role: 'user', content: prompt }], stream, token);
+  try {
+    await streamChatResponse(run.model, [{ role: 'user', content: prompt }], stream, token);
+  } finally {
+    if (fs.existsSync(awaitingPath)) {
+      awaitingRuns++;
+      try { fs.rmSync(awaitingPath, { force: true }); } catch { /* best effort */ }
+    }
+  }
 }

@@ -6,6 +6,12 @@
 import { extractJson } from '../lib/json-extract';
 import type { ProposedStory } from './goal-decomposer';
 
+/**
+ * How long the board's agent may take to split a goal. It usually answers in
+ * well under a minute, but a CLI busy with other runs took over 3 minutes live.
+ */
+export const GOAL_SPLIT_TIMEOUT_MS = 10 * 60_000;
+
 /** At most this many stories come from one goal. */
 export const MAX_GOAL_STORIES = 5;
 

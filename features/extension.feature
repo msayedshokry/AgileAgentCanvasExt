@@ -13,7 +13,7 @@ Feature: Extension - VS Code Extension Activation
 
   Scenario: Registers chat participant
     When I activate the extension
-    Then chat createChatParticipant should have been called with "agileagentcanvas.analyst"
+    Then chat createChatParticipant should have been called with "agileagentcanvas.chat"
 
   Scenario: Creates tree views for artifacts and wizard steps
     When I activate the extension

@@ -27,6 +27,7 @@ import { registerTraceCommands } from './commands/trace-commands';
 import { registerA2ACommands } from './commands/a2a-commands';
 import { registerHarnessCommands } from './commands/harness-commands';
 import { retireApiKeys } from './chat/removed-api-keys';
+import { registerCliModels } from './chat/cli-model-provider';
 import { sweepStalePromptFiles } from './workflow/harness/prompt-staging';
 import { harnessEngine } from './harness/policy-engine';
 import { loadUserPolicies } from './harness/policy-loader';
@@ -178,13 +179,16 @@ export function activate(context: vscode.ExtensionContext) {
         logger.warn(`[activate] Project validation unavailable: ${errMsg(err)}`);
     }
 
-    // Register the Copilot Chat participant — pass extensionContext for bundled resources path + tool registration
-    // vscode.chat is only available when a Copilot-compatible extension is installed.
-    // Guard so the extension still activates (canvas, tree views, commands) without it.
+    // The installed agent CLIs as chat models: VS Code sends no chat message,
+    // not even to @agileagentcanvas, without a model (see cli-model-provider.ts).
+    registerCliModels(context);
+
+    // Register the chat participant — pass extensionContext for bundled resources path + tool registration.
+    // Guard so the extension still activates (canvas, tree views, commands) without the chat API.
     if (vscode.chat?.createChatParticipant) {
         const chatParticipant = new AgileAgentCanvasChatParticipant(artifactStore, context);
         context.subscriptions.push(
-            vscode.chat.createChatParticipant('agileagentcanvas.analyst', chatParticipant.handleChat.bind(chatParticipant))
+            vscode.chat.createChatParticipant('agileagentcanvas.chat', chatParticipant.handleChat.bind(chatParticipant))
         );
     } else {
         logger.warn('vscode.chat API not available — chat participant not registered. Install GitHub Copilot for full functionality.');

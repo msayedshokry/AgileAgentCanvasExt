@@ -36,7 +36,7 @@ import { buildGraphIntegrated, callLmForExtraction } from '../../integrations/gr
 import { buildConversionPrompt, convertWithBoardAgent } from '../../chat/convert-to-json';
 import { readRunHistory } from '../../workflow/harness/run-history';
 import { askBoardModel } from '../../workflow/harness/board-ask';
-import { goalSplitPrompt, parseProposedStories } from '../../workflow/goal-split';
+import { GOAL_SPLIT_TIMEOUT_MS, goalSplitPrompt, parseProposedStories } from '../../workflow/goal-split';
 import { harnessEngine, type HarnessPolicy, type EvaluationContext } from '../../harness/policy-engine';
 import { schemaValidator } from '../../state/schema-validator';
 
@@ -166,7 +166,7 @@ describe.skipIf(!LIVE)(`the board's agent answers once (live ${harness})`, () =>
   }, 1_800_000);
 
   it('New goal: splits a goal into stories', async () => {
-    const answer = await askBoardModel(goalSplitPrompt('Let team members add a due date to tasks and see overdue tasks highlighted on the board'), { workflowId: 'goal-split' });
+    const answer = await askBoardModel(goalSplitPrompt('Let team members add a due date to tasks and see overdue tasks highlighted on the board'), { workflowId: 'goal-split', timeoutMs: GOAL_SPLIT_TIMEOUT_MS });
     expect(answer.ok, answer.ok ? '' : answer.error).toBe(true);
     if (!answer.ok) return;
     const stories = parseProposedStories(answer.text);
@@ -174,7 +174,7 @@ describe.skipIf(!LIVE)(`the board's agent answers once (live ${harness})`, () =>
     expect(stories.length).toBeGreaterThanOrEqual(2);
     expect(stories.length).toBeLessThanOrEqual(5);
     expect(readRunHistory(h.folder)[0]).toMatchObject({ workflowId: 'goal-split', harness, verdict: 'COMPLETED' });
-  }, 300_000);
+  }, 900_000);
 
   it("required fields: fills a story's missing user story and acceptance criteria", async () => {
     const policy = (harnessEngine as unknown as { policies: HarnessPolicy[] }).policies.find((p) => p.id === 'required-fields')!;

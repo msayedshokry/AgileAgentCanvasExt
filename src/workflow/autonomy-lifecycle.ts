@@ -23,7 +23,7 @@ import { circuitBreaker } from './circuit-breaker';
 import { terminalExecutor, checkProcessAlive } from './terminal-executor';
 import { concurrencyQueue } from './concurrency-queue';
 import { goalDecomposer, type ProposedStory } from './goal-decomposer';
-import { goalSplitPrompt, parseProposedStories } from './goal-split';
+import { GOAL_SPLIT_TIMEOUT_MS, goalSplitPrompt, parseProposedStories } from './goal-split';
 import { GOAL_WORKFLOW } from './harness/one-off-runs';
 import { askBoardModel, NO_MODEL_ERROR } from './harness/board-ask';
 import { visualPlanService } from './visual-plan-service';
@@ -533,7 +533,7 @@ export class AutonomyLifecycle extends EventEmitter {
         let reason = '';
         try {
           // The board's agent: an installed agent CLI with its own sign-in, or VS Code's model.
-          const answer = await askBoardModel(goalSplitPrompt(goal), { workflowId: GOAL_WORKFLOW });
+          const answer = await askBoardModel(goalSplitPrompt(goal), { workflowId: GOAL_WORKFLOW, timeoutMs: GOAL_SPLIT_TIMEOUT_MS });
           if (answer.ok) {
             const stories = parseProposedStories(answer.text);
             if (stories.length) return stories;

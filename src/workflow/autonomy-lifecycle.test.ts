@@ -336,7 +336,7 @@ describe('AutonomyLifecycle wiring', () => {
       expect(stories).toEqual([
         expect.objectContaining({ title: 'Test story', description: 'desc', priority: 'high' }),
       ]);
-      expect(mockAskBoardModel).toHaveBeenCalledWith(expect.stringContaining('Goal: Build a dashboard'), { workflowId: 'goal-split' });
+      expect(mockAskBoardModel).toHaveBeenCalledWith(expect.stringContaining('Goal: Build a dashboard'), { workflowId: 'goal-split', timeoutMs: 600_000 });
     });
 
     it('happy: decompose returns one story, saying so, when there is no agent or model', async () => {

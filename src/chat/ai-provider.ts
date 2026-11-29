@@ -129,7 +129,9 @@ async function tryVsCodeLm(): Promise<vscode.LanguageModelChat | null> {
 
         const models = await vscode.lm.selectChatModels(selector);
         if (models && models.length > 0) {
-            return models[0];
+            // Prefer a model VS Code provides (Copilot …) over our own installed-agent
+            // models (cli-model-provider.ts), which are offered for the chat picker.
+            return models.find((m) => m.vendor !== 'agileagentcanvas') ?? models[0];
         }
     } catch {
         // vscode.lm not available in this host

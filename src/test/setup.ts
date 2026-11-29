@@ -68,6 +68,8 @@ vi.mock('vscode', () => {
       Assistant: (content: string) => ({ role: 'assistant', content }),
     },
     LanguageModelChatMessageRole: { User: 1, Assistant: 2 },
+    LanguageModelTextPart: class { constructor(public value: string) {} },
+    LanguageModelToolCallPart: class { constructor(public callId: string, public name: string, public input: object) {} },
     // Chat history turns (the chat participant reads them with instanceof).
     ChatRequestTurn: class { prompt = ''; command?: string; },
     ChatResponseTurn: class { response: unknown[] = []; result: unknown = {}; command?: string; },

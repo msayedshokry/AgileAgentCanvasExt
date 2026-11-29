@@ -704,12 +704,18 @@
         }
       }
     ],
+    "languageModelChatProviders": [
+      {
+        "vendor": "agileagentcanvas",
+        "displayName": "Installed agents (Agile Agent Canvas)"
+      }
+    ],
     "chatParticipants": [
       {
-        "id": "agileagentcanvas.analyst",
-        "fullName": "Agile Agent Canvas Analyst",
+        "id": "agileagentcanvas.chat",
+        "fullName": "Agile Agent Canvas",
         "name": "agileagentcanvas",
-        "description": "AI Business Analyst for product development - helps design epics, stories, and requirements",
+        "description": "Plan and build with BMAD: vision, PRD, epics, stories and code, on your installed agent",
         "isSticky": true,
         "commands": [
           {
