@@ -991,8 +991,8 @@
         "title": "Open Artifact"
       },
       {
-        "command": "agileagentcanvas.validation.removeReference",
-        "title": "Remove Broken Reference"
+        "command": "agileagentcanvas.validation.applyFix",
+        "title": "Apply Validation Fix"
       },
       {
         "command": "agileagentcanvas.validation.createTestCase",
@@ -1270,7 +1270,7 @@
           "when": "false"
         },
         {
-          "command": "agileagentcanvas.validation.removeReference",
+          "command": "agileagentcanvas.validation.applyFix",
           "when": "false"
         },
         {

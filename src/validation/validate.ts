@@ -76,14 +76,14 @@ const statusOrder: Rule = (index) => {
   const findings: ValidationFinding[] = [];
   for (const [storyId, { story, epicId }] of index.stories) {
     const status = String(story.status ?? '');
-    const add = (message: string, hint: string) =>
-      findings.push({ ruleId: 'status-order', severity: 'error', artifactId: storyId, artifactType: 'story', message, hint });
+    const add = (message: string, hint: string, suggestedStatus: string) =>
+      findings.push({ ruleId: 'status-order', severity: 'error', artifactId: storyId, artifactType: 'story', message, hint, suggestedStatus });
 
     // An epic with no status at all is not "draft": skip rather than guess.
     const epicStatus = String(index.epics.get(epicId)?.status ?? '');
     if (epicStatus && COMMITTED_STATUSES.has(status) && EPIC_NOT_READY_STATUSES.has(epicStatus)) {
       add(`Story is "${status}" but its epic ${epicId} is "${epicStatus}"`,
-        `Move ${epicId} past ${epicStatus} first, or move ${storyId} back to backlog.`);
+        `Move ${epicId} past ${epicStatus} first, or move ${storyId} back to backlog.`, 'backlog');
     }
     if (!STARTED_STATUSES.has(status)) continue;
     for (const raw of blockerIds(story)) {
@@ -92,7 +92,7 @@ const statusOrder: Rule = (index) => {
       const blockerStatus = String(index.stories.get(blockerIdResolved)!.story.status ?? '');
       if (!DONE_STATUSES.has(blockerStatus)) {
         add(`Story is "${status}" but its blocker ${blockerIdResolved} is "${blockerStatus}" (must be done)`,
-          `Finish ${blockerIdResolved} first, or remove it from ${storyId}'s blockedBy if it no longer blocks.`);
+          `Finish ${blockerIdResolved} first, or remove it from ${storyId}'s blockedBy if it no longer blocks.`, 'ready-for-dev');
       }
     }
   }
@@ -181,6 +181,7 @@ const missingCodeFiles: Rule = (index, config) => {
           ? `Lists ${file.path} as changed, but that path is outside the workspace`
           : `Lists ${file.path} as changed, but that file is not in the workspace`,
         hint: `Fix the path in ${id}'s devAgentRecord.filesModified, or mark the entry as deleted if the file was removed.`,
+        ref: { field: 'devAgentRecord.filesModified', target: file.path },
       });
     }
   }

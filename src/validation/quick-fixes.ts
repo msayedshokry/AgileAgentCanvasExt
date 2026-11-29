@@ -1,59 +1,27 @@
 // ─── Quick fixes for validation findings (Problems panel / light bulb) ──────
-//   dangling-reference      → "Remove the reference to X from Y"
-//   unverified-requirement  → "Create a draft test case for FR-x"
-// Both go through the ArtifactStore (harness checks, file sync) rather than
-// editing JSON text, so the artifact stays valid.
+//   dangling-reference      → remove the broken reference (epic, story, test
+//                             case, decision, use case)
+//   missing-code-file       → remove the entry from the story's changed files
+//   status-order            → move the story back to the furthest allowed status
+//   unverified-requirement  → create a draft test case for the requirement
+// What each fix changes is planned in fix-plans.ts; all go through the
+// ArtifactStore (harness checks, file sync), so the artifacts stay valid.
 
 import * as vscode from 'vscode';
 import type { ArtifactStore } from '../state/artifact-store';
-import { blockerId } from '../harness/relational-guards';
+import type { ArchitectureDecision } from '../types';
 import { errMsg } from '../utils/error';
-import { stringList } from './project-index';
 import { validateProject } from './validate';
+import { planFix, storeUpdate } from './fix-plans';
+import type { FixContext } from './fix-plans';
 import { openArtifactSource } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
-import type { ArtifactKind, ValidationFinding } from './types';
+import type { ValidationFinding } from './types';
 
-const REMOVE_COMMAND = 'agileagentcanvas.validation.removeReference';
+export { removeReferenceChanges, storeUpdate } from './fix-plans';
+
+const APPLY_COMMAND = 'agileagentcanvas.validation.applyFix';
 const CREATE_TEST_COMMAND = 'agileagentcanvas.validation.createTestCase';
-const EPIC_REQUIREMENT_FIELDS = ['functionalRequirements', 'nonFunctionalRequirements', 'additionalRequirements'] as const;
-
-/**
- * The changes that drop `target` from `field` of an artifact, or null when
- * that field cannot be fixed this way (scalar links, decisions).
- */
-export function removeReferenceChanges(
-  kind: ArtifactKind, artifact: Readonly<Record<string, unknown>>, field: string, target: string,
-): Record<string, unknown> | null {
-  const without = (value: unknown) => (Array.isArray(value) ? value.filter(v => v !== target) : value);
-  if (kind === 'epic' && field === 'requirements') {
-    const changes: Record<string, unknown> = {};
-    for (const key of EPIC_REQUIREMENT_FIELDS) {
-      if (stringList(artifact[key]).includes(target)) changes[key] = without(artifact[key]);
-    }
-    return Object.keys(changes).length ? changes : null;
-  }
-  if ((kind === 'story' && field === 'requirementRefs') || (kind === 'test-case' && field === 'relatedRequirements')) {
-    return stringList(artifact[field]).includes(target) ? { [field]: without(artifact[field]) } : null;
-  }
-  if (kind === 'story' && field === 'dependencies.blockedBy') {
-    const deps = (artifact.dependencies ?? {}) as Record<string, unknown>;
-    const blockedBy = Array.isArray(deps.blockedBy) ? deps.blockedBy : [];
-    const kept = blockedBy.filter(ref => blockerId(ref) !== target);
-    return kept.length === blockedBy.length ? null : { dependencies: { ...deps, blockedBy: kept } };
-  }
-  return null;
-}
-
-/**
- * The ArtifactStore update for `changes`: the test-case reducer only applies
- * title, status and `metadata`, so other test-case fields go in metadata.
- */
-export function storeUpdate(kind: ArtifactKind, changes: Record<string, unknown>): Record<string, unknown> {
-  if (kind !== 'test-case') return changes;
-  const { title, status, ...rest } = changes;
-  return { ...(title !== undefined ? { title } : {}), ...(status !== undefined ? { status } : {}), metadata: rest };
-}
 
 /** The Problems-panel text for a finding. */
 export function diagnosticMessage(f: ValidationFinding): string {
@@ -68,6 +36,13 @@ export function findingForDiagnostic(findings: readonly ValidationFinding[], mes
 /** The findings behind the Problems panel right now (the last refresh). */
 export type FindingsGetter = () => readonly ValidationFinding[];
 
+function fixContext(store: ArtifactStore): FixContext {
+  return {
+    artifact: (id) => store.findArtifactById(id)?.artifact as Record<string, unknown> | undefined,
+    decisions: () => (store.getState().architecture?.decisions ?? []) as ArchitectureDecision[],
+  };
+}
+
 class ValidationQuickFixes implements vscode.CodeActionProvider {
   constructor(private readonly store: ArtifactStore, private readonly shownFindings: FindingsGetter) {}
 
@@ -75,24 +50,17 @@ class ValidationQuickFixes implements vscode.CodeActionProvider {
     const ours = context.diagnostics.filter(d => d.source === 'aac');
     if (!ours.length) return [];
     const findings = this.shownFindings();
+    const ctx = fixContext(this.store);
     return ours.flatMap(diagnostic => {
       const f = findingForDiagnostic(findings, diagnostic.message);
-      return f ? this.actionsFor(f, diagnostic) : [];
+      if (!f) return [];
+      if (f.ruleId === 'unverified-requirement') {
+        return [action(`Create a draft test case for ${f.artifactId}`, diagnostic,
+          { command: CREATE_TEST_COMMAND, title: 'Create test case', arguments: [f.artifactId] })];
+      }
+      const plan = planFix(f, ctx);
+      return plan ? [action(plan.title, diagnostic, { command: APPLY_COMMAND, title: plan.title, arguments: [diagnostic.message] })] : [];
     });
-  }
-
-  private actionsFor(f: ValidationFinding, diagnostic: vscode.Diagnostic): vscode.CodeAction[] {
-    if (f.ruleId === 'dangling-reference' && f.ref) {
-      const artifact = (this.store.findArtifactById(f.artifactId)?.artifact ?? {}) as Record<string, unknown>;
-      if (!removeReferenceChanges(f.artifactType, artifact, f.ref.field, f.ref.target)) return [];
-      return [action(`Remove the reference to ${f.ref.target} from ${f.artifactId}`, diagnostic,
-        { command: REMOVE_COMMAND, title: 'Remove reference', arguments: [f.artifactType, f.artifactId, f.ref.field, f.ref.target] })];
-    }
-    if (f.ruleId === 'unverified-requirement') {
-      return [action(`Create a draft test case for ${f.artifactId}`, diagnostic,
-        { command: CREATE_TEST_COMMAND, title: 'Create test case', arguments: [f.artifactId] })];
-    }
-    return [];
   }
 }
 
@@ -103,14 +71,15 @@ function action(title: string, diagnostic: vscode.Diagnostic, command: vscode.Co
   return a;
 }
 
-async function removeReference(store: ArtifactStore, kind: ArtifactKind, id: string, field: string, target: string): Promise<void> {
-  const artifact = (store.findArtifactById(id)?.artifact ?? {}) as Record<string, unknown>;
-  const changes = removeReferenceChanges(kind, artifact, field, target);
-  if (!changes) {
-    void vscode.window.showInformationMessage(`${id} no longer refers to ${target}.`);
+/** Re-plan from the current project (the light bulb can be stale), then apply. */
+async function applyFix(store: ArtifactStore, message: string): Promise<void> {
+  const finding = findingForDiagnostic(validateProject(store.getState()).findings, message);
+  const plan = finding ? planFix(finding, fixContext(store)) : null;
+  if (!plan) {
+    void vscode.window.showInformationMessage('Already fixed: that problem is no longer reported.');
     return;
   }
-  await store.updateArtifact(kind, id, storeUpdate(kind, changes));
+  await store.updateArtifact(plan.storeType, plan.storeId, plan.update);
 }
 
 /** Requirements a test case is being created for right now (a second click is ignored). */
@@ -137,15 +106,11 @@ async function createTestCase(store: ArtifactStore, outputUri: OutputUriGetter, 
       await store.deleteArtifact('test-case', tc.id).catch(() => undefined); // don't leave an empty test case behind
       throw err;
     }
-    await announceCreated(outputUri, tc.id, requirementId);
+    const choice = await vscode.window.showInformationMessage(`Created draft test case ${tc.id} for ${requirementId}.`, 'Open');
+    if (choice === 'Open') await openArtifactSource(outputUri, tc.id);
   } finally {
     creating.delete(requirementId);
   }
-}
-
-async function announceCreated(outputUri: OutputUriGetter, testCaseId: string, requirementId: string): Promise<void> {
-  const choice = await vscode.window.showInformationMessage(`Created draft test case ${testCaseId} for ${requirementId}.`, 'Open');
-  if (choice === 'Open') await openArtifactSource(outputUri, testCaseId);
 }
 
 export function registerQuickFixes(
@@ -158,8 +123,8 @@ export function registerQuickFixes(
     vscode.languages.registerCodeActionsProvider([{ language: 'json' }, { language: 'jsonc' }], new ValidationQuickFixes(store, shownFindings), {
       providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
     }),
-    vscode.commands.registerCommand(REMOVE_COMMAND, (kind: ArtifactKind, id: string, field: string, target: string) =>
-      run('Could not remove the reference', () => removeReference(store, kind, id, field, target))),
+    vscode.commands.registerCommand(APPLY_COMMAND, (message: unknown) =>
+      run('Could not apply the fix', () => applyFix(store, String(message ?? '')))),
     vscode.commands.registerCommand(CREATE_TEST_COMMAND, (requirementId: string) =>
       run('Could not create the test case', () => createTestCase(store, outputUri, requirementId))),
   );
