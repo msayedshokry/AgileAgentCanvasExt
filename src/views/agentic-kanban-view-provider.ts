@@ -7,7 +7,6 @@ import { ArtifactStore } from '../state/artifact-store';
 import { buildArtifacts } from '../canvas/artifact-transformer';
 import { handleAgenticKanbanMessage, disposeAllTerminalStreams } from './agentic-kanban-message-handler';
 import { handleCommonWebviewMessage } from './webview-message-handler';
-import { getActiveChatSession } from '../chat/active-session';
 import { kanbanProgress } from '../workflow/kanban-orchestrator';
 import { getKanbanWipLimits } from '../workflow/kanban-settings';
 import { harnessEngine, type HarnessEvaluatedEvent } from '../harness/policy-engine';
@@ -148,16 +147,6 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
           // display their badges even if the states were pushed before
           // the webview was open (e.g., on startup restore).
           this.flushPendingAgentStates();
-          // P1 #12: surface chat session availability so the Resume
-          // button is disabled on initial load when no session exists.
-          {
-            const session = getActiveChatSession();
-            this._view?.webview.postMessage({
-              type: 'chatSessionState',
-              active: !!(session?.model && session?.stream),
-              model: session?.model?.label,
-            });
-          }
           // Send WIP limits from VS Code settings so the webview
           // replaces its hardcoded defaults.
           this._view?.webview.postMessage({

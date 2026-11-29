@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import { toAttachments, withAttachments } from './chat-attachments';
+import { getOutputFolder } from '../workflow/kanban-verdict';
 import * as path from 'path';
 import { ArtifactStore, Epic } from '../state/artifact-store';
 import { getWorkflowExecutor } from '../workflow/workflow-executor';
@@ -85,10 +87,14 @@ export class AgileAgentCanvasChatParticipant {
         // Awaited inside the try, so the session stays active until the turn ends.
         const runsBefore = harnessWorkflowRuns();
         try {
+            // An agent CLI reads attached files itself: name them in the message (images are saved for it).
+            const prompt = model?.provider === 'harness' && request.references?.length
+                ? withAttachments(request.prompt, await toAttachments(request.references), getOutputFolder())
+                : request.prompt;
             // Handle specific commands, else general conversation with the analyst
             const result = request.command
-                ? await this.handleCommand(request.command, request.prompt, context, stream, token)
-                : await this.handleConversation(request.prompt, context, stream, token);
+                ? await this.handleCommand(request.command, prompt, context, stream, token)
+                : await this.handleConversation(prompt, context, stream, token);
             // A turn that ran a workflow on the board's CLI: a plain reply next continues it.
             return harnessWorkflowRuns() !== runsBefore
                 ? { ...result, metadata: { ...result.metadata, [WORKFLOW_TURN]: true } }

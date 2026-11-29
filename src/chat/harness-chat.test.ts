@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { HarnessAdapter } from '../workflow/harness/harness-adapters';
 import { readRunHistory } from '../workflow/harness/run-history';
-import { chatPrompt, progressLine, runHarnessChatTurn, withChatReply, type HarnessChatTarget } from './harness-chat';
+import { chatPlan, chatPrompt, conversationKey, loadChatSessions, progressLine, rememberChatSession, runHarnessChatTurn, withChatReply, type HarnessChatTarget } from './harness-chat';
 import { stageWorkflowSkill, workflowPrompt } from './harness-workflow';
 import { isProcessAlive } from '../test/process-alive';
 
@@ -52,7 +52,9 @@ describe("a chat turn on the board's CLI", { timeout: 30_000 }, () => {
     const { out, stream } = chatStream();
     const reply = await runHarnessChatTurn(target(cli), [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'Add due dates' }], stream, token().t);
     expect(reply).toBe('## Done\nAdded a due date.');
-    expect(out.markdown).toEqual(['## Done\nAdded a due date.']);
+    // The reply first; outside git the first turn also says why there is no Show/Undo for its changes.
+    expect(out.markdown).toHaveLength(1);
+    expect(out.markdown[0].startsWith('## Done\nAdded a due date.')).toBe(true);
     expect(out.progress[0]).toBe('Fake CLI is working…');
     expect(readRunHistory(outputFolder())[0]).toMatchObject({ workflowId: 'chat', harness: 'claude', verdict: 'COMPLETED' });
     // Nothing is left behind: no prompt or reply file.
@@ -81,6 +83,52 @@ describe("a chat turn on the board's CLI", { timeout: 30_000 }, () => {
     const pid = Number(fs.readFileSync(pidFile, 'utf-8'));
     await expect.poll(() => isProcessAlive(pid), { timeout: 5_000 }).toBe(false);
     expect(readRunHistory(outputFolder())[0]).toMatchObject({ verdict: 'ABORTED' });
+  });
+});
+
+describe('a chat conversation on a CLI that resumes its own', () => {
+  const claude = { id: 'claude', sessionResume: true } as HarnessAdapter;
+  const pi = { id: 'pi' } as HarnessAdapter;
+  const first = [{ role: 'user' as const, content: 'What is TaskFlow?' }];
+  const later = [...first, { role: 'assistant' as const, content: 'A task manager.' }, { role: 'user' as const, content: 'Who uses it?' }];
+
+  it('starts a conversation on the first turn and continues it with just the new message', () => {
+    const known = new Map<string, string>();
+    const start = chatPlan(claude, first, known, () => 'sess-1');
+    expect(start).toMatchObject({ messages: first, session: { id: 'sess-1', resume: false } });
+    known.set(start.key!, 'sess-1');
+    expect(chatPlan(claude, later, known, () => 'sess-2')).toMatchObject({ messages: [{ role: 'user', content: 'Who uses it?' }], session: { id: 'sess-1', resume: true }, key: start.key });
+  });
+
+  it('sends the whole conversation when it has no session for it, or the CLI cannot resume', () => {
+    expect(chatPlan(claude, later, new Map(), () => 'sess-3')).toMatchObject({ messages: later, session: { id: 'sess-3', resume: false } });
+    expect(chatPlan(pi, later, new Map([['x', 'y']]), () => 'z')).toEqual({ messages: later });
+  });
+
+  it('remembers conversations in the project, so a reload continues them, and forgets the oldest past 200', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-chat-sessions-'));
+    try {
+      expect(loadChatSessions(dir).size).toBe(0);
+      rememberChatSession(dir, 'claude:a', 'sess-a');
+      rememberChatSession(dir, 'claude:b', 'sess-b');
+      expect([...loadChatSessions(dir)]).toEqual([['claude:a', 'sess-a'], ['claude:b', 'sess-b']]);
+      rememberChatSession(dir, 'claude:a', undefined);
+      expect([...loadChatSessions(dir)]).toEqual([['claude:b', 'sess-b']]);
+      for (let i = 0; i < 205; i++) rememberChatSession(dir, `claude:${i}`, `s${i}`);
+      const kept = loadChatSessions(dir);
+      expect(kept.size).toBe(200);
+      expect(kept.has('claude:b')).toBe(false);
+      expect(kept.get('claude:204')).toBe('s204');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('tells conversations apart by their first message, per CLI', () => {
+    expect(conversationKey('claude', later)).toBe(conversationKey('claude', first));
+    expect(conversationKey('claude', [{ role: 'user', content: 'Something else' }])).not.toBe(conversationKey('claude', first));
+    expect(conversationKey('codex', first)).not.toBe(conversationKey('claude', first));
+    expect(conversationKey('claude', [])).toBeUndefined();
   });
 });
 

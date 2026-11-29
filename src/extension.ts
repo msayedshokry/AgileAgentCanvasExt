@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { registerAgentChanges } from './chat/agent-changes';
 import * as path from 'path';
 import { AgileAgentCanvasChatParticipant } from './chat/chat-participant';
 import { ArtifactsTreeProvider } from './views/artifacts-tree-provider';
@@ -184,6 +185,7 @@ export function activate(context: vscode.ExtensionContext) {
     // The installed agent CLIs as chat models: VS Code sends no chat message,
     // not even to @agileagentcanvas, without a model (see cli-model-provider.ts).
     registerCliModels(context);
+    registerAgentChanges(context);
 
     // Register the chat participant — pass extensionContext for bundled resources path + tool registration.
     // Guard so the extension still activates (canvas, tree views, commands) without the chat API.

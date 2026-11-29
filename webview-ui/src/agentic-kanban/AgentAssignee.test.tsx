@@ -69,7 +69,6 @@ describe('detail panel assignee picker', () => {
     <AgenticDetailPanel
       item={{ ...ITEM, assignee: { id: 'dev', name: 'Dev Agent' } }}
       onClose={() => undefined}
-      chatSessionActive={false}
       team={team}
     />,
   );

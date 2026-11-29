@@ -6,7 +6,7 @@
 // Terminals are named "AAC: {workflowId} {artifactId} ({role})" and tracked
 // per artifact so the kanban can offer a "Jump to terminal" action.
 
-import { OutputRecorder, recordRunStart } from './run-thread';
+import { OutputRecorder, recordRunStart, recordVerdict } from './run-thread';
 import { beginCardEdits, cardProblemMessage, endCardEdits } from '../chat/agent-edits';
 import { createLogger } from '../utils/logger';
 const logger = createLogger('terminal-executor');
@@ -292,6 +292,11 @@ export interface TerminalSession {
   promptFile?: string;
   /** True when the session runs via node-pty (Option B) instead of a VS Code terminal. */
   isPty?: boolean;
+  /**
+   * The run's verdict is in. Its terminal may stay open for reading, but the
+   * run is over: a restart must not report it as interrupted.
+   */
+  finished?: boolean;
 }
 
 /** vscode.Terminal has onDidWriteData at runtime but it's not in the type defs. */
@@ -1176,6 +1181,10 @@ export class TerminalExecutor implements vscode.Disposable {
         ...(agent ? { agent } : {}), ...(model ? { model } : {}), ...(usage ? { usage } : {}),
         ...(board ? { board } : {}), ...(context ? { context } : {}),
       });
+      // The card page's conversation ends the run with its verdict (runs that reached a CLI).
+      if (harness !== 'none' && harness !== 'vscode-lm') {
+        try { recordVerdict(getOutputFolder(), artifactId, v.verdict, v.summary); } catch (err) { logger.warn(`[TerminalExecutor] no verdict in ${artifactId}'s thread: ${errMsg(err)}`); }
+      }
       // The board protocol applier (views/board-protocol.ts) acts on what the agent asked for.
       agentVerdicts.fire({ artifactId, workflowId, verdict: v, agent: assignee });
     };
@@ -1395,17 +1404,29 @@ export class TerminalExecutor implements vscode.Disposable {
   }
 
   /**
-   * A card's agent writing in the open workspace (not its own worktree): its
-   * artifact changes are not "external" to ask about; the canvas reloads when
-   * the run ends (see src/chat/agent-edits.ts).
+   * A card's agent writing artifacts. In the open workspace its changes are
+   * not "external" to ask about and the canvas reloads when the run ends; in
+   * the card's worktree they are only checked against their schemas (see
+   * src/chat/agent-edits.ts).
    */
   private openCardEdits(artifactId: string, outputFolder: string): void {
-    if (path.resolve(outputFolder) !== path.resolve(getOutputFolder())) return;
-    try { beginCardEdits(artifactId, outputFolder); } catch (err) { logger.warn(`[TerminalExecutor] could not watch ${artifactId}'s edits: ${errMsg(err)}`); }
+    // In the card's own worktree the canvas does not show the files: check them, do not reload.
+    const checkOnly = path.resolve(outputFolder) !== path.resolve(getOutputFolder());
+    try { beginCardEdits(artifactId, outputFolder, { checkOnly }); } catch (err) { logger.warn(`[TerminalExecutor] could not watch ${artifactId}'s edits: ${errMsg(err)}`); }
   }
 
   /** The card's run ended: reload the canvas and say if an artifact it changed does not match its schema. */
   async finishCardEdits(artifactId: string): Promise<void> {
+    // The run is over (verdict, exit, close or kill): it is no longer one to recover.
+    const session = this.activeTerminals.get(artifactId);
+    if (session && !session.finished) {
+      session.finished = true;
+      this.persistSessionMetadata();
+      // Nothing left to watch: a quiet terminal after the verdict is not a stuck agent.
+      if (session.healthSessionId) {
+        try { agentHealthMonitor.deregisterCheck(session.healthSessionId); } catch { /* monitor may be stopped */ }
+      }
+    }
     try {
       const result = await endCardEdits(artifactId);
       const message = result && cardProblemMessage(artifactId, result, result.outputFolder);
@@ -1428,7 +1449,7 @@ export class TerminalExecutor implements vscode.Disposable {
    * previous run.
    */
   findOrphanedSessions(): Array<{ sessionId: string; artifactId: string; pid?: number; name: string; startedAt: number }> {
-    return Array.from(this.activeTerminals.values()).map(s => ({
+    return Array.from(this.activeTerminals.values()).filter((s) => !s.finished).map(s => ({
       sessionId: s.sessionId,
       artifactId: s.artifactId,
       // processId is a Thenable<number|undefined> in newer @types/vscode —
@@ -1467,7 +1488,7 @@ export class TerminalExecutor implements vscode.Disposable {
         vscode.workspace.getConfiguration('agileagentcanvas').get<string>('outputFolder', '.agileagentcanvas-context'),
       );
       const filePath = path.join(outputFolder, 'terminal-sessions.json');
-      const sessions = Array.from(this.activeTerminals.values()).map(s => ({
+      const sessions = Array.from(this.activeTerminals.values()).filter((s) => !s.finished).map(s => ({
         sessionId: s.sessionId,
         artifactId: s.artifactId,
         name: s.terminal?.name ?? (s.isPty ? `pty:${s.artifactId}` : `AAC: ${s.workflowId} ${s.artifactId}`),

@@ -19,7 +19,7 @@ const STORY: KanbanItem = {
 };
 
 const page = (item: KanbanItem, handlers: Partial<Pick<ComponentProps<typeof AgenticDetailPanel>, 'onStart' | 'onStop' | 'onApprove' | 'onOpenCard'>> = {}) =>
-  render(<AgenticDetailPanel item={item} onClose={() => undefined} chatSessionActive={false} {...handlers} />);
+  render(<AgenticDetailPanel item={item} onClose={() => undefined} {...handlers} />);
 
 beforeEach(() => { posted.length = 0; });
 
@@ -106,7 +106,7 @@ describe('restatesStory', () => {
 
 describe('card page — live questions and people', () => {
   it('shows a running agent’s question with an answer box, and sends the answer', () => {
-    render(<AgenticDetailPanel item={{ ...STORY, status: 'in-progress', agentState: { status: 'running' } }} onClose={() => undefined} chatSessionActive={false} pendingQuestions={['Slack or email first?']} />);
+    render(<AgenticDetailPanel item={{ ...STORY, status: 'in-progress', agentState: { status: 'running' } }} onClose={() => undefined} pendingQuestions={['Slack or email first?']} />);
     expect(screen.getByRole('region', { name: 'The agent is waiting for your answer' }).textContent).toContain('Slack or email first?');
     fireEvent.change(screen.getByRole('textbox', { name: 'Your answer to the agent' }), { target: { value: 'Slack' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send answer' }));
@@ -114,12 +114,18 @@ describe('card page — live questions and people', () => {
   });
 
   it('leaves the answer box to the Inbox when the page is shown inside it', () => {
-    render(<AgenticDetailPanel item={STORY} onClose={() => undefined} chatSessionActive={false} pendingQuestions={['Slack or email first?']} answerElsewhere />);
+    render(<AgenticDetailPanel item={STORY} onClose={() => undefined} pendingQuestions={['Slack or email first?']} answerElsewhere />);
     expect(screen.queryByRole('region', { name: 'The agent is waiting for your answer' })).toBeNull();
   });
 
+  it('runs a stopped card again on the board agent, with no chat session needed', () => {
+    page({ ...STORY, status: 'in-progress', agentState: { status: 'interrupted' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run again' }));
+    expect(posted).toContainEqual({ type: 'kanban:fixAction', artifactId: 'S-1', action: 'retry' });
+  });
+
   it('offers no agent message box on a card a person works', () => {
-    render(<AgenticDetailPanel item={{ ...STORY, assignee: { id: 'maya', name: 'Maya', person: true } }} onClose={() => undefined} chatSessionActive={false} />);
+    render(<AgenticDetailPanel item={{ ...STORY, assignee: { id: 'maya', name: 'Maya', person: true } }} onClose={() => undefined} />);
     expect(screen.getByText(/Maya works this card by hand/)).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: /Message/ })).toBeNull();
   });

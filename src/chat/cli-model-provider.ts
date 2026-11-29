@@ -13,6 +13,7 @@ import { HARNESS_ADAPTERS, type HarnessAdapter } from '../workflow/harness/harne
 import { agentRunBlockReason, isOnPathCached, resolveEffectivePosture } from '../workflow/harness/board-harness';
 import { getOutputFolder } from '../workflow/kanban-verdict';
 import { runHarnessChatTurn, type ChatMessageLike } from './harness-chat';
+import { saveAttachment } from './chat-attachments';
 
 /** Vendor id, also declared under `languageModelChatProviders` in package.json. */
 export const CLI_MODEL_VENDOR = 'agileagentcanvas';
@@ -39,20 +40,27 @@ export function installedCliModels(onPath: (binary: string) => boolean = isOnPat
       maxInputTokens: MAX_INPUT_TOKENS,
       maxOutputTokens: MAX_OUTPUT_TOKENS,
       // Agent mode lists only models that can call tools; the CLI acts with its own.
-      capabilities: { toolCalling: true, imageInput: false },
+      capabilities: { toolCalling: true, imageInput: true },
       adapter,
       binary,
     }] : [];
   });
 }
 
-type Part = { value?: unknown; callId?: unknown; content?: unknown };
+type Part = { value?: unknown; callId?: unknown; content?: unknown; mimeType?: unknown; data?: unknown };
+
+/** Saves an attached image (or other data) where the CLI can open it; returns its path. */
+export type SaveData = (mimeType: string, data: Uint8Array) => string | undefined;
 
 /** VS Code's request messages as plain chat messages (text, and tool results as text). */
-export function toChatMessages(messages: readonly vscode.LanguageModelChatRequestMessage[]): ChatMessageLike[] {
+export function toChatMessages(messages: readonly vscode.LanguageModelChatRequestMessage[], save?: SaveData): ChatMessageLike[] {
   return messages.map((m) => {
     const text = (m.content as readonly Part[]).map((p) => {
       if (typeof p.value === 'string') return p.value;
+      if (save && typeof p.mimeType === 'string' && p.data instanceof Uint8Array && !p.mimeType.startsWith('text/') && !p.mimeType.includes('json')) {
+        const file = save(p.mimeType, p.data);
+        return file ? `[Attached ${p.mimeType}: ${file.replace(/\\/g, '/')}]` : `[An attached ${p.mimeType} was too large to pass on]`;
+      }
       if (p.callId !== undefined && Array.isArray(p.content)) {
         return (p.content as Part[]).map((c) => (typeof c.value === 'string' ? c.value : '')).join('\n');
       }
@@ -71,9 +79,9 @@ export const AGENT_MODE_NOTE = "You are the agent in VS Code's Agent mode, worki
  * Agent mode its tool instructions) are left out: the CLI has its own. In
  * Agent mode a short note says how to work instead.
  */
-export function cliMessages(messages: readonly vscode.LanguageModelChatRequestMessage[], isAgentMode: boolean): ChatMessageLike[] {
+export function cliMessages(messages: readonly vscode.LanguageModelChatRequestMessage[], isAgentMode: boolean, save?: SaveData): ChatMessageLike[] {
   const { User, Assistant } = vscode.LanguageModelChatMessageRole;
-  const kept = toChatMessages(messages.filter((m) => m.role === User || m.role === Assistant)).filter((m) => m.content.trim());
+  const kept = toChatMessages(messages.filter((m) => m.role === User || m.role === Assistant), save).filter((m) => m.content.trim());
   return isAgentMode ? [{ role: 'user', content: AGENT_MODE_NOTE }, ...kept] : kept;
 }
 
@@ -111,7 +119,7 @@ export class CliModelProvider implements vscode.LanguageModelChatProvider<CliMod
     if (blocked) throw new Error(blocked);
     await runHarnessChatTurn(
       { adapter: model.adapter, binary: model.binary, posture: await resolveEffectivePosture(), workspaceDir, outputFolder: getOutputFolder() },
-      cliMessages(messages, (options?.tools?.length ?? 0) > 0),
+      cliMessages(messages, (options?.tools?.length ?? 0) > 0, (mimeType, data) => saveAttachment(getOutputFolder(), { kind: 'data', mimeType, data })),
       progressStream(progress),
       token,
     );

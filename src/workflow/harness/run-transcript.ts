@@ -19,6 +19,8 @@ export const THREAD = {
   run: 'aac_run',
   you: 'aac_you',
   output: 'aac_output',
+  /** The card's verdict for the run (written by the board when it reads the verdict). */
+  verdict: 'aac_verdict',
 } as const;
 
 export type TranscriptItem =
@@ -33,7 +35,9 @@ export type TranscriptItem =
   | { readonly kind: 'notice'; readonly text: string; readonly severe: boolean }
   | { readonly kind: 'you'; readonly text: string; readonly at: string }
   | { readonly kind: 'output'; readonly text: string }
-  | { readonly kind: 'result'; readonly ok: boolean; readonly seconds?: number; readonly turns?: number; readonly reason?: string };
+  | { readonly kind: 'result'; readonly ok: boolean; readonly seconds?: number; readonly turns?: number; readonly reason?: string }
+  /** What the run concluded for the card (COMPLETED, BLOCKED, NEEDS_FIXES, …). */
+  | { readonly kind: 'verdict'; readonly verdict: string; readonly summary?: string };
 
 type Tool = Extract<TranscriptItem, { kind: 'tool' }>;
 
@@ -105,6 +109,22 @@ export class TranscriptBuilder {
   private openText = false;
   /** Pi reports how a run ended on its last assistant message, then agent_end. */
   private piStop: { ok: boolean; reason?: string } | undefined;
+  /** The run has reported its own end (a result event). */
+  private runEnded = false;
+  /**
+   * A verdict read while its run was still reporting (the agent wrote the
+   * verdict file, then kept talking). It is shown after the run's own end,
+   * so the verdict closes the run.
+   */
+  private heldVerdict: TranscriptItem | undefined;
+
+  /** Show a held verdict now (the thread is read to its end, or a new run starts). */
+  flush(): void {
+    if (!this.heldVerdict) return;
+    const held = this.heldVerdict;
+    this.heldVerdict = undefined;
+    this.push(held);
+  }
 
   add(line: string): void {
     const trimmed = line.trim();
@@ -172,12 +192,16 @@ export class TranscriptBuilder {
   private result(ok: boolean, opts: { seconds?: number; turns?: number; reason?: string } = {}): void {
     const reason = ok ? undefined : opts.reason ? clip(opts.reason, MAX_REASON) : 'error';
     this.push({ kind: 'result', ok, ...(opts.seconds !== undefined ? { seconds: opts.seconds } : {}), ...(opts.turns !== undefined ? { turns: opts.turns } : {}), ...(reason ? { reason } : {}) });
+    this.runEnded = true;
+    this.flush();
   }
 
   private event(e: Json): void {
     switch (e.type) {
       // ── the board's own records ──
       case THREAD.run:
+        this.flush();
+        this.runEnded = false;
         this.push({ kind: 'run', harness: str(e.harness) ?? 'agent', workflowId: str(e.workflowId) ?? '', at: str(e.at) ?? '', sessionId: str(e.sessionId) ?? '' });
         this.piStop = undefined;
         return;
@@ -187,6 +211,13 @@ export class TranscriptBuilder {
       case THREAD.output:
         this.output(str(e.text) ?? '');
         return;
+      case THREAD.verdict: {
+        const verdict: TranscriptItem = { kind: 'verdict', verdict: str(e.verdict) ?? 'UNKNOWN', ...(str(e.summary)?.trim() ? { summary: clip(str(e.summary)!, MAX_REASON * 2) } : {}) };
+        // Before the run's own end: hold it until then (see heldVerdict).
+        if (this.runEnded || !this.items.some((i) => i.kind === 'run')) this.push(verdict);
+        else this.heldVerdict = verdict;
+        return;
+      }
       // ── Claude Code ──
       case 'system':
         if (e.subtype === 'init') this.push({ kind: 'start', ...(str(e.model) ? { model: str(e.model) } : {}) });
@@ -322,13 +353,14 @@ export class TranscriptBuilder {
 export function toTranscript(lines: readonly string[]): TranscriptItem[] {
   const builder = new TranscriptBuilder();
   for (const line of lines) builder.add(line);
+  builder.flush();
   return builder.items;
 }
 
 /** True while the last run in the thread has not reported how it ended. */
 export function isRunOpen(items: readonly TranscriptItem[]): boolean {
   for (let i = items.length - 1; i >= 0; i--) {
-    if (items[i].kind === 'result') return false;
+    if (items[i].kind === 'result' || items[i].kind === 'verdict') return false;
     if (items[i].kind === 'run') return true;
   }
   return false;

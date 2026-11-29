@@ -44,6 +44,14 @@ describe('installed agent CLIs as chat models', () => {
     ]);
   });
 
+  it('passes an attached image on as a file the CLI can open', () => {
+    const save = vi.fn(() => 'C:\\ws\\.ctx\\_terminal-output\\chat\\attachments\\1-attachment.png');
+    const png = new Uint8Array([1, 2, 3]);
+    expect(toChatMessages([{ role: User, content: [text('What is on this board?'), { mimeType: 'image/png', data: png }], name: undefined }] as never, save))
+      .toEqual([{ role: 'user', content: 'What is on this board?\n[Attached image/png: C:/ws/.ctx/_terminal-output/chat/attachments/1-attachment.png]' }]);
+    expect(save).toHaveBeenCalledWith('image/png', png);
+  });
+
   it("leaves VS Code's system messages out, and in Agent mode says the CLI works with its own tools", () => {
     const System = 3; // LanguageModelChatMessageRole.System
     const messages = [

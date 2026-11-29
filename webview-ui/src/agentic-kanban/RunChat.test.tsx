@@ -21,13 +21,17 @@ describe('the conversation on the card page', () => {
       step('Bash', 'npm test', 'This command requires approval'),
       { kind: 'you', text: 'Use plain SVG.', at: '' },
       { kind: 'result', ok: true, seconds: 42, turns: 7 },
+      { kind: 'verdict', verdict: 'BLOCKED', summary: 'No task API to call yet.' },
     ]} />);
     expect(screen.getByRole('separator').textContent).toContain('Claude Code · dev-executor');
     expect(screen.getByText(/Reading/).querySelector('code')?.textContent).toBe('src/tasks.js');
     expect(screen.getByText('npm test')).toBeTruthy();
     expect(screen.getByText('This command requires approval')).toBeTruthy();
     expect(screen.getByLabelText('You').textContent).toBe('Use plain SVG.');
-    expect(screen.getByText(/Finished in 42s · 7 turns/)).toBeTruthy();
+    expect(screen.getByText(/Claude Code exited after 42s · 7 turns/)).toBeTruthy();
+    const verdict = screen.getByText('BLOCKED').closest('p')!;
+    expect(verdict.className).toContain('run-chat-result--waiting');
+    expect(verdict.textContent).toContain('No task API to call yet.');
     expect(screen.queryByRole('status')).toBeNull();
   });
 

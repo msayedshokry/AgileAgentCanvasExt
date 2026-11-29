@@ -108,20 +108,25 @@ export interface EditResult {
  * "external" until it closes. The returned function closes it (once), reloads
  * the canvas if anything changed, and checks the changed files.
  */
-export function openEditWindow(outputFolder: string): () => Promise<EditResult> {
-  activeTurns++;
+export function openEditWindow(outputFolder: string, opts: { checkOnly?: boolean } = {}): () => Promise<EditResult> {
+  // A check-only window watches a folder the canvas does not show (a card's worktree):
+  // it neither holds back the canvas banner nor reloads the canvas.
+  const own = !opts.checkOnly;
+  if (own) activeTurns++;
   const before = snapshotArtifacts(outputFolder);
   let ended = false;
   return async () => {
     if (ended) return { changed: [], problems: [] };
     ended = true;
-    activeTurns = Math.max(0, activeTurns - 1);
-    quietUntil = Date.now() + LATE_EVENTS_MS;
+    if (own) {
+      activeTurns = Math.max(0, activeTurns - 1);
+      quietUntil = Date.now() + LATE_EVENTS_MS;
+    }
     const after = snapshotArtifacts(outputFolder);
     // The board's own saves of the card (status, progress) are not the agent's edits.
     const changed = changedSince(before, after).filter((f) => !isOwnWrite(f, after.get(f)));
     if (changed.length === 0) return { changed, problems: [] };
-    try { await reloader?.(); } catch { /* the banner is still there to reload by hand */ }
+    if (own) { try { await reloader?.(); } catch { /* the banner is still there to reload by hand */ } }
     return { changed, problems: checkArtifacts(changed) };
   };
 }
@@ -142,10 +147,14 @@ export function beginAgentEdits(outputFolder: string): () => Promise<string> {
 // ── Card runs ── a board agent working on a card in the open workspace.
 const cardWindows = new Map<string, { end: () => Promise<EditResult>; outputFolder: string }>();
 
-/** A card's run started writing in the workspace's output folder (one window per card). */
-export function beginCardEdits(cardId: string, outputFolder: string): void {
+/**
+ * A card's run started (one window per card). In the workspace's own output
+ * folder the canvas reloads at the end; in the card's worktree the changed
+ * artifacts are only checked (`checkOnly`), since the canvas shows them after the merge.
+ */
+export function beginCardEdits(cardId: string, outputFolder: string, opts: { checkOnly?: boolean } = {}): void {
   if (cardWindows.has(cardId)) return;
-  cardWindows.set(cardId, { end: openEditWindow(outputFolder), outputFolder });
+  cardWindows.set(cardId, { end: openEditWindow(outputFolder, opts), outputFolder });
 }
 
 /** The card's run ended (verdict, exit, close or kill): reload and check; undefined when none was open. */

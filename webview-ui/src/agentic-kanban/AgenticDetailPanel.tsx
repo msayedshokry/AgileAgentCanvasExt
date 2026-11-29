@@ -28,13 +28,6 @@ interface AgenticDetailPanelProps {
   infoCache?: React.MutableRefObject<Map<string, { info: AgentInfo; status: string }>>;
   resumingArtifactId?: string | null;
   onResumeStateChange?: (id: string | null) => void;
-  /**
-   * Whether a chat session with a model is currently active. When false,
-   * the Resume button is disabled and the tooltip explains why.
-   */
-  chatSessionActive: boolean;
-  /** The model name, used to compose a more specific Resume tooltip. */
-  chatSessionModel?: string;
   /** Named agents and assignments, for the assignee picker. */
   team?: AgentTeamView;
   /** Opens the agent editor (falls back to the team file when absent). */
@@ -67,8 +60,6 @@ export function AgenticDetailPanel({
   infoCache,
   resumingArtifactId,
   onResumeStateChange,
-  chatSessionActive,
-  chatSessionModel,
   team,
   onEditTeam,
   onStart,
@@ -121,13 +112,8 @@ export function AgenticDetailPanel({
 
   const handleResume = useEvent(() => {
     onResumeStateChange?.(item.id);
-    vscode.postMessage({
-      type: 'kanban:resumeExecution',
-      artifactId: item.id,
-      artifactType: item.type,
-      sessionId: item.agentState?.sessionId,
-      workflowId: item.agentState?.workflowId,
-    });
+    // Runs the card again on the board's agent (a card run resumes its conversation where the CLI can).
+    vscode.postMessage({ type: 'kanban:fixAction', artifactId: item.id, action: 'retry' });
     clearTimeout(resumeTimeoutRef.current);
     resumeTimeoutRef.current = setTimeout(
       () => onResumeStateChange?.(null),
@@ -312,15 +298,11 @@ export function AgenticDetailPanel({
                 {isInterrupted && (
                   <button
                     className={`agentic-btn agentic-btn--primary${isResuming ? ' is-loading' : ''}`}
-                    disabled={isResuming || !chatSessionActive}
-                    title={
-                      !chatSessionActive
-                        ? 'Resume needs an active @agileagentcanvas chat session'
-                        : chatSessionModel ? `Resume using ${chatSessionModel}` : 'Resume workflow'
-                    }
+                    disabled={isResuming}
+                    title="Run the card again on the board's agent"
                     onClick={handleResume}
                   >
-                    {isResuming ? '⟳ Reconnecting…' : !chatSessionActive ? 'Resume (no session)' : 'Resume workflow'}
+                    {isResuming ? 'Starting…' : 'Run again'}
                   </button>
                 )}
                 {isInterrupted && <button className="agentic-btn agentic-btn--ghost" onClick={handleAbandon}>Abandon</button>}

@@ -104,9 +104,6 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
   const agentInfoCache = useRef<Map<string, { info: AgentInfo; status: string }>>(new Map());
   const [resumingArtifactId, setResumingArtifactId] = useState<string | null>(null);
   const [autoAdvance, setAutoAdvance] = useState<boolean>(false);
-  // Disabled until the first chatSessionState message arrives (pessimistic).
-  const [chatSessionActive, setChatSessionActive] = useState<boolean>(false);
-  const [chatSessionModel, setChatSessionModel] = useState<string | undefined>();
   const [expandedEpics, setExpandedEpics] = useState<Set<string>>(new Set());
   const [sortBy, setSortBy] = useState<'title' | 'status' | 'type' | 'priority'>('title');
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; item: KanbanItem; focusIndex: number } | null>(null);
@@ -230,10 +227,6 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
         break;
       case 'autoAdvanceState':
         setAutoAdvance(!!message.enabled);
-        break;
-      case 'chatSessionState':
-        setChatSessionActive(!!message.active);
-        setChatSessionModel(message.model ?? undefined);
         break;
       case 'schedulerState': {
         setSchedulerState(message as SchedulerStateMessage);
@@ -1021,8 +1014,6 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
       infoCache={agentInfoCache}
       resumingArtifactId={resumingArtifactId}
       onResumeStateChange={setResumingArtifactId}
-      chatSessionActive={chatSessionActive}
-      chatSessionModel={chatSessionModel}
       team={team}
       onEditTeam={() => setAgentEditorOpen(true)}
       onStart={handleStartCard}

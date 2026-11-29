@@ -95,6 +95,18 @@ describe("artifacts the chat's agent writes", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("checks a worktree run's artifacts without reloading the canvas or holding back its banner", async () => {
+    const reload = vi.fn(async () => undefined);
+    setAgentEditReloader(reload);
+    beginCardEdits('S-9', out, { checkOnly: true });
+    expect(isAgentEditing(Date.now() + 3_000)).toBe(false);
+    await new Promise((r) => setTimeout(r, 20));
+    write('planning/prd.json', { metadata: { schemaVersion: '1.0.0', artifactType: 'prd' }, content: {} });
+    const result = await endCardEdits('S-9');
+    expect(result?.problems.map((p) => path.basename(p.file))).toEqual(['prd.json']);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it('neither reloads nor reports when the turn changed nothing', async () => {
     const reload = vi.fn(async () => undefined);
     setAgentEditReloader(reload);

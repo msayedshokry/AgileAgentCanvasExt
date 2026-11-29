@@ -7,11 +7,9 @@ import { buildArtifacts } from '../canvas/artifact-transformer';
 import { laneTransitionEngine } from '../workflow/lane-transitions';
 import { getActiveChatSession } from '../chat/active-session';
 import { concurrencyQueue } from '../workflow/concurrency-queue';
-import { getWorkflowExecutor } from '../workflow/workflow-executor';
 import { getTraceRecorder, workflowOfSession } from '../trace/trace-recorder';
 import { terminalExecutor } from '../workflow/terminal-executor';
 import { setActivePtyBackend } from '../workflow/embedded-terminal-provider';
-import { inferRoleFromWorkflow } from '../harness/role-inference';
 import { setKanbanAutoAdvance, isKanbanAutoAdvanceEnabled, getKanbanWipLimits } from '../workflow/kanban-settings';
 import { schedulerWebviewControls, MSG_SCHEDULER_STATE } from '../workflow/scheduler-webview-controls';
 import { goalDecomposer } from '../workflow/goal-decomposer';
@@ -280,132 +278,6 @@ export async function handleAgenticKanbanMessage(
     case 'openTraceViewer': {
       vscode.commands.executeCommand('agileagentcanvas.openTraceViewer');
       return true;
-    }
-
-    case 'kanban:resumeExecution': {
-      // workflowId is passed through from the restored agent state in the webview
-      const { artifactId: resumeId, workflowId } = message;
-
-      try {
-        // P1 #12: if the handler was invoked without a webview (e.g., CLI/test),
-        // proceed with the VSCode notification fallback path.
-        const activeSession = getActiveChatSession();
-        const hasActiveSession = !!(activeSession?.model && activeSession?.stream);
-        if (!hasActiveSession) {
-          if (webview) {
-            webview.postMessage({
-              type: 'chatSessionState',
-              active: false,
-            });
-            webview.postMessage({
-              type: 'transitionResult',
-              artifactId: resumeId,
-              ok: false,
-              blockedBy: ['Resume requires an active @agileagentcanvas chat session'],
-            });
-            webview.postMessage({
-              type: 'agentStateUpdated',
-              artifactId: resumeId,
-              agentState: { status: 'interrupted', interruptionReason: 'no-session' },
-            });
-          } else {
-            vscode.window.showWarningMessage(
-              'Resume requires an active AI chat session. Open the @agileagentcanvas chat participant first.'
-            );
-          }
-          return true;
-        }
-
-        // Inform webview that a chat session IS active (so the Resume
-        // button is enabled and the tooltip shows the model name).
-        if (webview) {
-          webview.postMessage({
-            type: 'chatSessionState',
-            active: true,
-            model: activeSession?.model?.label,
-          });
-        }
-
-        const found = store.findArtifactById(resumeId);
-        if (!found) {
-          vscode.window.showErrorMessage(`Artifact ${resumeId} not found`);
-          return true;
-        }
-
-        if (!workflowId) {
-          // P1 #10: post a transitionResult so the webview drops the card
-          // out of pendingTransitions and shows a toast — the error
-          // notification alone leaves the card stuck in 'queued' forever.
-          // `showErrorMessage` is a fallback for the rare case the handler
-          // is invoked without a webview (e.g. direct CLI/test invocation).
-          webview?.postMessage({
-            type: 'transitionResult',
-            artifactId: resumeId,
-            ok: false,
-            blockedBy: ['No workflow ID provided for resume'],
-          });
-          webview?.postMessage({
-            type: 'agentStateUpdated',
-            artifactId: resumeId,
-            agentState: { status: 'failed' },
-            lockInfo: { locked: false },
-          });
-          if (!webview) {
-            vscode.window.showErrorMessage('No workflow ID provided for resume');
-          }
-          return true;
-        }
-
-        // Launch the workflow directly without re-transitioning — the artifact
-        // is already in the correct column. Keep the restored concurrency lock
-        // held during execution and release it afterwards.
-        const executor = getWorkflowExecutor();
-        const agentRole = inferRoleFromWorkflow(workflowId);
-
-        try {
-          await executor.executeLaneTransition(
-            workflowId,
-            found.artifact,
-            store,
-            activeSession.model,
-            activeSession.stream,
-            activeSession.token
-          );
-        } finally {
-          // Release the restored lock after execution completes or fails
-          concurrencyQueue.release(resumeId);
-        }
-
-        if (webview) {
-          webview.postMessage({
-            type: 'agentStateUpdated',
-            artifactId: resumeId,
-            agentState: {
-              status: 'completed',
-              agentRole,
-            },
-            lockInfo: { locked: false },
-          });
-        }    } catch (error) {
-      logger.error(`[AgenticKanban] Resume execution failed: ${resumeId}`, { error });
-      if (webview) {
-        // P0 #2 fix: clear the lock indicator on resume failure so the card
-        // doesn't keep showing "Locked by …" after a failed resume.
-        webview.postMessage({
-          type: 'agentStateUpdated',
-          artifactId: resumeId,
-          agentState: { status: 'failed' },
-          lockInfo: { locked: false },
-        });
-        webview.postMessage({
-          type: 'transitionResult',
-          artifactId: resumeId,
-          ok: false,
-          blockedBy: [errMsg(error)],
-        });
-      }
-    }
-    return true;
     }
 
     case 'kanban:abandonExecution': {

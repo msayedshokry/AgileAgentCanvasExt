@@ -60,6 +60,13 @@ function Text({ text }: { text: string }) {
   return <>{parts.map((p, i) => (p.length > 2 && p.startsWith('`') && p.endsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : <Fragment key={i}>{p}</Fragment>))}</>;
 }
 
+/** Colour of a verdict's dot: done, needs you, or went wrong. */
+function verdictTone(verdict: string): 'ok' | 'waiting' | 'stopped' {
+  if (verdict === 'COMPLETED' || verdict === 'APPROVED') return 'ok';
+  if (verdict === 'BLOCKED' || verdict === 'NEEDS_FIXES') return 'waiting';
+  return 'stopped';
+}
+
 function time(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -150,11 +157,22 @@ export function RunChat({ artifactId, items, running, answerInThread }: RunChatP
           </p>
         );
       case 'result':
-        return (
-          <p key={i} className={`run-chat-result run-chat-result--${b.ok ? 'ok' : 'stopped'}`}>
+        // The CLI's own end; the card's verdict (below) is what the run concluded.
+        return b.ok ? (
+          <p key={i} className="run-chat-exit">{agentName} exited{b.seconds !== undefined ? ` after ${b.seconds}s` : ''}{b.turns !== undefined ? ` · ${b.turns} turns` : ''}</p>
+        ) : (
+          <p key={i} className="run-chat-result run-chat-result--stopped">
             <span className="run-chat-result-dot" aria-hidden="true" />
-            {b.ok ? 'Finished' : 'Stopped'}{b.seconds !== undefined ? ` in ${b.seconds}s` : ''}{b.turns !== undefined ? ` · ${b.turns} turns` : ''}
+            {agentName} stopped{b.seconds !== undefined ? ` after ${b.seconds}s` : ''}
             {b.reason && <span className="run-chat-result-reason">{b.reason}</span>}
+          </p>
+        );
+      case 'verdict':
+        return (
+          <p key={i} className={`run-chat-result run-chat-result--${verdictTone(b.verdict)}`}>
+            <span className="run-chat-result-dot" aria-hidden="true" />
+            <span className="run-chat-verdict">{b.verdict.replace(/_/g, ' ')}</span>
+            {b.summary && <span className="run-chat-result-reason"><Text text={b.summary} /></span>}
           </p>
         );
       default:

@@ -97,6 +97,7 @@ const workspaceShim = {
   onDidChangeWorkspaceFolders: eventSub,
   fs: new Proxy({}, { get: () => async () => undefined }) as Record<string, (...args: unknown[]) => Promise<unknown>>,
   createFileSystemWatcher: () => ({ onDidCreate: eventSub, onDidChange: eventSub, onDidDelete: eventSub, dispose: fnNoop }),
+  registerTextDocumentContentProvider: () => ({ dispose: fnNoop }),
   findFiles: async () => [],
   openTextDocument: async () => ({ getText: () => '' }),
   onDidChangeTextDocument: eventSub,

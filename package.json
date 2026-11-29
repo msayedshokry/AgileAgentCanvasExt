@@ -954,6 +954,14 @@
         "icon": "$(history)"
       },
       {
+        "command": "agileagentcanvas.showAgentChanges",
+        "title": "Agile Agent Canvas: Show Agent Changes"
+      },
+      {
+        "command": "agileagentcanvas.undoAgentChanges",
+        "title": "Agile Agent Canvas: Undo Agent Changes"
+      },
+      {
         "command": "agileagentcanvas.stopAllAgents",
         "title": "Agile Agent Canvas: Stop All Agents",
         "icon": "$(debug-stop)"

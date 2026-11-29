@@ -7,6 +7,7 @@
 // the chat stops the CLI. Each turn is in run history and counts toward the
 // budget. The CLI uses its own sign-in and settings: the extension keeps no keys.
 
+import { createHash, randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import type * as vscode from 'vscode';
@@ -15,6 +16,8 @@ import type { HarnessAdapter, PermissionPosture } from '../workflow/harness/harn
 import { disposePromptFile, stagePromptFile } from '../workflow/harness/prompt-staging';
 import { budgetBlockReason, CHAT_WORKFLOW, recordOneOffRun } from '../workflow/harness/one-off-runs';
 import { beginAgentEdits } from './agent-edits';
+import { offerChangeActions, trackTurnChanges } from './agent-changes';
+import { isBoardStateFile } from '../views/board-state-files';
 import { StreamView, streamResult } from '../workflow/harness/stream-view';
 
 /** A long BMAD workflow step can take a while; the user can stop it any time. */
@@ -65,6 +68,68 @@ export function withChatReply(prompt: string, replyPath: string): string {
   ].join('\n');
 }
 
+/** Conversations remembered per project; the oldest are forgotten past this. */
+const MAX_CHAT_SESSIONS = 200;
+
+/** Where the project keeps which CLI conversation each chat conversation continues (board state). */
+export function chatSessionsFile(outputFolder: string): string {
+  return path.join(outputFolder, '_terminal-output', 'chat', 'sessions.json');
+}
+
+/** The remembered conversations (conversation key → CLI session id), oldest first. */
+export function loadChatSessions(outputFolder: string): Map<string, string> {
+  try {
+    const data: unknown = JSON.parse(fs.readFileSync(chatSessionsFile(outputFolder), 'utf-8'));
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return new Map();
+    return new Map(Object.entries(data as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'));
+  } catch {
+    return new Map();
+  }
+}
+
+/** Remember (or forget, with no id) the CLI conversation a chat conversation continues; survives a reload. */
+export function rememberChatSession(outputFolder: string, key: string, sessionId: string | undefined): void {
+  const all = loadChatSessions(outputFolder);
+  all.delete(key);
+  if (sessionId) all.set(key, sessionId);
+  const kept = [...all].slice(-MAX_CHAT_SESSIONS);
+  try {
+    fs.mkdirSync(path.dirname(chatSessionsFile(outputFolder)), { recursive: true });
+    fs.writeFileSync(chatSessionsFile(outputFolder), JSON.stringify(Object.fromEntries(kept), null, 2), 'utf-8');
+  } catch { /* the next turn sends the whole conversation instead */ }
+}
+
+/** A chat conversation, recognised by its first message (the same in every later turn). */
+export function conversationKey(adapterId: string, messages: readonly ChatMessageLike[]): string | undefined {
+  const first = messages.find((m) => m.role === 'user')?.content.trim();
+  return first ? `${adapterId}:${createHash('sha256').update(first).digest('hex').slice(0, 32)}` : undefined;
+}
+
+export interface ChatPlan {
+  /** What the CLI is sent: the whole conversation, or only the new message when it resumes its own. */
+  readonly messages: readonly ChatMessageLike[];
+  readonly session?: { readonly id: string; readonly resume: boolean };
+  readonly key?: string;
+}
+
+/**
+ * How a turn runs. CLIs that resume conversations (Claude Code) get one per
+ * chat conversation: the first turn starts it, later turns continue it with
+ * just the new message. Other CLIs get the whole conversation every turn.
+ */
+export function chatPlan(adapter: HarnessAdapter, messages: readonly ChatMessageLike[], known: ReadonlyMap<string, string>, newId: () => string): ChatPlan {
+  const key = adapter.sessionResume ? conversationKey(adapter.id, messages) : undefined;
+  if (!key) return { messages };
+  const existing = known.get(key);
+  const userTurns = messages.filter((m) => m.role === 'user').length;
+  if (existing && userTurns > 1) {
+    const latest = [...messages].reverse().find((m) => m.role === 'user');
+    const system = messages.filter((m) => m.role === 'system');
+    return { messages: [...system, ...(latest ? [latest] : [])], session: { id: existing, resume: true }, key };
+  }
+  return { messages, session: { id: newId(), resume: false }, key };
+}
+
 /** A streamed run's output as the readable lines, for failure messages. */
 function readable(run: CliRun, streamed: boolean): CliRun {
   if (!streamed) return run;
@@ -108,11 +173,14 @@ export async function runHarnessChatTurn(
   const runId = `${CHAT_WORKFLOW}-${startedAt}-${++turnCounter}`;
   const replyDir = path.join(target.outputFolder, '_terminal-output', 'chat');
   const replyPath = path.join(replyDir, `${runId}.md`);
-  const fullPrompt = withChatReply(chatPrompt(messages), replyPath);
+  let plan = chatPlan(target.adapter, messages, loadChatSessions(target.outputFolder), randomUUID);
+  let fullPrompt = withChatReply(chatPrompt(plan.messages), replyPath);
   let promptFile: string | undefined;
   const cancel = abortOn(token);
   // The agent may write artifacts: no "reload?" banner meanwhile; checked and reloaded at the end.
   const endEdits = beginAgentEdits(target.outputFolder);
+  // The agent edits files itself: snapshot the project so the turn's changes can be shown and undone.
+  const endChanges = await trackTurnChanges(target.workspaceDir, (file) => isBoardStateFile(path.join(target.workspaceDir, file)));
   let output = '';
   // CLIs that stream (Claude Code) report each step as an event; show those readably.
   const streamed = !!target.adapter.streamArgs;
@@ -120,28 +188,40 @@ export async function runHarnessChatTurn(
   let lastProgress = 0;
   let lastLine = '';
   stream.progress(`${label} is working…`);
-  try {
-    fs.mkdirSync(replyDir, { recursive: true });
+  const onOutput = (text: string) => {
+    const shown = streamed ? view.feed(text).filter(Boolean).join('\n') : text;
+    if (!shown) return;
+    output = (output + '\n' + shown).slice(-8_000);
+    if (Date.now() - lastProgress < PROGRESS_THROTTLE_MS) return;
+    lastProgress = Date.now();
+    const line = progressLine(output);
+    if (!line || line === lastLine) return;
+    lastLine = line;
+    stream.progress(`${label}: ${line}`);
+  };
+  const runOnce = async () => {
+    disposePromptFile(promptFile);
     promptFile = stagePromptFile(target.outputFolder, CHAT_WORKFLOW, runId, fullPrompt);
     const run = await runCli({
       adapter: target.adapter, binary: target.binary, promptFile, resultPath: replyPath,
       workspaceDir: target.workspaceDir, timeoutMs: CHAT_TURN_TIMEOUT_MS, signal: cancel.signal, posture: target.posture,
-      stream: streamed,
-      onOutput: (text) => {
-        const shown = streamed ? view.feed(text).filter(Boolean).join('\n') : text;
-        if (!shown) return;
-        output = (output + '\n' + shown).slice(-8_000);
-        if (Date.now() - lastProgress < PROGRESS_THROTTLE_MS) return;
-        lastProgress = Date.now();
-        const line = progressLine(output);
-        if (!line || line === lastLine) return;
-        lastLine = line;
-        stream.progress(`${label}: ${line}`);
-      },
+      stream: streamed, ...(plan.session ? { session: plan.session } : {}), onOutput,
     });
     const replied = fs.existsSync(replyPath) ? fs.readFileSync(replyPath, 'utf-8').trim() : '';
     const printed = streamed ? (streamResult(run.stdout) ?? '') : stripAnsi(run.stdout);
-    const reply = replied || (run.code === 0 && !run.aborted ? printed.trim() : '');
+    return { run, reply: replied || (run.code === 0 && !run.aborted ? printed.trim() : '') };
+  };
+  try {
+    fs.mkdirSync(replyDir, { recursive: true });
+    let { run, reply } = await runOnce();
+    // A conversation the CLI no longer has (cleared, another machine): start it over with the whole history.
+    if (!reply && !run.aborted && plan.session?.resume) {
+      if (plan.key) rememberChatSession(target.outputFolder, plan.key, undefined);
+      plan = chatPlan(target.adapter, messages, new Map(), randomUUID);
+      fullPrompt = withChatReply(chatPrompt(plan.messages), replyPath);
+      ({ run, reply } = await runOnce());
+    }
+    if (reply && plan.key && plan.session) rememberChatSession(target.outputFolder, plan.key, plan.session.id);
     const verdict = run.aborted ? 'ABORTED' : reply ? 'COMPLETED' : 'FAILED';
     const error = run.aborted ? `Stopped. ${label} was stopped.`
       : run.timedOut ? `${label} did not finish within ${CHAT_TURN_TIMEOUT_MS / 60_000} minutes.`
@@ -152,12 +232,11 @@ export async function runHarnessChatTurn(
       promptChars: fullPrompt.length, outputChars: run.stdout.length + run.stderr.length,
     });
     const editNote = await endEdits();
-    if (reply) {
-      stream.markdown(reply + editNote);
-      return reply;
-    }
-    stream.markdown(`\n**${error}**\n${editNote}`);
-    return '';
+    const changed = await endChanges();
+    if (reply) stream.markdown(reply + editNote + changed.note);
+    else stream.markdown(`\n**${error}**\n${editNote}${changed.note}`);
+    if (changed.changes.length) offerChangeActions(stream);
+    return reply;
   } catch (err) {
     stream.markdown(`\n**${label} could not be started: ${err instanceof Error ? err.message : String(err)}**\n`);
     return '';

@@ -6,10 +6,12 @@
 
 const STATE_FILES = new Set([
   'agent-card-sessions.json',
+  'agent-run-history.jsonl',
   'agent-runs.json',
   'agent-team.json',
   'autopilots.json',
   'concurrency-queue-state.json',
+  'cost-tracking.jsonl',
   'harness-findings.json',
   'queue-state.json',
   'scheduler-state.json',

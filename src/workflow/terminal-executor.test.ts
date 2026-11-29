@@ -153,6 +153,7 @@ vi.mock('vscode', () => {
 
 import { buildTerminalPrompt, buildResumePrompt, setBoardLive } from './terminal-executor';
 import { getHarnessAdapter } from './harness/harness-adapters';
+import { agentHealthMonitor } from './agent-health-monitor';
 harnessMockState.resolution = { kind: 'cli', adapter: getHarnessAdapter('pi')!, binary: 'pi', reason: 'test' };
 
 // ── Tests ───────────────────────────────────────────────────────────────────
@@ -639,6 +640,20 @@ describe('executeTerminalWorkflow — harness launch', () => {
             const cmd = sendTextMock.mock.calls[0][0] as string;
             expect(cmd).not.toContain('tiny-marker');
             expect(cmd).toContain('_terminal-output/prompts/S-1-');
+        });
+    });
+
+    it('a run whose verdict is in is not one to recover after a restart', async () => {
+        await withWorkspace(async () => {
+            makeTerminal();
+            const executor = new TerminalExecutor();
+            await executor.executeTerminalWorkflow('dev-story', { id: 'S-5', type: 'story' }, {});
+            expect(executor.findOrphanedSessions().map((s) => s.artifactId)).toEqual(['S-5']);
+            const healthId = (executor as any).activeTerminals.get('S-5').healthSessionId as string;
+            await executor.finishCardEdits('S-5');
+            expect(executor.findOrphanedSessions()).toEqual([]);
+            // A finished run is no longer health-checked (a quiet terminal is not a stuck agent).
+            expect(agentHealthMonitor.deregisterCheck).toHaveBeenCalledWith(healthId);
         });
     });
 

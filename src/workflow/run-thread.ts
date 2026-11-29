@@ -43,6 +43,11 @@ export function recordRunStart(outputFolder: string, cardId: string, run: { sess
   return file;
 }
 
+/** The card's verdict for the run that just ended. */
+export function recordVerdict(outputFolder: string, cardId: string, verdict: string, summary?: string): void {
+  append(threadPath(outputFolder, cardId), { type: THREAD.verdict, verdict, ...(summary ? { summary } : {}), at: new Date().toISOString() });
+}
+
 /** Something you told the card's agent (a follow-up, or an answer to its question). */
 export function recordYou(outputFolder: string, cardId: string, text: string): void {
   if (text.trim()) append(threadPath(outputFolder, cardId), { type: THREAD.you, text: text.trim(), at: new Date().toISOString() });

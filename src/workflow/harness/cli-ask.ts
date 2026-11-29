@@ -43,8 +43,8 @@ export function askLaunch(adapter: HarnessAdapter, binary: string, dir: string):
 }
 
 /** The adapter's launch (sandboxed unless told), with the prompt on stdin for stdin CLIs. */
-function sandboxedLaunch(adapter: HarnessAdapter, binary: string, promptFile: string, resultPath: string, workspaceDir: string, posture: PermissionPosture = 'sandboxed', stream = false): LaunchSpec {
-  const built = adapter.buildLaunch({ binary, promptFile, resultPath, posture, workspaceDir });
+function sandboxedLaunch(adapter: HarnessAdapter, binary: string, promptFile: string, resultPath: string, workspaceDir: string, posture: PermissionPosture = 'sandboxed', stream = false, session?: CliRunOptions['session']): LaunchSpec {
+  const built = adapter.buildLaunch({ binary, promptFile, resultPath, posture, workspaceDir, ...(session && adapter.sessionResume ? { session } : {}) });
   const spec = stream && adapter.streamArgs ? { ...built, args: withStreamArgs(built.args, adapter.streamArgs) } : built;
   return adapter.delivery === 'stdin' ? { ...spec, stdinFile: promptFile } : spec;
 }
@@ -97,13 +97,15 @@ export interface CliRunOptions {
    * (read them with stream-view.ts); others print as usual.
    */
   readonly stream?: boolean;
+  /** Conversation to start or continue, for adapters with `sessionResume` (the chat). */
+  readonly session?: { readonly id: string; readonly resume: boolean };
 }
 
 /** Run the CLI once (sandboxed unless told), in the background. Never throws. */
 export function runCli(opts: CliRunOptions): Promise<CliRun> {
   const platform = opts.platform ?? process.platform;
   const shell = shellFor(platform);
-  const line = buildCommandLine(sandboxedLaunch(opts.adapter, opts.binary, opts.promptFile, opts.resultPath, opts.workspaceDir, opts.posture, opts.stream), shell.kind);
+  const line = buildCommandLine(sandboxedLaunch(opts.adapter, opts.binary, opts.promptFile, opts.resultPath, opts.workspaceDir, opts.posture, opts.stream, opts.session), shell.kind);
   return new Promise<CliRun>((resolve) => {
     let stdout = '';
     let stderr = '';

@@ -7,6 +7,9 @@ describe('isBoardStateFile', () => {
     expect(isBoardStateFile('/p/.agileagentcanvas-context/_terminal-output/prompts/S-1.mcp.json')).toBe(true);
     expect(isBoardStateFile('/p/.agileagentcanvas-context/.autopilot-claims/a.json')).toBe(true);
     expect(isBoardStateFile('/p/.agileagentcanvas-context/agent-team.json')).toBe(true);
+    // The board's run log and cost log are not an agent's work either.
+    expect(isBoardStateFile('/p/.agileagentcanvas-context/agent-run-history.jsonl')).toBe(true);
+    expect(isBoardStateFile('/p/.agileagentcanvas-context/cost-tracking.jsonl')).toBe(true);
   });
 
   it('still reports changes to artifacts', () => {

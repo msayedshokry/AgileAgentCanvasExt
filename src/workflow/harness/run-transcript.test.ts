@@ -119,6 +119,24 @@ describe("a card's runs as a conversation", () => {
     ]);
   });
 
+  it('shows a verdict read while the agent was still talking after the run ends', () => {
+    const items = toTranscript([
+      run,
+      ev({ type: THREAD.verdict, verdict: 'BLOCKED', summary: 'No task API.', at: '' }),
+      ev({ type: 'assistant', message: { content: [{ type: 'text', text: 'I wrote the verdict file.' }] } }),
+      ev({ subtype: 'success', duration_ms: 32_000, num_turns: 7, type: 'result' }),
+    ]);
+    expect(items.slice(1).map((i) => i.kind)).toEqual(['agent', 'result', 'verdict']);
+    // A run that never reports its end (no event stream) still shows its verdict.
+    expect(toTranscript([run, ev({ type: THREAD.output, text: 'working' }), ev({ type: THREAD.verdict, verdict: 'COMPLETED', at: '' })]).at(-1)).toEqual({ kind: 'verdict', verdict: 'COMPLETED' });
+  });
+
+  it("ends a run with the card's verdict", () => {
+    const items = toTranscript([run, ev({ type: THREAD.verdict, verdict: 'NEEDS_FIXES', summary: 'Two criteria fail.', at: '' })]);
+    expect(items.at(-1)).toEqual({ kind: 'verdict', verdict: 'NEEDS_FIXES', summary: 'Two criteria fail.' });
+    expect(isRunOpen(items)).toBe(false);
+  });
+
   it('has nothing open before any run, and ignores events with nothing to show', () => {
     expect(isRunOpen(toTranscript([]))).toBe(false);
     expect(toTranscript([ev({ type: 'stream_event' }), ev({ type: 'system', subtype: 'status' }), '  '])).toEqual([]);
