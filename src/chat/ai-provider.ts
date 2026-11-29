@@ -5,6 +5,7 @@ import { sendSimplePrompt } from '../antigravity/antigravity-orchestrator';
 import { compressMessages } from '../integrations/headroom';
 import { costTracker, estimateTokens, TokenUsage } from './cost-tracker';
 import { errMsg } from '../utils/error';
+import { runHarnessChatTurn, type HarnessChatTarget } from './harness-chat';
 
 /**
  * Unified AI provider abstraction for AgileAgentCanvas.
@@ -23,7 +24,7 @@ import { errMsg } from '../utils/error';
  * language models (Copilot or any other installed one), Antigravity or OMP.
  * The board's agents run on the installed agent CLIs instead (board-ask.ts).
  */
-export type ProviderType = 'auto' | 'copilot' | 'antigravity' | 'omp';
+export type ProviderType = 'auto' | 'copilot' | 'antigravity' | 'omp' | 'harness';
 
 export interface ChatMessage {
     role: 'user' | 'assistant' | 'system';
@@ -69,6 +70,8 @@ export interface BmadModel {
     vscodeLm?: vscode.LanguageModelChat;
     /** For display / logging */
     label: string;
+    /** The board's agent CLI, when the chat runs on it (provider 'harness'). */
+    harness?: HarnessChatTarget;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -230,6 +233,9 @@ export async function streamChatResponse(
             // apiUsage stays undefined — work runs in the OMP harness
             break;
         }
+        case 'harness':
+            // The board's agent CLI: it records its run and cost itself.
+            return model.harness ? runHarnessChatTurn(model.harness, messages, stream, token) : '';
         default:
             stream.markdown('**Error:** Unknown AI provider.\n');
             break;

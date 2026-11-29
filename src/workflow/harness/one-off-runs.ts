@@ -17,7 +17,7 @@ import type { OneOffWorkflow } from './one-off-workflows';
 
 // Workflow ids these runs are recorded under (history and per-workflow cost).
 export {
-  PLAN_WORKFLOW, DRAFT_WORKFLOW, GRAPHIFY_WORKFLOW, CONVERT_WORKFLOW, GOAL_WORKFLOW, STORY_FIELDS_WORKFLOW, type OneOffWorkflow,
+  PLAN_WORKFLOW, DRAFT_WORKFLOW, GRAPHIFY_WORKFLOW, CONVERT_WORKFLOW, GOAL_WORKFLOW, STORY_FIELDS_WORKFLOW, CHAT_WORKFLOW, type OneOffWorkflow,
 } from './one-off-workflows';
 
 /** Card-run verdict words, so history and its viewer read these runs the same way. */

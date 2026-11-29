@@ -9,13 +9,15 @@ export const GRAPHIFY_WORKFLOW = 'graphify';
 export const CONVERT_WORKFLOW = 'convert-to-json';
 export const GOAL_WORKFLOW = 'goal-split';
 export const STORY_FIELDS_WORKFLOW = 'story-fields';
+/** A chat turn (@agileagentcanvas) run on the board's agent CLI. */
+export const CHAT_WORKFLOW = 'chat';
 
 /** Every kind of run outside a card. */
 export type OneOffWorkflow = typeof PLAN_WORKFLOW | typeof DRAFT_WORKFLOW | typeof GRAPHIFY_WORKFLOW | typeof CONVERT_WORKFLOW
-  | typeof GOAL_WORKFLOW | typeof STORY_FIELDS_WORKFLOW;
+  | typeof GOAL_WORKFLOW | typeof STORY_FIELDS_WORKFLOW | typeof CHAT_WORKFLOW;
 
 const ONE_OFF: ReadonlySet<string> = new Set<OneOffWorkflow>([
-  PLAN_WORKFLOW, DRAFT_WORKFLOW, GRAPHIFY_WORKFLOW, CONVERT_WORKFLOW, GOAL_WORKFLOW, STORY_FIELDS_WORKFLOW,
+  PLAN_WORKFLOW, DRAFT_WORKFLOW, GRAPHIFY_WORKFLOW, CONVERT_WORKFLOW, GOAL_WORKFLOW, STORY_FIELDS_WORKFLOW, CHAT_WORKFLOW,
 ]);
 
 /** True for a run outside a card (its artifactId is no card). */

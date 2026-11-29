@@ -9,7 +9,7 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { HarnessAdapter } from './harness-adapters';
+import type { HarnessAdapter, PermissionPosture } from './harness-adapters';
 import { buildCommandLine, type LaunchSpec, type ShellKind } from './shell-command';
 
 export const CLI_ASK_TIMEOUT_MS = 3 * 60_000;
@@ -42,9 +42,9 @@ export function askLaunch(adapter: HarnessAdapter, binary: string, dir: string):
   return sandboxedLaunch(adapter, binary, path.join(dir, 'prompt.md'), path.join(dir, ANSWER_FILE), dir);
 }
 
-/** The adapter's sandboxed launch, with the prompt on stdin for stdin CLIs. */
-function sandboxedLaunch(adapter: HarnessAdapter, binary: string, promptFile: string, resultPath: string, workspaceDir: string): LaunchSpec {
-  const spec = adapter.buildLaunch({ binary, promptFile, resultPath, posture: 'sandboxed', workspaceDir });
+/** The adapter's launch (sandboxed unless told), with the prompt on stdin for stdin CLIs. */
+function sandboxedLaunch(adapter: HarnessAdapter, binary: string, promptFile: string, resultPath: string, workspaceDir: string, posture: PermissionPosture = 'sandboxed'): LaunchSpec {
+  const spec = adapter.buildLaunch({ binary, promptFile, resultPath, posture, workspaceDir });
   return adapter.delivery === 'stdin' ? { ...spec, stdinFile: promptFile } : spec;
 }
 
@@ -88,14 +88,16 @@ export interface CliRunOptions {
   readonly signal?: AbortSignal;
   /** Everything the CLI prints, as it prints it (stdout and stderr). */
   readonly onOutput?: (text: string) => void;
+  /** Card-run permissions for work in the project (chat); sandboxed by default. */
+  readonly posture?: PermissionPosture;
   readonly platform?: NodeJS.Platform;
 }
 
-/** Run the CLI once with the sandboxed posture, in the background. Never throws. */
+/** Run the CLI once (sandboxed unless told), in the background. Never throws. */
 export function runCli(opts: CliRunOptions): Promise<CliRun> {
   const platform = opts.platform ?? process.platform;
   const shell = shellFor(platform);
-  const line = buildCommandLine(sandboxedLaunch(opts.adapter, opts.binary, opts.promptFile, opts.resultPath, opts.workspaceDir), shell.kind);
+  const line = buildCommandLine(sandboxedLaunch(opts.adapter, opts.binary, opts.promptFile, opts.resultPath, opts.workspaceDir, opts.posture), shell.kind);
   return new Promise<CliRun>((resolve) => {
     let stdout = '';
     let stderr = '';

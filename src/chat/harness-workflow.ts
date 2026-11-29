@@ -1,0 +1,79 @@
+// ─── BMAD workflows from the chat, on the board's agent CLI ──────────────────
+// A chat command (/prd, /epics, /dev, …) runs its BMAD skill on the board's
+// CLI. The skill folder is copied into the output folder first (a sandboxed
+// CLI reads only the project), the artifact's schema goes in the prompt, and
+// the CLI writes the artifact files itself; the canvas reloads them.
+
+import * as path from 'path';
+import type * as vscode from 'vscode';
+import { streamChatResponse, type BmadModel } from './ai-provider';
+import { listSkills, materializeSkills } from '../workflow/harness/skill-catalog';
+import { schemaValidator } from '../state/schema-validator';
+
+export interface HarnessWorkflowRun {
+  readonly model: BmadModel;
+  readonly task: string;
+  /** The artifact the workflow refines; null when it creates one. */
+  readonly artifact: { type?: string; id?: string } | null;
+  /** The workflow's SKILL.md (or workflow file), when the command has one. */
+  readonly workflowPath?: string;
+  /** BMAD framework folder (skills, schemas). */
+  readonly bmadPath: string;
+}
+
+/** Copy the workflow's skill into the output folder; its path relative to the project, if it is a known skill. */
+export function stageWorkflowSkill(workflowPath: string | undefined, outputFolder: string, workspaceDir: string): string | undefined {
+  if (!workflowPath) return undefined;
+  const id = path.basename(path.dirname(workflowPath));
+  const { skills } = materializeSkills([id], listSkills(workspaceDir), path.join(outputFolder, '_terminal-output', 'skills'), workspaceDir);
+  return skills[0]?.path;
+}
+
+/** The prompt that has the CLI run a BMAD workflow in this project. */
+export function workflowPrompt(opts: {
+  task: string;
+  artifact: { type?: string; id?: string } | null;
+  skillPath?: string;
+  workflowName?: string;
+  outputFolder: string;
+  workspaceDir: string;
+  schema?: string;
+}): string {
+  const artifacts = path.relative(opts.workspaceDir, opts.outputFolder).replace(/\\/g, '/') || '.';
+  return [
+    'You are a BMAD agent working in this project through Agile Agent Canvas.',
+    opts.skillPath
+      ? `Run the BMAD workflow \`${opts.workflowName ?? 'workflow'}\`: read ${opts.skillPath} and every step, template or data file it points to (they sit next to it), and follow it.`
+      : opts.workflowName ? `Run the BMAD workflow \`${opts.workflowName}\`.` : '',
+    `The project's BMAD artifacts are JSON files under \`${artifacts}/\`. Create or update the artifact this task is about there, keeping each file's structure; the canvas reloads files you change.`,
+    opts.schema ? `The artifact must match this JSON schema:\n\`\`\`json\n${opts.schema}\n\`\`\`` : '',
+    opts.artifact
+      ? `Current artifact (${opts.artifact.type ?? 'artifact'} ${opts.artifact.id ?? ''}):\n\`\`\`json\n${JSON.stringify(opts.artifact, null, 2)}\n\`\`\``
+      : 'There is no artifact yet: this task creates it.',
+    `Task: ${opts.task}`,
+    "Honour the workflow's checkpoints: where it says to stop for the user, stop and ask in your reply.",
+  ].filter(Boolean).join('\n\n');
+}
+
+/** Run a chat command's BMAD workflow on the board's CLI, answering in the chat. */
+export async function runWorkflowOnHarness(run: HarnessWorkflowRun, stream: vscode.ChatResponseStream, token: vscode.CancellationToken): Promise<void> {
+  const target = run.model.harness;
+  if (!target) return;
+  const workflowName = run.workflowPath ? path.basename(path.dirname(run.workflowPath)) : undefined;
+  let skillPath: string | undefined;
+  try {
+    skillPath = stageWorkflowSkill(run.workflowPath, target.outputFolder, target.workspaceDir);
+  } catch {
+    skillPath = undefined; // the task text still says what to do
+  }
+  if (run.bmadPath && !schemaValidator.isInitialized()) {
+    try { schemaValidator.init(run.bmadPath); } catch { /* no schema in the prompt then */ }
+  }
+  const schema = run.artifact?.type ? schemaValidator.getSchemaContent(run.artifact.type) ?? undefined : undefined;
+  stream.markdown(`*Running BMAD workflow${workflowName ? ` \`${workflowName}\`` : ''} on ${run.model.label}…*\n\n`);
+  const prompt = workflowPrompt({
+    task: run.task, artifact: run.artifact, skillPath, workflowName,
+    outputFolder: target.outputFolder, workspaceDir: target.workspaceDir, schema,
+  });
+  await streamChatResponse(run.model, [{ role: 'user', content: prompt }], stream, token);
+}

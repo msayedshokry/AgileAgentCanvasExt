@@ -117,9 +117,9 @@ Agile Agent Canvas keeps no API keys. It uses what is already installed on your 
 | Where | Uses |
 |---|---|
 | **The board's agents**, Build with AI, plans, graphify, goal splits | The agent CLI picked in the board's agent chip: Claude Code, Codex, OpenCode, Pi, Gemini CLI and others from the table above. |
-| **Chat** (`@agileagentcanvas`) | A VS Code language model, such as GitHub Copilot. Antigravity and Oh My Pi route through their own chat. |
+| **Chat** (`@agileagentcanvas`) | The same agent CLI, answering in the chat: commands run their BMAD skill in your project. With VS Code's model on the agent chip, a VS Code language model such as GitHub Copilot answers instead. |
 
-`agileagentcanvas.aiProvider` picks the chat source (`auto`, `copilot`, `antigravity`, `omp`).
+When the agent chip is VS Code's model, `agileagentcanvas.aiProvider` picks the chat source (`auto`, `copilot`, `antigravity`, `omp`).
 
 `agileagentcanvas.chatProvider` chooses which chat tool the canvas buttons open (Copilot, Claude, Cursor, Windsurf, Codex, Aider, OpenCode and others).
 

@@ -1,5 +1,6 @@
 import { createLogger } from '../utils/logger';
 const logger = createLogger('workflow-executor');
+import { runWorkflowOnHarness } from '../chat/harness-workflow';
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -2754,6 +2755,12 @@ Begin executing the workflow now.`;
         // ── For direct-API / Antigravity providers: use a simple single-shot prompt
         try {
 
+        // The board's agent CLI runs the workflow's skill in the project and
+        // writes the artifact files itself (see src/chat/harness-workflow.ts).
+        if (model.provider === 'harness') {
+            await runWorkflowOnHarness({ model, task, artifact, workflowPath, bmadPath: this.context.bmadPath }, stream, token);
+            return;
+        }
         // instead of the VS Code LM agentic tool-calling loop (which requires vscode.LanguageModelChat).
         if (!model.vscodeLm) {
             await this.executeWithDirectApi(model, task, artifact, stream, token, workflowPath, sessionId);

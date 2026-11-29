@@ -98,7 +98,7 @@ The visual canvas is a webview (`src/views/canvas-view-provider.ts`). Communicat
 
 ## AI Provider Configuration
 
-The extension keeps no API keys (Multica-style). Board agents and one-answer features (Build with AI, plans, graphify, `/convert-to-json`, goal splits) run on the installed agent CLI picked in the board's agent chip, via `askBoardModel` (`src/workflow/harness/board-ask.ts`); each CLI uses its own sign-in. Chat uses `agileagentcanvas.aiProvider`: `auto` (default), `copilot` (any VS Code language model), `antigravity` or `omp`. Keys and settings left from older versions are removed on activation (`src/chat/removed-api-keys.ts`).
+The extension keeps no API keys (Multica-style). Board agents and one-answer features (Build with AI, plans, graphify, `/convert-to-json`, goal splits) run on the installed agent CLI picked in the board's agent chip, via `askBoardModel` (`src/workflow/harness/board-ask.ts`); each CLI uses its own sign-in. Chat runs on that same CLI when the chip is one (`src/chat/board-chat-model.ts` → provider `harness` → `src/chat/harness-chat.ts`; commands run their skill via `src/chat/harness-workflow.ts`). Otherwise chat uses `agileagentcanvas.aiProvider`: `auto` (default), `copilot` (any VS Code language model), `antigravity` or `omp`. Keys and settings left from older versions are removed on activation (`src/chat/removed-api-keys.ts`).
 
 ## Key Files
 

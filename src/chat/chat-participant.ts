@@ -4,8 +4,9 @@ import { ArtifactStore, Epic } from '../state/artifact-store';
 import { getWorkflowExecutor } from '../workflow/workflow-executor';
 import { sharedToolContext, getToolDefinitions } from './agileagentcanvas-tools';
 import { TOOL_FEW_SHOT } from './tool-examples';
-import { BmadModel, selectModel, streamChatResponse, getNoModelMessage as providerNoModelMessage, ChatMessage } from './ai-provider';
+import { BmadModel, streamChatResponse, getNoModelMessage as providerNoModelMessage, ChatMessage } from './ai-provider';
 import { extractJson } from '../lib/json-extract';
+import { chatModel } from './board-chat-model';
 import { buildConversionPrompt, convertWithBoardAgent } from './convert-to-json';
 import { getPersonaForArtifactType, formatFullAgentForPrompt, loadAgentPersona, AgentPersona, loadAllAgentPersonas, formatAgentRoster } from './agent-personas';
 import { PONYTAIL_HEURISTICS } from './ponytail-heuristics';
@@ -160,10 +161,11 @@ export class AgileAgentCanvasChatParticipant {
     }
 
     /**
-     * Get an available language model: a VS Code one (Copilot or another installed), Antigravity or OMP.
+     * The chat's model: the board's agent CLI when its agent chip has one
+     * (Claude Code, OpenCode, Pi, Codex, …), else a VS Code model, Antigravity or OMP.
      */
     private async getModel(): Promise<BmadModel | null> {
-        return selectModel();
+        return chatModel();
     }
 
     /**
@@ -311,7 +313,7 @@ export class AgileAgentCanvasChatParticipant {
                 return { metadata: { command: 'error' } };
             }
         } else {
-            // Antigravity / OMP — text-only streaming (they work in their own host)
+            // The board's agent CLI, Antigravity or OMP: they work in their own host
             try {
                 const messages: ChatMessage[] = [
                     { role: 'system', content: systemPrompt + outputFormatHint + workflowResumeHint },
@@ -1485,7 +1487,7 @@ ${PONYTAIL_HEURISTICS}
                     messages.push(vscode.LanguageModelChatMessage.User(toolResultParts));
                 }
             } else {
-                // Antigravity / OMP path — text-only streaming (they work in their own host)
+                // The board's agent CLI, Antigravity or OMP: they work in their own host
                 const chatMessages: ChatMessage[] = [
                     { role: 'system', content: continuePreamble },
                     { role: 'user', content: continuePrompt }
