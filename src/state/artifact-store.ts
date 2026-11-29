@@ -390,6 +390,11 @@ export class ArtifactStore {
         this._dirty = true;
     }
 
+    /** True while in-memory changes have not been written to disk yet. */
+    hasUnsavedChanges(): boolean {
+        return this._dirty;
+    }
+
     /**
      * Returns true if a fix-schemas operation is currently running.
      */

@@ -145,7 +145,7 @@ The same engine runs everywhere:
 | **Other harnesses and scripts** | The bundled CLI: `node <extension>/dist/aac.js validate \| query <name> \| trace <id> [--json]` |
 | **Git** | **Install Validation Pre-commit Hook**: commits with errors are blocked, warnings are printed |
 
-Inside VS Code the Problems panel and badges follow the loaded project, so edits made outside VS Code show up after you reload (the canvas reload badge). The CLI and the hook always read the files on disk.
+Inside VS Code the Problems panel and badges follow the loaded project. When artifact files change outside VS Code and nothing in the canvas is unsaved, the project reloads by itself (`agileagentcanvas.autoReloadExternalChanges`), so VS Code, the CLI and the hook see the same files.
 
 Because the process is fixed, "what should happen next?" is a query too: `aac query next-up` lists every element waiting on a step, ranked by the step's place in the process (fix the model → fix the failure → plan the delivery → decide the architecture → split into stories → write acceptance criteria → design the tests → run the tests → link the test → implement → review → record the code), with the role that does it. `--role tester` (or `analyst`, `pm`, `architect`, `dev`, `reviewer`) shows one role's queue. A step whose rule is turned off drops out of the queue.
 

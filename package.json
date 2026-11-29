@@ -1327,6 +1327,11 @@
             "default": true,
             "description": "Automatically save canvas changes (drag, rename, status update, etc.) to the artifact files on disk. When disabled, changes remain in-memory until you use the Sync command. Useful if you want to batch edits before writing."
           },
+          "agileagentcanvas.autoReloadExternalChanges": {
+            "type": "boolean",
+            "default": true,
+            "description": "When artifact files change outside VS Code (an agent CLI, git pull, another editor) and nothing in the canvas is unsaved, reload them automatically so the canvas, Problems panel and Next Up match the files. Turned off (or with autoSync off), the canvas shows a reload badge instead."
+          },
           "agileagentcanvas.showAICursor": {
             "type": "boolean",
             "default": true,
