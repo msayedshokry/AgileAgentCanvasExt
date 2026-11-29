@@ -39,12 +39,6 @@ export const CANVAS_TOUR_STEPS: readonly TourStep[] = [
     body: 'Launch a guided BMAD workflow. Results land on the canvas.',
   },
   {
-    id: 'provider',
-    target: '.provider-selector-trigger',
-    title: 'Pick Your AI Tool',
-    body: 'Choose who runs workflows: Copilot, Claude Code, Codex and more.',
-  },
-  {
     id: 'kanban',
     target: '.view-switch-tab--agents',
     title: 'Hand Off to Agents',

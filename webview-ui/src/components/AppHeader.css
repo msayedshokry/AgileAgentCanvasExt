@@ -183,7 +183,7 @@
  * Like Copilot's options row: icon + label, no box at rest, a soft wash on
  * hover, a filled wash while open. The Add chip keeps an accent icon. */
 .app-actionbar :is(.toolbar-fab-btn, .toolbar-ai-btn, .toolbar-ask-btn, .toolbar-ideas-btn),
-.app-header-actions :is(.provider-selector-trigger, .workflow-fab, .toolbar-overflow-btn, .toolbar-theme-btn) {
+.app-header-actions :is(.workflow-fab, .toolbar-overflow-btn, .toolbar-theme-btn) {
   height: 28px;
   padding: 0 10px;
   gap: 6px;
@@ -195,7 +195,7 @@
   font: var(--weight-strong) 12.5px / 1 var(--font-ui);
 }
 .app-actionbar :is(.toolbar-fab-btn, .toolbar-ai-btn, .toolbar-ask-btn, .toolbar-ideas-btn):hover:not(:disabled),
-.app-header-actions :is(.provider-selector-trigger, .workflow-fab, .toolbar-overflow-btn, .toolbar-theme-btn):hover:not(:disabled) {
+.app-header-actions :is(.workflow-fab, .toolbar-overflow-btn, .toolbar-theme-btn):hover:not(:disabled) {
   background: color-mix(in srgb, var(--ink) 7%, transparent);
   border-color: transparent;
   color: var(--ink);
@@ -218,7 +218,6 @@
   .app-header { grid-template-columns: auto 1fr auto; }
   .app-header-project-name,
   .app-header-actions .workflow-fab-label,
-  .app-header-actions .provider-selector-label,
   .app-actionbar .toolbar-btn-label,
   .app-actionbar-kicker {
     display: none;

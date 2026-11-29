@@ -4,11 +4,7 @@
 // without a VS Code runtime.
 
 import * as vscode from 'vscode';
-import {
-  getSelectedProvider,
-  loadWorkspaceChatProviderFromSettings,
-  resolveCliOnPath,
-} from '../../commands/chat-bridge';
+import { resolveCliOnPath } from '../../commands/chat-bridge';
 import { selectModel } from '../../chat/ai-provider';
 import { resolveHarness, type HarnessResolution } from './harness-resolver';
 import type { PermissionPosture } from './harness-adapters';
@@ -55,10 +51,8 @@ async function hasLanguageModel(): Promise<boolean> {
  * explicit setting (blocked with an install hint if missing, never swapped).
  */
 export async function resolveBoardHarness(harnessOverride?: string): Promise<HarnessResolution> {
-  const selected = getSelectedProvider();
   return resolveHarness({
     configuredHarness: harnessOverride ?? getConfiguredHarness(),
-    selectedChatProvider: selected === 'auto' ? loadWorkspaceChatProviderFromSettings() : selected,
     isOnPath: (name) => isOnPathCached(name),
     hasLanguageModel,
   });

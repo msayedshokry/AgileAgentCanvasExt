@@ -3,7 +3,6 @@ import { resolveHarness, NO_LM_MESSAGE, type ResolverDeps } from './harness-reso
 
 const deps = (over: Partial<ResolverDeps> & { installed?: string[]; lm?: boolean }): ResolverDeps => ({
   configuredHarness: over.configuredHarness ?? 'auto',
-  selectedChatProvider: over.selectedChatProvider ?? 'auto',
   isOnPath: (name) => (over.installed ?? []).includes(name),
   hasLanguageModel: async () => over.lm ?? false,
 });
@@ -20,14 +19,9 @@ describe('resolveHarness', () => {
     expect(r.kind === 'none' && r.message).toMatch(/Codex.*not on PATH.*npm i -g @openai\/codex/);
   });
 
-  it('auto prefers the CLI matching the chat-provider dropdown', async () => {
-    const r = await resolveHarness(deps({ selectedChatProvider: 'pi', installed: ['claude', 'pi'] }));
-    expect(r.kind === 'cli' && r.adapter.id).toBe('pi');
-  });
-
-  it('auto: Copilot pick without Copilot CLI uses the VS Code language model', async () => {
-    const r = await resolveHarness(deps({ selectedChatProvider: 'copilot', installed: ['claude'], lm: true }));
-    expect(r.kind).toBe('lm');
+  it('auto: the first installed CLI wins over the VS Code language model', async () => {
+    const r = await resolveHarness(deps({ installed: ['claude', 'pi'], lm: true }));
+    expect(r.kind === 'cli' && r.adapter.id).toBe('claude');
   });
 
   it('auto: falls through to the first installed CLI in preference order', async () => {

@@ -56,7 +56,7 @@ vi.mock('../workflow/harness/one-off-runs', () => ({
 }));
 vi.mock('../commands/chat-bridge', () => ({
   getSelectedProvider: vi.fn(() => 'claude'),
-  openChatWithResult: vi.fn(async () => ({ ok: true, provider: 'claude', usedTerminal: true, fallback: 'none' })),
+  openChatWithResult: vi.fn(async () => ({ ok: true, provider: 'copilot', fallback: 'none' })),
 }));
 
 import { computeTraceBreakdownForMostRecentRun, handleAgenticKanbanMessage } from './agentic-kanban-message-handler';
@@ -515,10 +515,9 @@ describe('handleAgenticKanbanMessage — visualPlan:generate config gate', () =>
     });
     vi.mocked(openChatWithResult).mockResolvedValueOnce({
       ok: false,
-      provider: 'auto',
-      usedTerminal: false,
+      provider: 'copilot',
       fallback: 'clipboard',
-      message: 'Could not open Auto chat automatically — command copied to clipboard.',
+      message: 'Could not open Chat — the message is on the clipboard.',
     });
 
     const result = await handleAgenticKanbanMessage(
@@ -547,11 +546,11 @@ describe('handleAgenticKanbanMessage — visualPlan:generate config gate', () =>
     // sees "command copied to clipboard" rather than a silent no-op.
     expect(mockWebview.postMessage).toHaveBeenCalledWith({
       type: 'visualPlan:error',
-      error: 'Could not open Auto chat automatically — command copied to clipboard.',
+      error: 'Could not open Chat — the message is on the clipboard.',
     });
     // ...and the card says it failed, with the reason, instead of spinning.
     expect(visualPlanStore.save).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'plan-fallback-1', status: 'failed', error: expect.stringContaining('copied to clipboard'),
+      id: 'plan-fallback-1', status: 'failed', error: expect.stringContaining('on the clipboard'),
     }));
   });
 
@@ -619,7 +618,7 @@ describe('handleAgenticKanbanMessage — visualPlan:generate config gate', () =>
   it('marks a plan sent to Copilot Chat as one nothing here can stop', async () => {
     setVisualPlanEnabled(true);
     vi.mocked(visualPlanService.createPendingPlan).mockResolvedValue({ id: 'plan-chat', title: 'c', goal: 'c', status: 'generating', createdAt: 1, updatedAt: 1, sections: [], comments: [] });
-    vi.mocked(openChatWithResult).mockResolvedValueOnce({ ok: true, provider: 'copilot', usedTerminal: false, fallback: 'none' } as never);
+    vi.mocked(openChatWithResult).mockResolvedValueOnce({ ok: true, provider: 'copilot', fallback: 'none' } as never);
     await handleAgenticKanbanMessage({ type: 'visualPlan:generate', goal: 'c' }, mockStore, mockUri, mockWebview);
     expect(getPlanProgress('plan-chat')).toMatchObject({ agent: 'Copilot Chat', stoppable: false });
     clearPlanProgress('plan-chat');
@@ -628,7 +627,7 @@ describe('handleAgenticKanbanMessage — visualPlan:generate config gate', () =>
   it('records a Copilot Chat plan in run history once its file arrives', async () => {
     setVisualPlanEnabled(true);
     vi.mocked(visualPlanService.createPendingPlan).mockResolvedValue({ id: 'plan-chat', title: 'c', goal: 'c', status: 'generating', createdAt: 1, updatedAt: 1, sections: [], comments: [] });
-    vi.mocked(openChatWithResult).mockResolvedValueOnce({ ok: true, provider: 'copilot', usedTerminal: false, fallback: 'none' } as never);
+    vi.mocked(openChatWithResult).mockResolvedValueOnce({ ok: true, provider: 'copilot', fallback: 'none' } as never);
     await handleAgenticKanbanMessage({ type: 'visualPlan:generate', goal: 'c' }, mockStore, mockUri, mockWebview);
     const listener = vi.mocked(visualPlanStore.onDidChange).mock.calls.at(-1)![0] as () => void;
     vi.mocked(visualPlanStore.get).mockReturnValue({ id: 'plan-chat', title: 'c', goal: 'c', status: 'pending', createdAt: 1, updatedAt: 2, sections: [{ id: 's' } as never], comments: [] });

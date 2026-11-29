@@ -6,16 +6,15 @@
 // Rules (no silent fallback to a CLI that is not installed):
 //   1. An explicit `agileagentcanvas.agents.harness` wins. If it is missing,
 //      the run is BLOCKED with an install hint, never swapped for another CLI.
-//   2. 'auto': the CLI matching the canvas chat-provider dropdown, if installed.
-//      A Copilot pick with no Copilot CLI uses the VS Code LM API (Copilot Chat).
-//   3. 'auto': the first installed CLI in HARNESS_ADAPTERS order.
-//   4. 'auto': the VS Code LM API, if any chat model is registered.
-//   5. Otherwise BLOCKED, listing what to install.
+//   2. 'auto': the first installed CLI in HARNESS_ADAPTERS order.
+//   3. 'auto': the VS Code LM API, if any chat model is registered.
+//   4. Otherwise BLOCKED, listing what to install.
+// The agent chip (agents.harness) is the one place to choose; there is no
+// second "chat provider" pick to follow.
 
 import {
   HARNESS_ADAPTERS,
   getHarnessAdapter,
-  harnessForChatProvider,
   type HarnessAdapter,
   type HarnessId,
 } from './harness-adapters';
@@ -29,7 +28,6 @@ export type HarnessResolution =
 
 export interface ResolverDeps {
   readonly configuredHarness: string;
-  readonly selectedChatProvider: string;
   /** True when `name` resolves to an executable on PATH. */
   readonly isOnPath: (name: string) => boolean | Promise<boolean>;
   /** True when at least one VS Code language model is available. */
@@ -68,16 +66,6 @@ export async function resolveHarness(deps: ResolverDeps): Promise<HarnessResolut
           kind: 'none',
           message: `${adapter.label} is selected (agileagentcanvas.agents.harness) but "${adapter.binaries.join('" / "')}" is not on PATH. ${adapter.installHint}`,
         };
-  }
-
-  const preferredId = harnessForChatProvider(deps.selectedChatProvider);
-  if (preferredId) {
-    const adapter = getHarnessAdapter(preferredId)!;
-    const binary = await findBinary(adapter, deps.isOnPath);
-    if (binary) return { kind: 'cli', adapter, binary, reason: `matches chat provider "${deps.selectedChatProvider}"` };
-    if (preferredId === 'copilot-cli' && (await deps.hasLanguageModel())) {
-      return { kind: 'lm', reason: 'Copilot selected; Copilot CLI not installed, using VS Code language model' };
-    }
   }
 
   for (const adapter of HARNESS_ADAPTERS) {

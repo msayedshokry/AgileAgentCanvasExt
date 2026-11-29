@@ -9,6 +9,50 @@ let _refreshTimer: ReturnType<typeof setTimeout> | undefined;
 let _lastCost = '';
 let _workspaceListener: vscode.Disposable | undefined;
 let _isVisible = false;
+let _inFlight = false;
+let _last: CodeburnTotals | undefined;
+let _lastProblem: string | undefined;
+
+/** `codeburn status` reads every agent's logs; a long history takes a minute or more. */
+const STATUS_TIMEOUT_MS = 90_000;
+
+/** Today's and this month's spend, as `codeburn status --format json` reports them. */
+export interface CodeburnTotals {
+    readonly today: number;
+    readonly month?: number;
+    readonly calls?: number;
+}
+
+export interface CodeburnStatusView {
+    readonly text: string;
+    readonly tooltip: string;
+    /** The totals to remember (undefined: keep the previous ones). */
+    readonly last?: CodeburnTotals;
+    /** What went wrong, for the log (logged once per distinct problem). */
+    readonly problem?: string;
+}
+
+const money = (n: number) => `$${(Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * What the status bar shows for one refresh. A failed refresh keeps the last
+ * totals with a warning, never a bare "error": one unreadable source (an
+ * agent's broken log database, a slow run) must not hide the rest. Pure.
+ */
+export function statusView(json: unknown, failure: string | undefined, last: CodeburnTotals | undefined): CodeburnStatusView {
+    const menu = 'Click for menu (Dashboard · Report · Optimize · Compare)';
+    if (!failure && json && typeof json === 'object') {
+        const j = json as { cost?: number | { total?: number }; today?: { cost?: number; calls?: number }; month?: { cost?: number } };
+        const today = (typeof j.cost === 'object' ? j.cost?.total : j.cost) ?? j.today?.cost ?? 0;
+        const totals: CodeburnTotals = { today, month: j.month?.cost, calls: j.today?.calls };
+        const lines = ['Codeburn — AI spend', `Today: ${money(today)}${totals.calls !== undefined ? ` (${totals.calls.toLocaleString('en-US')} calls)` : ''}`];
+        if (totals.month !== undefined) lines.push(`This month: ${money(totals.month)}`);
+        return { text: `$(flame) ${money(today)}`, tooltip: `${lines.join('\n')}\n\n${menu}`, last: totals };
+    }
+    const why = (failure ?? 'no answer').split(/\r?\n/).find((l) => l.trim())?.replace(/^codeburn:\s*/i, '').slice(0, 200) ?? 'no answer';
+    const tooltip = `Codeburn could not refresh: ${why}\n${last ? `Showing the last total (${money(last.today)} today).` : ''}\n\n${menu}`;
+    return { text: last ? `$(flame) ${money(last.today)} $(warning)` : '$(flame) Codeburn $(warning)', tooltip, problem: why };
+}
 
 /**
  * Create and register the Codeburn status bar item (Menu Bar equivalent).
@@ -90,32 +134,26 @@ async function _refresh(): Promise<void> {
         return;
     }
 
-    // Fetch current status silently (status supports --format json; today does not)
+    // Fetch current status silently. On a long history codeburn takes a minute
+    // or more, so it gets time, and a run never overlaps the previous one.
+    if (_inFlight) { _scheduleRefresh(60_000); return; }
+    _inFlight = true;
     try {
-        const result = await runCodeburn(CB.status(), { cwd: root, timeoutMs: 8000, showChannel: false });
-        if (result.success && result.json) {
-            const j = result.json as { cost?: { total?: number }; today?: { cost?: number; tokens?: number; sessions?: number }; tokens?: { total?: number }; sessions?: number };
-            const cost = j?.cost?.total ?? j?.today?.cost ?? j?.cost ?? 0;
-            const tokens = j?.tokens?.total ?? j?.today?.tokens ?? j?.tokens ?? 0;
-            const sessions = j?.sessions ?? j?.today?.sessions ?? 0;
-            _lastCost = `$${cost}`;
-            _item.text = `$(flame) ${_lastCost}`;
-            _item.tooltip = `Codeburn — Today's AI Spend\nCost: $${cost}\nTokens: ${tokens.toLocaleString()}\nSessions: ${sessions}\n\nClick for menu (Dashboard · Report · Optimize · Compare)`;
-        } else if (!result.success) {
-            const errHint = result.stderr ? result.stderr.slice(0, 200) : 'non-zero exit';
-            _item.text = `$(flame) Codeburn: error`;
-            _item.tooltip = `Status refresh failed: ${errHint}\nClick to retry.`;
-            logger.warn('Codeburn status command failed:', result.stderr);
-        } else {
-            _item.text = `$(flame) Codeburn`;
-            _item.tooltip = 'Codeburn active. Click for menu.';
-        }
+        const result = await runCodeburn(CB.status(), { cwd: root, timeoutMs: STATUS_TIMEOUT_MS, showChannel: false });
+        const view = statusView(result.success ? result.json : undefined, result.success ? undefined : (result.stderr || 'no answer'), _last);
+        if (view.last) _last = view.last;
+        _item.text = view.text;
+        _item.tooltip = view.tooltip;
+        if (view.problem && view.problem !== _lastProblem) logger.warn('Codeburn status:', view.problem);
+        _lastProblem = view.problem;
     } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        logger.warn('Codeburn status refresh failed:', msg);
-        _item.text = `$(flame) Codeburn: error`;
-        _item.tooltip = `Refresh failed: ${msg}\nClick to retry.`;
+        const view = statusView(undefined, err instanceof Error ? err.message : String(err), _last);
+        _item.text = view.text;
+        _item.tooltip = view.tooltip;
+    } finally {
+        _inFlight = false;
     }
+    _lastCost = _last ? `$${_last.today}` : '';
 
     _item.command = 'agileagentcanvas.codeburn.menu';
     _item.show();

@@ -14,6 +14,7 @@ import { failureDetail, runCli, stripAnsi } from '../workflow/harness/cli-ask';
 import type { HarnessAdapter, PermissionPosture } from '../workflow/harness/harness-adapters';
 import { disposePromptFile, stagePromptFile } from '../workflow/harness/prompt-staging';
 import { budgetBlockReason, CHAT_WORKFLOW, recordOneOffRun } from '../workflow/harness/one-off-runs';
+import { beginAgentEdits } from './agent-edits';
 
 /** A long BMAD workflow step can take a while; the user can stop it any time. */
 export const CHAT_TURN_TIMEOUT_MS = 30 * 60_000;
@@ -102,6 +103,8 @@ export async function runHarnessChatTurn(
   const fullPrompt = withChatReply(chatPrompt(messages), replyPath);
   let promptFile: string | undefined;
   const cancel = abortOn(token);
+  // The agent may write artifacts: no "reload?" banner meanwhile; checked and reloaded at the end.
+  const endEdits = beginAgentEdits(target.outputFolder);
   let output = '';
   let lastProgress = 0;
   let lastLine = '';
@@ -133,16 +136,18 @@ export async function runHarnessChatTurn(
       startedAt, finishedAt: Date.now(), verdict, summary: error || undefined,
       promptChars: fullPrompt.length, outputChars: run.stdout.length + run.stderr.length,
     });
+    const editNote = await endEdits();
     if (reply) {
-      stream.markdown(reply);
+      stream.markdown(reply + editNote);
       return reply;
     }
-    stream.markdown(`\n**${error}**\n`);
+    stream.markdown(`\n**${error}**\n${editNote}`);
     return '';
   } catch (err) {
     stream.markdown(`\n**${label} could not be started: ${err instanceof Error ? err.message : String(err)}**\n`);
     return '';
   } finally {
+    void endEdits(); // no-op when already ended
     cancel.dispose();
     disposePromptFile(promptFile);
     try { fs.rmSync(replyPath, { force: true }); } catch { /* best effort */ }

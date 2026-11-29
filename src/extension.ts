@@ -28,6 +28,7 @@ import { registerA2ACommands } from './commands/a2a-commands';
 import { registerHarnessCommands } from './commands/harness-commands';
 import { retireApiKeys } from './chat/removed-api-keys';
 import { registerCliModels } from './chat/cli-model-provider';
+import { isAgentEditing, setAgentEditReloader } from './chat/agent-edits';
 import { sweepStalePromptFiles } from './workflow/harness/prompt-staging';
 import { harnessEngine } from './harness/policy-engine';
 import { loadUserPolicies } from './harness/policy-loader';
@@ -55,8 +56,6 @@ import { createGraphifyStatusBar, refreshGraphifyStatusBar } from './views/graph
 import { createCodeburnStatusBar, refreshCodeburnStatusBar } from './views/codeburn-status-bar';
 import { createHeadroomStatusBar, refreshHeadroomStatusBar } from './views/headroom-status-bar';
 import { showHeadroomDetails } from './views/headroom-quick-pick';
-import { createChatProviderStatusBar, registerPickChatProviderCommand, refreshChatProviderStatusBar } from './views/chat-provider-status-bar';
-import { setSelectedProvider, type ChatProviderId } from './commands/chat-bridge';
 import {
     createNewProject,
     loadExistingProject,
@@ -178,6 +177,9 @@ export function activate(context: vscode.ExtensionContext) {
     } catch (err) {
         logger.warn(`[activate] Project validation unavailable: ${errMsg(err)}`);
     }
+
+    // Artifacts the chat's agent writes: reload the canvas when its turn ends.
+    setAgentEditReloader(() => reloadArtifactsFromDisk(artifactStore));
 
     // The installed agent CLIs as chat models: VS Code sends no chat message,
     // not even to @agileagentcanvas, without a model (see cli-model-provider.ts).
@@ -835,20 +837,6 @@ export function activate(context: vscode.ExtensionContext) {
 
     // ── codeburn: status bar (Menu Bar equivalent) ──────────────────────────────
     createCodeburnStatusBar(context);
-    // ── chat provider: status bar (current selection visible at all times) ───
-    // Initialise the in-memory selection from settings so it survives reloads
-    try {
-        const cfg = vscode.workspace.getConfiguration('agileagentcanvas');
-        const persisted = cfg.get<string>('chatProviderSelected', 'auto');
-        if (persisted) {
-            setSelectedProvider(persisted as ChatProviderId);
-        }
-    } catch {
-        // ignore — fall back to 'auto'
-    }
-    registerPickChatProviderCommand(context);
-    createChatProviderStatusBar(context);
-    refreshChatProviderStatusBar();
 
     const autoBootstrap = vscode.workspace
         .getConfiguration('agileagentcanvas')
@@ -1387,21 +1375,22 @@ function setupFileWatcher(
     fileWatcher.onDidChange(async (uri) => {
         if (uri.fsPath.endsWith('.json')) {
             acOutput.appendLine(`[FileWatcher] JSON file changed: ${uri.fsPath}`);
-            notifyExternalChange(uri.fsPath);
+            // The chat's agent writing artifacts: the canvas reloads when its turn ends.
+            if (!isAgentEditing()) notifyExternalChange(uri.fsPath);
         }
     });
 
     fileWatcher.onDidCreate(async (uri) => {
         if (uri.fsPath.endsWith('.json')) {
             acOutput.appendLine(`[FileWatcher] JSON file created: ${uri.fsPath}`);
-            notifyExternalChange(uri.fsPath);
+            if (!isAgentEditing()) notifyExternalChange(uri.fsPath);
         }
     });
 
     fileWatcher.onDidDelete(async (uri) => {
         if (uri.fsPath.endsWith('.json')) {
             acOutput.appendLine(`[FileWatcher] JSON file deleted: ${uri.fsPath}`);
-            notifyExternalChange(uri.fsPath);
+            if (!isAgentEditing()) notifyExternalChange(uri.fsPath);
         }
         // Whether .json or .md, schedule a folder-existence check.
         // If the whole folder was removed, this clears the project.

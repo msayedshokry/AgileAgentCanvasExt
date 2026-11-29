@@ -121,7 +121,7 @@ Agile Agent Canvas keeps no API keys. It uses what is already installed on your 
 
 When the agent chip is VS Code's model, `agileagentcanvas.aiProvider` picks the chat source (`auto`, `copilot`, `antigravity`, `omp`).
 
-`agileagentcanvas.chatProvider` chooses which chat tool the canvas buttons open (Copilot, Claude, Cursor, Windsurf, Codex, Aider, OpenCode and others).
+Canvas buttons (Refine, Develop, Break down …) open the `@agileagentcanvas` chat in the editor's chat panel. The installed agent CLIs also appear there as chat models ("Installed agents"), so the chat works without Copilot.
 
 ## Project validation
 
@@ -159,7 +159,6 @@ Two opt-in gates use the same checks on the Kanban board: `agileagentcanvas.harn
 |---|---|---|
 | `agileagentcanvas.outputFolder` | `.agileagentcanvas-context` | Where artifacts are written |
 | `agileagentcanvas.aiProvider` | `auto` | Chat source: a VS Code language model, Antigravity or OMP |
-| `agileagentcanvas.chatProvider` | `auto` | Chat tool the canvas actions open |
 | `agileagentcanvas.agents.harness` | `auto` | Coding agent that runs board steps |
 | `agileagentcanvas.agents.permissionPosture` | `sandboxed` | What agents may do without asking |
 | `agileagentcanvas.budget.perStoryUsd` / `dailyUsd` | `5` / `25` | Spend caps (`0` turns a cap off) |

@@ -25,7 +25,6 @@ import { VisualPlanModal } from './visual-plan/VisualPlanModal';
 import type { VisualPlan as VisualPlanData } from './visual-plan/types';
 import { SearchBox } from './components/SearchBox';
 import { CatalogueModal } from './components/CatalogueModal';
-import { ProviderSelector } from './components/ProviderSelector';
 import { Icon } from './components/Icon';
 import { IdeasDrawer } from './components/IdeasDrawer';
 import { vscode } from './vscodeApi';
@@ -1390,7 +1389,6 @@ function App() {
         needsYouCount={needsYouCount}
       >
         <div className="top-actions">
-          <ProviderSelector />
           <button
             className="workflow-fab"
             title="Launch Workflow"

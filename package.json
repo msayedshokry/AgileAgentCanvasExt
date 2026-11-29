@@ -1309,45 +1309,6 @@
         "title": "Chat Provider",
         "order": 2,
         "properties": {
-          "agileagentcanvas.chatProvider": {
-            "type": "string",
-            "default": "auto",
-            "enum": [
-              "auto",
-              "copilot",
-              "claude",
-              "cursor",
-              "windsurf",
-              "antigravity",
-              "omp",
-              "codex",
-              "aider",
-              "opencode",
-              "pi",
-              "terminal"
-            ],
-            "enumDescriptions": [
-              "Auto-detect the best available provider for the current host",
-              "GitHub Copilot chat panel (workbench.action.chat.open)",
-              "Anthropic Claude Code chat panel (claude.openChat) — opens Claude Code if installed, otherwise launches `claude` CLI in the terminal",
-              "Cursor chat panel (cursor.chat.open)",
-              "Windsurf chat panel (windsurf.openChat)",
-              "Google Antigravity chat panel (antigravity.sendPromptToAgentPanel)",
-              "Oh My Pi (OMP) harness — writes to .omp/inbox.md or invokes omp.sendPrompt",
-              "OpenAI Codex CLI — always launches in the integrated terminal",
-              "Aider — always launches in the integrated terminal",
-              "OpenCode CLI (sst/opencode) — always launches in the integrated terminal",
-              "Pi (pi-mono) CLI — always launches in the integrated terminal",
-              "Generic terminal: prints the prompt and lets the user run it manually"
-            ],
-            "description": "Default AI chat provider for canvas actions (Refine, Enhance, Break Down, etc.). When set, all canvas-triggered actions route to this provider regardless of which IDE is hosting. Set per-action via the canvas header dropdown."
-          },
-          "agileagentcanvas.chatProviderSelected": {
-            "type": "string",
-            "default": "auto",
-            "description": "The chat provider most recently selected in the canvas dropdown. Persisted across sessions so the user doesn't need to re-pick. 'auto' = use the default from settings or auto-detect.",
-            "scope": "machine"
-          }
         }
       },
       {

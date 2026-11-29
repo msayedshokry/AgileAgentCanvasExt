@@ -23,7 +23,7 @@ import {
     importArtifacts,
     exportArtifactToMarkdown
 } from '../commands/artifact-commands';
-import { openChat, openChatWithResult, getSelectedProvider, setSelectedProvider, listAvailableProviders, loadWorkspaceChatProviderFromSettings, type ChatProviderId } from '../commands/chat-bridge';
+import { openChat } from '../commands/chat-bridge';
 import { JiraClient } from '../integrations/jira-client';
 import { detectGraphify, clearGraphifyCache } from '../integrations/graphify/graphify-detector';
 import { loadArchIndex } from '../integrations/graphify/graph-loader';
@@ -1066,88 +1066,6 @@ export async function handleCatalogueWebviewMessage(
                 postCatalogueData();
             } catch (err: unknown) {
                 webview.postMessage({ type: 'catalogueError', message: errMsg(err) });
-            }
-            return true;
-        }
-
-        case 'getChatProviders': {
-            // Return the list of available chat providers so the canvas can
-            // render a selector dropdown. Each entry includes the metadata the
-            // dropdown needs (label, hint) plus an availability flag. Also
-            // include the workspace-level admin default so the UI can show a
-            // 🔒 lock badge when the dropdown pick is in effect only because
-            // (or despite) an admin default being set.
-            //
-            // Read the admin default via the shared helper (re-exported from
-            // chat-bridge) — the resolver in `openChatWithResult`, the status
-            // bar, and this producer all share one config reader so they
-            // never drift apart on the workspace-level sentinel.
-            //
-            // Belt-and-suspenders try/catch: `loadWorkspaceChatProviderFromSettings`
-            // already has an internal catch that defaults to 'auto', but if the
-            // helper's surface ever changes (telemetry, narrower catch, etc.)
-            // we still want this producer to send a message — never crash.
-            const providers = await listAvailableProviders();
-            const selected = getSelectedProvider();
-            let adminDefault: ChatProviderId = 'auto';
-            try {
-                adminDefault = loadWorkspaceChatProviderFromSettings();
-            } catch { adminDefault = 'auto'; }
-            if (webview) {
-                webview.postMessage({
-                    type: 'chatProviders',
-                    providers,
-                    selected,
-                    adminDefault,
-                });
-            }
-            return true;
-        }
-
-        case 'selectChatProvider': {
-            // Persist the user's dropdown choice so subsequent openChat() calls
-            // route to this provider regardless of which IDE is hosting.
-            //
-            // BUGFIX: ProviderSelector.tsx ships the field as `providerId`
-            // (e.g. `{ type: 'selectChatProvider', providerId: 'claude' }`),
-            // but this handler historically read `message.provider`. Because
-            // `message.provider` was undefined for that wire format, we ended
-            // up defaulting back to 'auto' — which silently routed every
-            // subsequent `openChat()` call through the detected host IDE
-            // (typically `copilot`), ignoring the user's pick.
-            //
-            // Accept BOTH `providerId` (current webview) and `provider`
-            // (older wire format & the canonical ChatProviderId field name)
-            // for backward/forward compatibility.
-            const id = String(message.providerId ?? message.provider ?? 'auto') as ChatProviderId;
-            setSelectedProvider(id);
-            // Echo the change back to all webviews so the dropdown stays in sync.
-            if (webview) {
-                webview.postMessage({ type: 'chatProviderChanged', provider: id });
-            }
-            return true;
-        }
-
-        case 'openChatWithProvider': {
-            // A canvas button fired an action that should go to a specific
-            // provider. The webview sends both the prompt and the desired
-            // provider id; openChatWithResult() handles routing.
-            //
-            // Same wire-format dual-naming as `selectChatProvider` above:
-            // both `provider` (canonical) and `providerId` (what some webview
-            // cards send) are accepted.
-            const provider = (String(message.provider ?? message.providerId ?? 'auto') as ChatProviderId);
-            const query = typeof message.query === 'string' ? message.query : undefined;
-            const result = await openChatWithResult({ provider, query });
-            if (webview) {
-                webview.postMessage({
-                    type: 'chatProviderResult',
-                    provider: result.provider,
-                    ok: result.ok,
-                    usedTerminal: result.usedTerminal,
-                    fallback: result.fallback,
-                    message: result.message,
-                });
             }
             return true;
         }
