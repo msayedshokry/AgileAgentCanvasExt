@@ -25,7 +25,7 @@ import { initializeTraceRecorder, getTraceRecorder } from './trace/trace-recorde
 import { registerTraceCommands } from './commands/trace-commands';
 import { registerA2ACommands } from './commands/a2a-commands';
 import { registerHarnessCommands } from './commands/harness-commands';
-import { initApiKeyStore } from './chat/api-key-store';
+import { retireApiKeys } from './chat/removed-api-keys';
 import { sweepStalePromptFiles } from './workflow/harness/prompt-staging';
 import { harnessEngine } from './harness/policy-engine';
 import { loadUserPolicies } from './harness/policy-loader';
@@ -254,7 +254,8 @@ export function activate(context: vscode.ExtensionContext) {
     registerTraceCommands(context);
     registerA2ACommands(context);
     registerHarnessCommands(context);
-    void initApiKeyStore(context);
+    // The extension keeps no API keys; remove any left from older versions.
+    void retireApiKeys(context);
     try {
         const swept = sweepStalePromptFiles(tracesOutputPath);
         if (swept > 0) logger.info(`Removed ${swept} stale staged prompt file(s)`);

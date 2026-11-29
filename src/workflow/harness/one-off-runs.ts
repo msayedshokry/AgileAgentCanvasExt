@@ -13,17 +13,12 @@ import { appendRunHistory } from './run-history';
 
 const logger = createLogger('one-off-runs');
 
-/** Workflow ids these runs are recorded under (history and per-workflow cost). */
-export const PLAN_WORKFLOW = 'visual-plan';
-export const DRAFT_WORKFLOW = 'build-with-ai';
-export const GRAPHIFY_WORKFLOW = 'graphify';
-export const CONVERT_WORKFLOW = 'convert-to-json';
-export const GOAL_WORKFLOW = 'goal-split';
-export const STORY_FIELDS_WORKFLOW = 'story-fields';
+import type { OneOffWorkflow } from './one-off-workflows';
 
-/** Every kind of run outside a card. */
-export type OneOffWorkflow = typeof PLAN_WORKFLOW | typeof DRAFT_WORKFLOW | typeof GRAPHIFY_WORKFLOW | typeof CONVERT_WORKFLOW
-  | typeof GOAL_WORKFLOW | typeof STORY_FIELDS_WORKFLOW;
+// Workflow ids these runs are recorded under (history and per-workflow cost).
+export {
+  PLAN_WORKFLOW, DRAFT_WORKFLOW, GRAPHIFY_WORKFLOW, CONVERT_WORKFLOW, GOAL_WORKFLOW, STORY_FIELDS_WORKFLOW, type OneOffWorkflow,
+} from './one-off-workflows';
 
 /** Card-run verdict words, so history and its viewer read these runs the same way. */
 export type OneOffVerdict = 'COMPLETED' | 'FAILED' | 'ABORTED';

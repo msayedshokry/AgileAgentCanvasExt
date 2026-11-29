@@ -31,6 +31,18 @@ describe('usageByAgent', () => {
     expect(usage.map((u) => u.who)).toEqual(['claude (no assignee)']);
   });
 
+  it('counts plans, drafts, graphify and goal splits as runs but not as cards', () => {
+    const [claude] = usageByAgent([
+      run({ artifactId: 'S-1' }),
+      run({ artifactId: 'plan-1795-abc', workflowId: 'visual-plan' }),
+      run({ artifactId: 'graphify', workflowId: 'graphify' }),
+      run({ artifactId: 'graphify', workflowId: 'graphify' }),
+      run({ artifactId: 'goal-split', workflowId: 'goal-split' }),
+      run({ artifactId: 'build-with-ai', workflowId: 'build-with-ai' }),
+    ], now);
+    expect(claude.windows.today).toMatchObject({ runs: 6, cards: 1 });
+  });
+
   it('puts the busiest agent first', () => {
     expect(usageByAgent([run({ agent: 'A' }), run({ agent: 'B' }), run({ agent: 'B' })], now).map((u) => u.who)).toEqual(['B', 'A']);
   });

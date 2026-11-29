@@ -514,7 +514,7 @@ export class AutonomyLifecycle extends EventEmitter {
 
   /**
    * Wire the goal decomposer hooks so the toolbar "Submit Goal" flow works.
-   * decompose: the board's agent (or the selected model) breaks the goal into proposed stories.
+   * decompose: the board's agent (an installed agent CLI, or VS Code's model) breaks the goal into proposed stories.
    * persistStory: creates a story in the artifact store.
    * notifyScheduler: adds the story ID to the scheduler's story list.
    */
@@ -532,7 +532,7 @@ export class AutonomyLifecycle extends EventEmitter {
         goalEpicId = null;
         let reason = '';
         try {
-          // The board's agent (Claude Code on a subscription, Codex, ...) or the selected model.
+          // The board's agent: an installed agent CLI with its own sign-in, or VS Code's model.
           const answer = await askBoardModel(goalSplitPrompt(goal), { workflowId: GOAL_WORKFLOW });
           if (answer.ok) {
             const stories = parseProposedStories(answer.text);
@@ -670,40 +670,36 @@ export class AutonomyLifecycle extends EventEmitter {
     const generator = new VisualPlanGenerator(extensionPath);
 
     visualPlanService.setHooks({
-      generate: async (request, token) => {
-        // Try to use the active chat session (model + stream + token) first,
-        // unless the board asked (with its own token): that runs headless.
-        if (!token) {
-          try {
-            // eslint-disable-next-line @typescript-eslint/no-var-requires -- intentional lazy load: avoids a load-order cycle and keeps it off the activation path
-            const { getActiveChatSession } = require('../chat/active-session');
-            const activeSession = getActiveChatSession();
-            if (activeSession?.model && activeSession?.stream && activeSession?.token) {
-              return generator.generate(
-                request,
-                activeSession.model,
-                activeSession.stream,
-                activeSession.token,
-              );
-            }
-          } catch {
-            // getActiveChatSession not available — fall through to headless generation
+      generate: async (request) => {
+        // Try to use the active chat session (model + stream + token) first.
+        // Fall back to vscode.lm when no chat session is open.
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-var-requires -- intentional lazy load: avoids a load-order cycle and keeps it off the activation path
+          const { getActiveChatSession } = require('../chat/active-session');
+          const activeSession = getActiveChatSession();
+          if (activeSession?.model && activeSession?.stream && activeSession?.token) {
+            return generator.generate(
+              request,
+              activeSession.model,
+              activeSession.stream,
+              activeSession.token,
+            );
           }
+        } catch {
+          // getActiveChatSession not available — fall through to headless generation
         }
 
-        // No chat session open — resolve a model via the CONFIGURED provider
-        // (agileagentcanvas.aiProvider: copilot / openai / anthropic / gemini /
-        // ollama / …) and generate headlessly with a silent stream. Reuses the
-        // generator's full prompt + JSON-repair path, and — unlike the old
-        // vscode.lm-only fallback — works when the user picked a non-Copilot
-        // provider such as Claude.
+        // No chat session open — resolve the configured chat source
+        // (agileagentcanvas.aiProvider: a VS Code model, Antigravity or OMP)
+        // and generate headlessly with a silent stream, reusing the
+        // generator's full prompt + JSON-repair path.
         // eslint-disable-next-line @typescript-eslint/no-var-requires
         const { selectModel } = require('../chat/ai-provider');
         const model = await selectModel();
         if (!model) {
           throw new Error(
-            'No AI model available for plan generation. Set "agileagentcanvas.aiProvider" ' +
-            '(and an API key if the provider needs one) in Settings.',
+            'No AI model available for plan generation. Sign in to GitHub Copilot (or another ' +
+            "VS Code language model), or pick an installed agent CLI in the board's agent chip.",
           );
         }
 
@@ -716,7 +712,7 @@ export class AutonomyLifecycle extends EventEmitter {
           request,
           model,
           nullStream,
-          token ?? new vscode.CancellationTokenSource().token,
+          new vscode.CancellationTokenSource().token,
         );
       },
 

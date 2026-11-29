@@ -1,15 +1,15 @@
 // ─── /convert-to-json ────────────────────────────────────────────────────────
 // Markdown artifacts become one epics.json. The board's agent converts them (a
-// CLI such as Claude Code, so a subscription works), or the selected model,
-// held to the epics schema where the provider has structured output. The
-// answer must be that one object.
+// CLI such as Claude Code, with its own sign-in), or VS Code's model. The
+// answer must be that one object; the extension sets the metadata the epics
+// schema requires.
 
 import type * as vscode from 'vscode';
 import { extractJson } from '../lib/json-extract';
 import { askBoardModel, NO_MODEL_ERROR, signalFor } from '../workflow/harness/board-ask';
 import { CONVERT_WORKFLOW } from '../workflow/harness/one-off-runs';
 
-/** The artifact type the conversion writes (epics.json); its schema guides the model. */
+/** The artifact type the conversion writes (epics.json). */
 export const CONVERT_ARTIFACT_TYPE = 'epics';
 /** A whole project's markdown can take an agent a while to read. */
 const CONVERT_TIMEOUT_MS = 15 * 60_000;
@@ -69,7 +69,7 @@ export async function convertWithBoardAgent(prompt: string, token: vscode.Cancel
   const cancel = signalFor(token);
   try {
     const answer = await askBoardModel(prompt, {
-      workflowId: CONVERT_WORKFLOW, artifactType: CONVERT_ARTIFACT_TYPE, signal: cancel.signal, timeoutMs: CONVERT_TIMEOUT_MS,
+      workflowId: CONVERT_WORKFLOW, json: true, signal: cancel.signal, timeoutMs: CONVERT_TIMEOUT_MS,
     });
     if (!answer.ok) return { ok: false, error: answer.error, noModel: answer.error === NO_MODEL_ERROR };
     const read = readConversion(answer.text);

@@ -1,13 +1,9 @@
 import * as vscode from 'vscode';
-import * as https from 'https';
-import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
 import { sendSimplePrompt } from '../antigravity/antigravity-orchestrator';
-import { schemaValidator } from '../state/schema-validator';
 import { compressMessages } from '../integrations/headroom';
 import { costTracker, estimateTokens, TokenUsage } from './cost-tracker';
-import { getApiKey } from './api-key-store';
 import { errMsg } from '../utils/error';
 
 /**
@@ -17,10 +13,17 @@ import { errMsg } from '../utils/error';
  *   1. VS Code Language Model API (works with Copilot, Continue, and any registered vscode.lm provider)
  *   2. Antigravity native command (if running inside Antigravity IDE)
  *   3. Oh My Pi (OMP) harness (if running inside the OMP-aware host)
- *   4. Direct API key provider (OpenAI / Anthropic / Gemini / Ollama) from settings
+ *
+ * The extension keeps no API keys; the board's agents run on the installed
+ * agent CLIs (src/workflow/harness/board-ask.ts).
  */
 
-export type ProviderType = 'auto' | 'copilot' | 'openai' | 'anthropic' | 'gemini' | 'ollama' | 'antigravity' | 'omp';
+/**
+ * Where chat answers come from. The extension keeps no API keys: VS Code's own
+ * language models (Copilot or any other installed one), Antigravity or OMP.
+ * The board's agents run on the installed agent CLIs instead (board-ask.ts).
+ */
+export type ProviderType = 'auto' | 'copilot' | 'antigravity' | 'omp';
 
 export interface ChatMessage {
     role: 'user' | 'assistant' | 'system';
@@ -33,18 +36,11 @@ export interface StreamChunk {
 }
 
 /**
- * Optional parameters for streamChatResponse. When `forceStructuredOutput` is
- * true, the provider is told to emit a JSON object matching the schema for
- * `activeArtifactType` (when both are set). Default behaviour is plain-text
+ * Optional parameters for streamChatResponse. Default behaviour is plain-text
  * streaming — the model may respond conversationally.
  */
 export interface StreamOptions {
-    /** BMAD artifact type whose schema constrains the response (e.g. "story",
-     *  "prd", "requirement"). When omitted or unknown, no schema is sent. */
-    activeArtifactType?: string;
-    /** Force the model to use the structured-output facility (tool_choice on
-     *  Anthropic, response_format on OpenAI, responseSchema on Gemini, format
-     *  on Ollama, responseFormat on VS Code LM). Default false. */
+    /** Ask VS Code's model for JSON output (its responseFormat). Default false. */
     forceStructuredOutput?: boolean;
     /** Artifact ID for cost tracking. When set, costTracker.record() is
      *  called after each LLM completion so BudgetEnforcer can enforce caps. */
@@ -60,28 +56,11 @@ export interface StreamOptions {
      * workflow name (e.g. "dev-story", "create-prd"), not a UUID.
      */
     workflow?: string;
-}/** Shared options passed to each per-provider streaming function. */
-interface ProviderStructuredOptions {
-  schema: Record<string, unknown>;
-  temperature: number;
-  forceStructuredOutput: boolean;
 }
 
 /**
- * What an SSE parser may extract from a single line. Carries either text
- * to forward to the chat stream, or usage info from the LM API (audit
- * gap #5/#23), or both. The `usage` field uses `Partial<TokenUsage>` so
- * every provider (including Anthropic's separate `cacheCreationTokens`)
- * can populate the fields it actually reports.
- */
-interface StreamExtraction {
-  text?: string;
-  usage?: Partial<TokenUsage>;
-}
-
-/**
- * A unified model handle.  Either wraps a native vscode.LanguageModelChat,
- * or represents a direct-HTTP / Antigravity provider.
+ * A unified model handle: a VS Code language model, or Antigravity / OMP,
+ * which take the prompt into their own host.
  */
 export interface BmadModel {
     /** Which provider backs this model */
@@ -96,43 +75,10 @@ export interface BmadModel {
 // Detection helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** In-memory cache for artifact schemas — avoids repeated re-parsing. */
-const schemaCache = new Map<string, Record<string, unknown> | null>();
-
 function getConfig() {
     return vscode.workspace.getConfiguration('agileagentcanvas');
 }
 
-function getDefaultTemperature(): number {
-    const t = getConfig().get<number>('defaultTemperature', 0.2);
-    return typeof t === 'number' && Number.isFinite(t) ? Math.max(0, Math.min(2, t)) : 0.2;
-}
-
-/**
- * Load the artifact schema JSON for the given type as a plain object.
- * Returns an empty object on any failure. Result is cached per type.
- * Logs a warning when the requested type has no mapping so the degraded
- * state (unconstrained prompt) is visible to operators.
- */
-function loadArtifactSchemaForContext(artifactType?: string): Record<string, unknown> {
-    if (!artifactType) return {};
-    if (schemaCache.has(artifactType)) {
-        return schemaCache.get(artifactType) ?? {};
-    }
-    try {
-        const schema = schemaValidator.getRawSchema(artifactType);
-        if (schema && typeof schema === 'object') {
-            schemaCache.set(artifactType, schema);
-            return schema;
-        }
-        console.warn(`[aac] Schema for artifact type "${artifactType}" not found — sending unconstrained prompt.`);
-        schemaCache.set(artifactType, null);
-    } catch (e) {
-        console.warn(`[aac] Schema load failed for "${artifactType}":`, e);
-        schemaCache.set(artifactType, null);
-    }
-    return {};
-}
 /**
  * Detect Antigravity by checking whether its commands are actually registered.
  * Checks for both the Agent Panel command (preferred) and the legacy chat command.
@@ -192,10 +138,18 @@ async function tryVsCodeLm(): Promise<vscode.LanguageModelChat | null> {
 // Public: select the best available model
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Providers that needed an API key in the extension; they were removed. */
+export const REMOVED_PROVIDERS: readonly string[] = ['openai', 'anthropic', 'gemini', 'ollama'];
+
+/** The configured provider, with one removed along with API keys read as auto. */
+export function normalizeProvider(value: string | undefined): ProviderType {
+    return value === 'copilot' || value === 'antigravity' || value === 'omp' ? value : 'auto';
+}
+
 export async function selectModel(): Promise<BmadModel | null> {
     const cfg = getConfig();
-    const provider = cfg.get<ProviderType>('aiProvider', 'auto');
-    const apiKey = getApiKey();
+    // A provider removed with API keys (openai, anthropic, …) reads as auto.
+    const provider = normalizeProvider(cfg.get<string>('aiProvider', 'auto'));
 
     // ── Explicit provider requested ──────────────────────────────────────────
     if (provider === 'antigravity') {
@@ -210,11 +164,6 @@ export async function selectModel(): Promise<BmadModel | null> {
         const lm = await tryVsCodeLm();
         if (lm) return { provider: 'copilot', vscodeLm: lm, label: `Copilot (${lm.name})` };
         return null;
-    }
-
-    if (provider === 'openai' || provider === 'anthropic' || provider === 'gemini' || provider === 'ollama') {
-        if (!apiKey && provider !== 'ollama') return null; // api key required
-        return { provider, label: `${provider} (direct API)` };
     }
 
     // ── Auto-detect ──────────────────────────────────────────────────────────
@@ -232,16 +181,6 @@ export async function selectModel(): Promise<BmadModel | null> {
         return { provider: 'omp', label: 'Oh My Pi (OMP)' };
     }
 
-    // 4. Fall back to direct API key if configured
-    if (apiKey) {
-        // Guess provider from key prefix, or use configured provider
-        const guessed: ProviderType =
-            apiKey.startsWith('sk-ant-') ? 'anthropic' :
-            apiKey.startsWith('AIza') ? 'gemini' :
-            'openai';
-        return { provider: guessed, label: `${guessed} (direct API)` };
-    }
-
     return null;
 }
 
@@ -256,9 +195,7 @@ export async function streamChatResponse(
     token: vscode.CancellationToken,
     options: StreamOptions = {}
 ): Promise<string> {
-    const { activeArtifactType, forceStructuredOutput = false } = options;
-    const schema = forceStructuredOutput ? loadArtifactSchemaForContext(activeArtifactType) : {};
-    const temperature = getDefaultTemperature();
+    const { forceStructuredOutput = false } = options;
 
     // ── Headroom compression ────────────────────────────────────────────
     // Transparently compress messages before reaching the LLM.
@@ -277,30 +214,6 @@ export async function streamChatResponse(
     switch (model.provider) {
         case 'copilot': {
             const r = await streamVsCodeLm(model.vscodeLm!, messages, stream, token, forceStructuredOutput);
-            full = r.text;
-            apiUsage = r.usage;
-            break;
-        }
-        case 'openai': {
-            const r = await streamOpenAI(messages, stream, token, { schema, temperature, forceStructuredOutput });
-            full = r.text;
-            apiUsage = r.usage;
-            break;
-        }
-        case 'anthropic': {
-            const r = await streamAnthropic(messages, stream, token, { schema, temperature, forceStructuredOutput });
-            full = r.text;
-            apiUsage = r.usage;
-            break;
-        }
-        case 'gemini': {
-            const r = await streamGemini(messages, stream, token, { schema, temperature, forceStructuredOutput });
-            full = r.text;
-            apiUsage = r.usage;
-            break;
-        }
-        case 'ollama': {
-            const r = await streamOllama(messages, stream, token, { schema, temperature, forceStructuredOutput });
             full = r.text;
             apiUsage = r.usage;
             break;
@@ -443,362 +356,6 @@ async function streamVsCodeLm(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Direct HTTP helpers (shared low-level fetch)
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Stream SSE / newline-delimited JSON and yield text + usage deltas.
- *
- * Returns `{ text: string; usage?: Partial<TokenUsage> }` so callers can
- * hand the API-reported usage to `costTracker.record()` directly,
- * skipping the local `estimateTokens()` heuristic. Callers populate
- * `usage` via closure in their `extractDelta` function.
- */
-async function httpsPostStream(
-  url: string,
-  headers: Record<string, string>,
-  body: string,
-  onChunk: (text: string) => void,
-  extractDelta: (line: string) => StreamExtraction | null
-): Promise<{ text: string; usage?: Partial<TokenUsage> }> {
-  return new Promise((resolve, reject) => {
-    const parsed = new URL(url);
-    const isHttps = parsed.protocol === 'https:';
-    const lib = isHttps ? https : http;
-
-    let accumulatedText = '';
-    let accumulatedUsage: Partial<TokenUsage> | undefined;
-
-    const req = lib.request({
-      hostname: parsed.hostname,
-      port: parsed.port || (isHttps ? 443 : 80),
-      path: parsed.pathname + parsed.search,
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), ...headers }
-    }, res => {
-      res.on('data', (chunk: Buffer) => {
-        const lines = chunk.toString().split('\n');
-        for (const line of lines) {
-          const delta = extractDelta(line.trim());
-          if (!delta) continue;
-          if (delta.text) {
-            accumulatedText += delta.text;
-            onChunk(delta.text);
-          }
-          if (delta.usage) {
-            // Providers report cumulative counts, so the LAST seen value wins.
-            accumulatedUsage = { ...accumulatedUsage, ...delta.usage };
-          }
-        }
-      });
-      res.on('end', () => resolve({ text: accumulatedText, usage: accumulatedUsage }));
-    });
-
-    req.on('error', reject);
-    req.write(body);
-    req.end();
-  });
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// OpenAI (and OpenAI-compatible endpoints)
-// ─────────────────────────────────────────────────────────────────────────────
-
-async function streamOpenAI(
-    messages: ChatMessage[],
-    stream: vscode.ChatResponseStream,
-    token: vscode.CancellationToken,
-    opts: ProviderStructuredOptions
-): Promise<{ text: string; usage?: { inputTokens?: number; outputTokens?: number } }> {
-    const cfg = getConfig();
-    const apiKey = getApiKey();
-    const modelId = cfg.get<string>('modelId', '') || 'gpt-4o';
-    const baseUrl = cfg.get<string>('baseUrl', '') || 'https://api.openai.com';
-
-    const url = `${baseUrl.replace(/\/$/, '')}/v1/chat/completions`;
-
-    const messagesWithHint = opts.forceStructuredOutput
-        ? (() => {
-            const jsonHint = '\n\n[Output Format]\nRespond with a single JSON object. No prose, no markdown, no code fences. The response must be parseable by JSON.parse() directly.';
-            const result = messages.map((m, i) =>
-                i === 0 && m.role === 'system'
-                    ? { ...m, content: m.content + jsonHint }
-                    : (i === 0 && m.role !== 'system' ? null : m)
-            ).filter(Boolean) as ChatMessage[];
-            if (result[0]?.role !== 'system') {
-                result.unshift({ role: 'system', content: jsonHint });
-            }
-            return result;
-        })()
-        : messages;
-
-    const body: Record<string, unknown> = {
-        model: modelId,
-        messages: messagesWithHint,
-        stream: true,
-        // Audit gap #5/#23: ask the API to include token usage in the final
-        // stream chunk (`{usage: {prompt_tokens, completion_tokens}}`).
-        // OpenAI / OpenAI-compatible endpoints (Together, Groq, OpenRouter)
-        // honor this when supported.
-        stream_options: { include_usage: true },
-        temperature: opts.temperature
-    };
-    if (opts.forceStructuredOutput) {
-        body.response_format = { type: 'json_object' };
-    }
-
-    const headers = { Authorization: `Bearer ${apiKey}` };
-
-    let apiUsage: { inputTokens?: number; outputTokens?: number } | undefined;
-    let full = '';
-    try {
-        const result = await httpsPostStream(url, headers, JSON.stringify(body),
-            text => { if (!token.isCancellationRequested) { stream.markdown(text); full += text; } },
-            line => {
-                if (!line.startsWith('data: ') || line === 'data: [DONE]') return null;
-                try {
-                    const json = JSON.parse(line.slice(6));
-                    // Final usage chunk: empty choices + non-empty usage
-                    // (some providers send it on penultimate chunk; later chunks
-                    // might overwrite, but they all agree on totals).
-                    if (json.usage && typeof json.usage === 'object') {
-                        apiUsage = {
-                            inputTokens: json.usage.prompt_tokens ?? json.usage.input_tokens ?? apiUsage?.inputTokens,
-                            outputTokens: json.usage.completion_tokens ?? json.usage.output_tokens ?? apiUsage?.outputTokens,
-                        };
-                    }
-                    return { text: json.choices?.[0]?.delta?.content ?? undefined };
-                } catch { return null; }
-            }
-        );
-        if (result.usage) apiUsage = { ...apiUsage, ...result.usage };
-    } catch (e) {
-        stream.markdown(`\n**OpenAI error:** ${e}\n`);
-    }
-    return { text: full, usage: apiUsage };
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Anthropic
-// ─────────────────────────────────────────────────────────────────────────────
-
-async function streamAnthropic(
-    messages: ChatMessage[],
-    stream: vscode.ChatResponseStream,
-    token: vscode.CancellationToken,
-    opts: ProviderStructuredOptions
-): Promise<{ text: string; usage?: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number } }> {
-    const cfg = getConfig();
-    const apiKey = getApiKey();
-    const modelId = cfg.get<string>('modelId', '') || 'claude-sonnet-4-5';
-
-    // Separate system messages from conversation
-    const systemMessages = messages.filter(m => m.role === 'system');
-    const chatMessages = messages.filter(m => m.role !== 'system');
-    const systemPrompt = systemMessages.map(m => m.content).join('\n\n');
-
-    const body: Record<string, unknown> = {
-        model: modelId,
-        max_tokens: 8192,
-        system: systemPrompt || undefined,
-        messages: chatMessages.map(m => ({ role: m.role, content: m.content })),
-        stream: true,
-        temperature: opts.temperature
-    };
-
-    if (opts.forceStructuredOutput) {
-        body.tools = [{
-            name: 'emit_artifact',
-            description: 'Emit the structured artifact as a JSON object matching the provided schema.',
-            input_schema: opts.schema
-        }];
-        body.tool_choice = { type: 'tool', name: 'emit_artifact' };
-    }
-
-    const headers = {
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01'
-    };
-
-    let full = '';
-    let parseErrorCount = 0;
-    // Audit gap #5/#23: Anthropic SSE events carry usage in:
-    //   - message_start   → message.usage.{input_tokens, cache_read_input_tokens, cache_creation_input_tokens, output_tokens=1}
-    //   - message_delta   → usage.output_tokens (CUMULATIVE — last seen value wins for total)
-    // Cache tokens are tracked as TWO separate fields (read vs creation)
-    // because Anthropic prices them VERY differently: cache reads are
-    // ~10% of fresh input cost, but cache CREATION is 1.25–2× input on
-    // Sonnet 4.5 — bundling them would mislead future per-cache pricing.
-    let apiUsage: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheCreationTokens?: number } | undefined;
-    try {
-        const result = await httpsPostStream('https://api.anthropic.com/v1/messages', headers, JSON.stringify(body),
-            text => { if (!token.isCancellationRequested) { stream.markdown(text); full += text; } },
-            line => {
-                if (!line.startsWith('data: ')) return null;
-                try {
-                    const json = JSON.parse(line.slice(6));
-                    parseErrorCount = 0;
-                    if (json.type === 'message_start' && json.message?.usage) {
-                        const u = json.message.usage;
-                        apiUsage = {
-                            inputTokens: u.input_tokens,
-                            outputTokens: u.output_tokens,
-                            cacheReadTokens: u.cache_read_input_tokens,
-                            cacheCreationTokens: u.cache_creation_input_tokens,
-                        };
-                        return null;
-                    }
-                    if (json.type === 'message_delta' && json.usage?.output_tokens != null) {
-                        // Cumulative — overwrite output, preserve cache splits via spread.
-                        apiUsage = { ...(apiUsage ?? {}), outputTokens: json.usage.output_tokens };
-                        return null;
-                    }
-                    if (json.type === 'content_block_delta' && json.delta?.type === 'text_delta') {
-                        return { text: json.delta.text };
-                    }
-                } catch (e) {
-                    parseErrorCount++;
-                    if (parseErrorCount > 5) {
-                        console.warn(`[aac] Anthropic SSE: ${parseErrorCount} consecutive parse errors — last error: ${e}`);
-                    }
-                }
-                return null;
-            }
-        );
-        if (result.usage) apiUsage = { ...(apiUsage ?? {}), ...result.usage };
-    } catch (e) {
-        stream.markdown(`\n**Anthropic error:** ${e}\n`);
-    }
-    return { text: full, usage: apiUsage };
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Google Gemini
-// ─────────────────────────────────────────────────────────────────────────────
-
-async function streamGemini(
-    messages: ChatMessage[],
-    stream: vscode.ChatResponseStream,
-    token: vscode.CancellationToken,
-    opts: ProviderStructuredOptions
-): Promise<{ text: string; usage?: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number } }> {
-    const cfg = getConfig();
-    const apiKey = getApiKey();
-    const modelId = cfg.get<string>('modelId', '') || 'gemini-2.0-flash';
-
-    // Convert to Gemini format: merge system into first user turn
-    const systemContent = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
-    const chatMessages = messages.filter(m => m.role !== 'system');
-
-    const contents = chatMessages.map((m, i) => {
-        let text = m.content;
-        if (i === 0 && systemContent) {
-            text = `${systemContent}\n\n${text}`;
-        }
-        return { role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text }] };
-    });
-
-    // Key in a header, not the URL: URLs end up in proxy logs and error messages.
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:streamGenerateContent?alt=sse`;
-    const body: Record<string, unknown> = {
-        contents,
-        generationConfig: {
-            temperature: opts.temperature,
-            maxOutputTokens: 8192,
-        },
-    };
-    if (opts.forceStructuredOutput) {
-        body.generationConfig = {
-            ...body.generationConfig as Record<string, unknown>,
-            responseMimeType: 'application/json',
-            responseSchema: opts.schema,
-        };
-    }
-
-    let full = '';
-    // Audit gap #5/#23: Gemini sends `usageMetadata` on the final SSE chunk with:
-    //   promptTokenCount, candidatesTokenCount, cachedContentTokenCount, thoughtsTokenCount.
-    // `thoughtsTokenCount` (reasoning budget) is billed as OUTPUT — add to outputTokens.
-    let apiUsage: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number } | undefined;
-    try {
-        const result = await httpsPostStream(url, { 'x-goog-api-key': apiKey }, JSON.stringify(body),
-            text => { if (!token.isCancellationRequested) { stream.markdown(text); full += text; } },
-            line => {
-                if (!line.startsWith('data: ')) return null;
-                try {
-                    const json = JSON.parse(line.slice(6));
-                    const textDelta = json.candidates?.[0]?.content?.parts?.[0]?.text ?? undefined;
-                    const meta = json.usageMetadata;
-                    if (meta && typeof meta === 'object') {
-                        apiUsage = {
-                            inputTokens: meta.promptTokenCount,
-                            outputTokens: (meta.candidatesTokenCount ?? 0) + (meta.thoughtsTokenCount ?? 0),
-                            cacheReadTokens: meta.cachedContentTokenCount,
-                        };
-                    }
-                    return textDelta !== undefined ? { text: textDelta } : null;
-                } catch { return null; }
-            }
-        );
-        if (result.usage) apiUsage = { ...apiUsage, ...result.usage };
-    } catch (e) {
-        stream.markdown(`\n**Gemini error:** ${e}\n`);
-    }
-    return { text: full, usage: apiUsage };
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Ollama
-// ─────────────────────────────────────────────────────────────────────────────
-
-async function streamOllama(
-    messages: ChatMessage[],
-    stream: vscode.ChatResponseStream,
-    token: vscode.CancellationToken,
-    opts: ProviderStructuredOptions
-): Promise<{ text: string; usage?: { inputTokens?: number; outputTokens?: number } }> {
-    const cfg = getConfig();
-    const modelId = cfg.get<string>('modelId', '') || 'llama3';
-    const baseUrl = cfg.get<string>('baseUrl', '') || 'http://localhost:11434';
-
-    const url = `${baseUrl.replace(/\/$/, '')}/api/chat`;
-    const body: Record<string, unknown> = {
-        model: modelId,
-        messages,
-        stream: true,
-        options: { temperature: opts.temperature }
-    };
-    if (opts.forceStructuredOutput) {
-        body.format = opts.schema;
-    }
-
-    let full = '';
-    // Audit gap #5/#23: Ollama reports `prompt_eval_count` (input) +
-    // `eval_count` (output) on the final chunk where `"done": true`. Counts
-    // are CUMULATIVE — last seen value wins (matches Anthropic pattern).
-    let apiUsage: { inputTokens?: number; outputTokens?: number } | undefined;
-    try {
-        const result = await httpsPostStream(url, {}, JSON.stringify(body),
-            text => { if (!token.isCancellationRequested) { stream.markdown(text); full += text; } },
-            line => {
-                if (!line) return null;
-                try {
-                    const json = JSON.parse(line);
-                    if (typeof json.prompt_eval_count === 'number' && typeof json.eval_count === 'number') {
-                        apiUsage = { inputTokens: json.prompt_eval_count, outputTokens: json.eval_count };
-                    }
-                    return { text: json.message?.content ?? undefined };
-                } catch { return null; }
-            }
-        );
-        if (result.usage) apiUsage = { ...apiUsage, ...result.usage };
-    } catch (e) {
-        stream.markdown(`\n**Ollama error:** ${e}\n`);
-    }
-    return { text: full, usage: apiUsage };
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Antigravity — sends the prompt to the Gemini Agent panel
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -909,42 +466,27 @@ async function sendToOmp(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Helper: build a "no model" message tailored to configured provider
+// Helper: the "no model" message for the configured provider
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function getNoModelMessage(): string {
-    const cfg = getConfig();
-    const provider = cfg.get<ProviderType>('aiProvider', 'auto');
-    const apiKey = getApiKey();
-    if (provider === 'auto' && !apiKey) {
-        return `**AI not available**
-
-No AI provider was found. Configure one in settings (**Ctrl+,** → search "Agile Agent Canvas"):
-
-| Setting | Value |
-|---|---|
-| \`agileagentcanvas.aiProvider\` | \`openai\`, \`anthropic\`, \`gemini\`, \`ollama\`, \`antigravity\`, or \`omp\` |
-| **Set AI API Key** command | Your API key, kept in secure storage (not needed for Ollama/Antigravity/OMP) |
-| \`agileagentcanvas.modelId\` | Optional — defaults to the provider's recommended model |
-| \`agileagentcanvas.baseUrl\` | Optional — only needed for Ollama or a custom endpoint |
-
-Or install **GitHub Copilot** to use it automatically via the VS Code LM API.`;
-    }
-
-    if (provider === 'ollama') {
-        const baseUrl = cfg.get<string>('baseUrl', '') || 'http://localhost:11434';
-        return `**Ollama not reachable** at \`${baseUrl}\`\n\nMake sure Ollama is running: \`ollama serve\``;
-    }
-
+    const provider = normalizeProvider(getConfig().get<string>('aiProvider', 'auto'));
     if (provider === 'antigravity') {
-        return `**Antigravity not detected**\n\nMake sure you are running AgileAgentCanvas inside the Google Antigravity IDE.`;
-    }
+        return `**Antigravity not detected**
 
-    if (!apiKey) {
-        return `**API key missing**\n\nRun **Agile Agent Canvas: Set AI API Key** to store a key for the \`${provider}\` provider (kept in your OS keychain).`;
+Make sure you are running AgileAgentCanvas inside the Google Antigravity IDE.`;
     }
+    if (provider === 'omp') {
+        return `**Oh My Pi (OMP) not available**
 
-    return `**AI provider error**\n\nCould not connect to \`${provider}\`. Check your API key (**Set AI API Key** command) and the \`agileagentcanvas.modelId\` setting.`;
+Install the \`omp\` CLI or the OMP VS Code extension.`;
+    }
+    return `**No AI model available**
+
+Agile Agent Canvas uses what is already installed here; it needs no API key:
+
+- **Chat** uses a VS Code language model: sign in to **GitHub Copilot** (or another extension that provides one).
+- **The board's agents** use an installed agent CLI, such as Claude Code, Codex, OpenCode or Pi, with its own sign-in and settings. Pick one in the board's agent chip.`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

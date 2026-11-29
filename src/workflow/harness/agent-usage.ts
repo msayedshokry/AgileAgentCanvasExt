@@ -6,6 +6,7 @@
 // that ran them. Pure.
 
 import type { RunHistoryEntry } from './run-history';
+import { isOneOffWorkflow } from './one-off-workflows';
 
 export type UsageWindow = 'today' | 'week' | 'month';
 
@@ -41,7 +42,8 @@ function total(entries: readonly RunHistoryEntry[]): UsageTotals {
     timeMs: entries.reduce((t, e) => t + Math.max(0, e.finishedAt - e.startedAt), 0),
     tokensIn: entries.reduce((t, e) => t + (e.usage ? e.usage.input + e.usage.cacheRead + e.usage.cacheWrite : 0), 0),
     tokensOut: entries.reduce((t, e) => t + (e.usage?.output ?? 0), 0),
-    cards: new Set(entries.map((e) => e.artifactId)).size,
+    // Plans, drafts, graphify and the like name no card.
+    cards: new Set(entries.filter((e) => !isOneOffWorkflow(e.workflowId)).map((e) => e.artifactId)).size,
   };
 }
 

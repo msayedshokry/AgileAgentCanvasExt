@@ -3632,7 +3632,6 @@ Instructions: Return ONLY a \`\`\`json code block containing the artifact JSON. 
 
             const fullResponse = await streamChatResponse(model, messages, stream, token, {
                 forceStructuredOutput: true,
-                activeArtifactType: artifactType,
                 sessionId,
                 // Audit gap #20/#42 — surface a human-readable workflow name alongside
                 // the sessionId UUID so the budget gauge can break down spend per-workflow.

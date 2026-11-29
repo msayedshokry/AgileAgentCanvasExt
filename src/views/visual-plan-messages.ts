@@ -9,7 +9,6 @@ import { visualPlanService } from '../workflow/visual-plan-service';
 import { getOutputFolder } from '../workflow/kanban-verdict';
 import { visualPlanStore } from '../state/visual-plan-store';
 import { openChatWithResult } from '../commands/chat-bridge';
-import { selectModel } from '../chat/ai-provider';
 import { agentRunBlockReason, resolveBoardHarness } from '../workflow/harness/board-harness';
 import { clearPlanProgress, getPlanProgress, onPlanProgress, runPlanAgent, setPlanProgress, stopPlanAgent } from '../workflow/visual-plan-runner';
 import { budgetBlockReason, PLAN_WORKFLOW, recordOneOffRun } from '../workflow/harness/one-off-runs';
@@ -63,41 +62,6 @@ function buildVisualPlanTerminalPrompt(plan: VisualPlan, filePath: string, sourc
     '',
     'Include at minimum an "overview", a "fileMap", and a "tasks" section. Write valid JSON only to that file.',
   ].filter(Boolean).join('\n');
-}
-
-// Plans the selected model is writing here, so Delete and Retry can stop them.
-const modelPlans = new Map<string, vscode.CancellationTokenSource>();
-
-/** Stop the model writing this plan, if it is. */
-function stopModelPlan(planId: string): void {
-  modelPlans.get(planId)?.cancel();
-  modelPlans.delete(planId);
-}
-
-/**
- * The selected model (an API provider) writes the plan headless, with the
- * same prompt and JSON repair as chat-made plans; its cost is recorded by the
- * model call, the run in history.
- */
-async function writePlanWithModel(planId: string, request: VisualPlanGenerateRequest, label: string, promptChars: number, webview?: vscode.Webview): Promise<void> {
-  const cancel = new vscode.CancellationTokenSource();
-  modelPlans.set(planId, cancel);
-  setPlanProgress({ planId, agent: label, state: 'running', lines: [], stoppable: true });
-  const startedAt = Date.now();
-  try {
-    const outcome = await visualPlanService.fillPendingPlan(planId, request, cancel.token);
-    clearPlanProgress(planId);
-    if (outcome.kind === 'failed') await failPlan(planId, `${label} could not write the plan: ${outcome.error}`, webview);
-    recordOneOffRun(getOutputFolder(), {
-      workflowId: PLAN_WORKFLOW, artifactId: planId, runId: `${planId}-${startedAt}`, harness: 'vscode-lm', cwd: '',
-      startedAt, finishedAt: Date.now(), verdict: outcome.kind === 'written' ? 'COMPLETED' : outcome.kind === 'gone' ? 'ABORTED' : 'FAILED',
-      summary: outcome.kind === 'failed' ? outcome.error : undefined, promptChars, outputChars: 0, costRecorded: true,
-    });
-    logger.info(`[AgenticKanban] plan ${planId} by ${label}: ${outcome.kind}`);
-  } finally {
-    if (modelPlans.get(planId) === cancel) modelPlans.delete(planId);
-    cancel.dispose();
-  }
 }
 
 /** Mark a plan that was never written as failed, saying why (unless it was deleted). */
@@ -186,13 +150,6 @@ async function startPlanGeneration(request: VisualPlanGenerateRequest, store: Ar
       return;
     }
     if (harness.kind === 'lm') {
-      // An API provider (OpenAI, Anthropic, Gemini, Ollama) writes the plan
-      // here; Copilot gets it in Copilot Chat, where its agent reads the repository.
-      const model = await selectModel();
-      if (model && model.provider !== 'copilot') {
-        void writePlanWithModel(plan.id, request, model.label ?? model.provider, prompt.length, webview);
-        return;
-      }
       const chatResult = await openChatWithResult({ provider: 'copilot', query: prompt });
       // If the prompt landed on the clipboard (no model configured, etc.),
       // say so rather than leaving a silent spinner.
@@ -281,7 +238,6 @@ export async function handleVisualPlanMessage(
         return true;
       }
       stopPlanAgent(old.id);
-      stopModelPlan(old.id);
       clearPlanProgress(old.id);
       await visualPlanStore.delete(old.id);
       webview?.postMessage({ type: 'visualPlan:deleted', planId: old.id });
@@ -307,7 +263,7 @@ export async function handleVisualPlanMessage(
       const plan = visualPlanService.get(message.planId);
       if (!plan) return true;
       // A plan sent to Copilot Chat keeps being written there; say so before deleting.
-      const inChat = plan.status === 'generating' && getPlanProgress(plan.id)?.agent === 'Copilot Chat';
+      const inChat = plan.status === 'generating' && getPlanProgress(plan.id)?.stoppable === false;
       const choice = await vscode.window.showWarningMessage(
         `Delete the plan "${plan.title}"?`,
         { modal: true, detail: inChat
@@ -317,7 +273,6 @@ export async function handleVisualPlanMessage(
       );
       if (choice === 'Delete') {
         stopPlanAgent(plan.id);
-        stopModelPlan(plan.id);
         clearPlanProgress(plan.id);
         await visualPlanStore.delete(plan.id);
         webview?.postMessage({ type: 'visualPlan:deleted', planId: plan.id });

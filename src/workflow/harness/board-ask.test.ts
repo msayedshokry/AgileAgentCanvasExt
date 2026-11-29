@@ -24,7 +24,7 @@ describe("asking the board's agent once", () => {
       onFinished?.({ run: { code: 0, stdout: 'ok', stderr: '', timedOut: false, aborted: false }, workspaceDir: '/tmp/aac-ask-1', promptChars: 40 });
       return { ok: true, text: '{"content":{"epics":[]}}' };
     });
-    const answer = await askBoardModel('Convert these', { workflowId: 'convert-to-json', timeoutMs: 900_000, artifactType: 'epics' });
+    const answer = await askBoardModel('Convert these', { workflowId: 'convert-to-json', timeoutMs: 900_000, json: true });
     expect(answer).toEqual({ ok: true, text: '{"content":{"epics":[]}}', via: adapter.label });
     expect(vi.mocked(askCli).mock.calls[0][0]).toMatchObject({ prompt: 'Convert these', timeoutMs: 900_000 });
     expect(selectModel).not.toHaveBeenCalled();
@@ -33,12 +33,12 @@ describe("asking the board's agent once", () => {
     }));
   });
 
-  it('uses the selected model when the board runs on it, held to the schema when asked', async () => {
+  it("uses VS Code's model when the board runs on it, asking for JSON when told to", async () => {
     vi.mocked(resolveBoardHarness).mockResolvedValue({ kind: 'lm', reason: '' });
-    vi.mocked(selectModel).mockResolvedValue({ provider: 'anthropic', label: 'Claude (API)' } as never);
+    vi.mocked(selectModel).mockResolvedValue({ provider: 'copilot', label: 'Copilot (GPT-5)' } as never);
     vi.mocked(streamChatResponse).mockResolvedValue('{"nodes":[]}');
-    expect(await askBoardModel('Extract', { workflowId: 'graphify', artifactType: 'epics' })).toEqual({ ok: true, text: '{"nodes":[]}', via: 'Claude (API)' });
-    expect(vi.mocked(streamChatResponse).mock.calls[0][4]).toEqual({ artifactId: 'graphify', workflow: 'graphify', activeArtifactType: 'epics', forceStructuredOutput: true });
+    expect(await askBoardModel('Extract', { workflowId: 'graphify', json: true })).toEqual({ ok: true, text: '{"nodes":[]}', via: 'Copilot (GPT-5)' });
+    expect(vi.mocked(streamChatResponse).mock.calls[0][4]).toEqual({ artifactId: 'graphify', workflow: 'graphify', forceStructuredOutput: true });
     expect(recordOneOffRun).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ workflowId: 'graphify', harness: 'vscode-lm', costRecorded: true }));
   });
 

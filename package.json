@@ -64,7 +64,6 @@
         "agileagentcanvas.agents.autoApproveProposals",
         "agileagentcanvas.agents.permissionPosture",
         "agileagentcanvas.outputFolder",
-        "agileagentcanvas.apiKey",
         "agileagentcanvas.aiProvider",
         "agileagentcanvas.budget.perStoryUsd",
         "agileagentcanvas.budget.dailyUsd",
@@ -840,11 +839,6 @@
         "icon": "$(project)"
       },
       {
-        "command": "agileagentcanvas.setApiKey",
-        "title": "Agile Agent Canvas: Set AI API Key",
-        "icon": "$(key)"
-      },
-      {
         "command": "agileagentcanvas.checkHarnesses",
         "title": "Agile Agent Canvas: Check Agent Harnesses",
         "icon": "$(pulse)"
@@ -1198,47 +1192,16 @@
             "enum": [
               "auto",
               "copilot",
-              "openai",
-              "anthropic",
-              "gemini",
-              "ollama",
               "antigravity",
               "omp"
             ],
             "enumDescriptions": [
-              "Automatically detect the best available provider (tries VS Code LM API first, then Antigravity, then OMP, then direct API key)",
-              "GitHub Copilot via VS Code Language Model API",
-              "OpenAI API (requires agileagentcanvas.apiKey and optionally agileagentcanvas.modelId)",
-              "Anthropic Claude API (requires agileagentcanvas.apiKey and optionally agileagentcanvas.modelId)",
-              "Google Gemini API (requires agileagentcanvas.apiKey and optionally agileagentcanvas.modelId)",
-              "Ollama local models (requires agileagentcanvas.baseUrl, e.g. http://localhost:11434)",
+              "Use what is available: a VS Code language model first (GitHub Copilot or another installed one), then Antigravity, then OMP",
+              "GitHub Copilot (or another VS Code language model) via the VS Code Language Model API",
               "Google Antigravity IDE — injects prompts into the Antigravity chat panel via native command",
               "Oh My Pi (OMP) harness — writes the prompt to .omp/inbox.md or invokes omp.sendPrompt if the OMP VS Code extension is installed"
             ],
-            "description": "AI provider for Agile Agent Canvas. Use 'auto' to detect automatically."
-          },
-          "agileagentcanvas.apiKey": {
-            "type": "string",
-            "default": "",
-            "markdownDescription": "Deprecated: run **Agile Agent Canvas: Set AI API Key** instead. A key entered here is moved into VS Code secure storage (your OS keychain) on startup and removed from settings.",
-            "markdownDeprecationMessage": "Use the **Agile Agent Canvas: Set AI API Key** command; keys are kept in secure storage, not settings."
-          },
-          "agileagentcanvas.modelId": {
-            "type": "string",
-            "default": "",
-            "description": "Model ID to use. Defaults: OpenAI=gpt-4o, Anthropic=claude-sonnet-4-5, Gemini=gemini-2.0-flash, Ollama=llama3. Leave empty to use the default for your provider."
-          },
-          "agileagentcanvas.baseUrl": {
-            "type": "string",
-            "default": "",
-            "description": "Base URL for the AI API. Only needed for Ollama (e.g. http://localhost:11434) or a custom OpenAI-compatible endpoint."
-          },
-          "agileagentcanvas.defaultTemperature": {
-            "type": "number",
-            "default": 0.2,
-            "minimum": 0,
-            "maximum": 2,
-            "description": "Default sampling temperature for LLM calls. 0 = deterministic, 2 = creative. Lower values improve structured output reliability. Used by OpenAI, Anthropic, Gemini, and Ollama providers."
+            "markdownDescription": "Where chat answers come from. The extension keeps no API keys: it uses what is installed here. The board's agents run on the agent CLIs installed on this machine (Claude Code, Codex, OpenCode, Pi, …), chosen in the board's agent chip."
           },
           "agileagentcanvas.defaultAgent": {
             "type": "string",

@@ -1,11 +1,12 @@
 // ─── One answer from the board's agent ───────────────────────────────────────
 // Features that need one model answer (Build with AI, graphify's semantic step,
-// /convert-to-json) ask the agent the board runs, its agent chip: a CLI such
-// as Claude Code or Codex answers with the user's own sign-in (a subscription
-// needs no API key), in a sandboxed temporary folder. When the chip is VS
-// Code's model, or no agent is installed, the extension's selected model
-// answers (Copilot, or an API provider). Either way the run is recorded in
-// run history and its cost against the budget.
+// /convert-to-json, goal splits, story fields) ask the agent the board runs,
+// its agent chip: an installed agent CLI (Claude Code, Codex, OpenCode, Pi, …)
+// answers with its own sign-in and settings, in a sandboxed temporary folder.
+// When the chip is VS Code's model, or no agent is installed, VS Code's
+// language model answers (Copilot or another installed one). The extension
+// keeps no API keys. Either way the run is recorded in run history and its
+// cost against the budget.
 
 import * as vscode from 'vscode';
 import { resolveBoardHarness } from './board-harness';
@@ -29,8 +30,8 @@ export interface BoardAskOptions {
   readonly signal?: AbortSignal;
   /** For a CLI: how long it may take (its default is a few minutes). */
   readonly timeoutMs?: number;
-  /** For a model: hold the answer to this artifact type's schema. */
-  readonly artifactType?: string;
+  /** For VS Code's model: ask for JSON output. */
+  readonly json?: boolean;
 }
 
 /** Ask once. Never throws; a stopped ask, or a spent budget, is an error result. */
@@ -54,7 +55,7 @@ export async function askBoardModel(prompt: string, opts: BoardAskOptions): Prom
   return answer.ok ? { ...answer, via: adapter.label } : answer;
 }
 
-/** The extension's selected model (VS Code's, or the configured API provider). */
+/** VS Code's language model (Copilot or another installed one). */
 async function askSelectedModel(prompt: string, opts: BoardAskOptions): Promise<BoardAnswer> {
   const model = await selectModel();
   if (!model) return { ok: false, error: NO_MODEL_ERROR };
@@ -71,7 +72,7 @@ async function askSelectedModel(prompt: string, opts: BoardAskOptions): Promise<
     const { stream } = createHeadlessStream();
     const raw = await streamChatResponse(model, [{ role: 'user', content: prompt }], stream, cancel.token, {
       artifactId: opts.workflowId, workflow: opts.workflowId,
-      ...(opts.artifactType ? { activeArtifactType: opts.artifactType, forceStructuredOutput: true } : {}),
+      ...(opts.json ? { forceStructuredOutput: true } : {}),
     });
     if (opts.signal?.aborted) {
       record('ABORTED', 0);

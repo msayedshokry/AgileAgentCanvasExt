@@ -108,25 +108,25 @@ Before any code is written, the AI can produce a plan for you to review: affecte
 - **What you see:** the canvas, the chat participant and the Kanban board, all inside VS Code.
 - **What does the work:** a workflow engine that runs the guided steps, an artifact store that checks every document against a schema, and an agent runner that manages branches, tests, budgets and approvals.
 - **Where it lives:** plain files in `.agileagentcanvas-context/` in your repository, plus normal git branches for code changes.
-- **What it connects to:** the AI model you pick for drafting, and the coding agent you already use for building.
+- **What it connects to:** the tools already installed here: VS Code's language models for chat, and your agent CLI for the board. It keeps no API keys.
 
-## Choose your AI model
+## Your AI, your setup
 
-Set `agileagentcanvas.aiProvider` in Settings. The default, `auto`, picks the best one available.
+Agile Agent Canvas keeps no API keys. It uses what is already installed on your machine, and each tool uses its own sign-in, subscription or key:
 
-| Provider | Setup |
+| Where | Uses |
 |---|---|
-| **GitHub Copilot** | Works through the VS Code language model API. Nothing to configure. |
-| **OpenAI**, **Anthropic**, **Gemini** | Run **Set AI API Key**. Keys are stored in your OS keychain, never in settings. |
-| **Ollama** | Set `agileagentcanvas.baseUrl` to your local server, for example `http://localhost:11434`. |
-| **Antigravity**, **Oh My Pi** | Route through those tools' own chat. |
+| **The board's agents**, Build with AI, plans, graphify, goal splits | The agent CLI picked in the board's agent chip: Claude Code, Codex, OpenCode, Pi, Gemini CLI and others from the table above. |
+| **Chat** (`@agileagentcanvas`) | A VS Code language model, such as GitHub Copilot. Antigravity and Oh My Pi route through their own chat. |
+
+`agileagentcanvas.aiProvider` picks the chat source (`auto`, `copilot`, `antigravity`, `omp`).
 
 `agileagentcanvas.chatProvider` chooses which chat tool the canvas buttons open (Copilot, Claude, Cursor, Windsurf, Codex, Aider, OpenCode and others).
 
 ## Requirements
 
 - VS Code 1.93 or later.
-- For AI features: GitHub Copilot, an API key for OpenAI, Anthropic or Gemini, or a local Ollama server.
+- For AI features: an agent CLI from the table above, or GitHub Copilot (or another VS Code language model). No API key is set in the extension.
 - For the Kanban board: at least one coding agent CLI from the table above, or GitHub Copilot.
 - Optional, for the code knowledge graph: Python 3.10 or later. The extension offers to install graphify for you.
 
@@ -138,7 +138,7 @@ Set `agileagentcanvas.aiProvider` in Settings. The default, `auto`, picks the be
 | Setting | Default | Purpose |
 |---|---|---|
 | `agileagentcanvas.outputFolder` | `.agileagentcanvas-context` | Where artifacts are written |
-| `agileagentcanvas.aiProvider` | `auto` | AI model provider |
+| `agileagentcanvas.aiProvider` | `auto` | Chat source: a VS Code language model, Antigravity or OMP |
 | `agileagentcanvas.chatProvider` | `auto` | Chat tool the canvas actions open |
 | `agileagentcanvas.agents.harness` | `auto` | Coding agent that runs board steps |
 | `agileagentcanvas.agents.permissionPosture` | `sandboxed` | What agents may do without asking |
@@ -159,7 +159,6 @@ Run these from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
 - **Open Visual Canvas**
 - **New Project** / **Load Existing Project** / **Switch Project**
 - **Check Agent Harnesses** / **Stop All Agents** / **Show Agent Run History**
-- **Set AI API Key**
 - **Generate Visual Plan** / **Open Visual Plan**
 - **Install Framework to IDE**
 - **Fetch from Jira** / **Set Jira API Token**

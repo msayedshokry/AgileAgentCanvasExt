@@ -37,10 +37,10 @@ describe('the metadata the epics schema requires', () => {
 });
 
 describe("converting with the board's agent", () => {
-  it('asks for the epics schema under the convert-to-json workflow and says who converted', async () => {
+  it('asks for JSON under the convert-to-json workflow and says who converted', async () => {
     vi.mocked(askBoardModel).mockResolvedValueOnce({ ok: true, text: JSON.stringify(doc), via: 'Claude Code' });
     expect(await convertWithBoardAgent('Convert', token)).toMatchObject({ ok: true, data: { content: doc.content }, via: 'Claude Code' });
-    expect(vi.mocked(askBoardModel).mock.calls[0][1]).toMatchObject({ workflowId: 'convert-to-json', artifactType: 'epics' });
+    expect(vi.mocked(askBoardModel).mock.calls[0][1]).toMatchObject({ workflowId: 'convert-to-json', json: true });
   });
 
   it("passes on the agent's error, and marks when there is no agent or model", async () => {

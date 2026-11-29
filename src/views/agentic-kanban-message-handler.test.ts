@@ -19,7 +19,6 @@ vi.mock('../workflow/visual-plan-service', () => ({
     addComment: vi.fn(),
     approve: vi.fn(),
     requestChanges: vi.fn(),
-    fillPendingPlan: vi.fn(),
   },
 }));
 
@@ -55,8 +54,6 @@ vi.mock('../workflow/harness/one-off-runs', () => ({
   budgetBlockReason: vi.fn(() => undefined),
   recordOneOffRun: vi.fn(),
 }));
-// The selected model: none by default (Copilot Chat path); an API provider in one test.
-vi.mock('../chat/ai-provider', () => ({ selectModel: vi.fn(async () => null) }));
 vi.mock('../commands/chat-bridge', () => ({
   getSelectedProvider: vi.fn(() => 'claude'),
   openChatWithResult: vi.fn(async () => ({ ok: true, provider: 'claude', usedTerminal: true, fallback: 'none' })),
@@ -67,7 +64,6 @@ import { VISUAL_PLAN_DISABLED_MESSAGE } from '../utils/visual-plan-config';
 import { getTraceRecorder } from '../trace/trace-recorder';
 import { visualPlanService } from '../workflow/visual-plan-service';
 import { openChatWithResult } from '../commands/chat-bridge';
-import { selectModel } from '../chat/ai-provider';
 import { visualPlanStore } from '../state/visual-plan-store';
 import { resolveBoardHarness } from '../workflow/harness/board-harness';
 import { runPlanAgent, stopPlanAgent, getPlanProgress, setPlanProgress, clearPlanProgress } from '../workflow/visual-plan-runner';
@@ -627,38 +623,6 @@ describe('handleAgenticKanbanMessage — visualPlan:generate config gate', () =>
     await handleAgenticKanbanMessage({ type: 'visualPlan:generate', goal: 'c' }, mockStore, mockUri, mockWebview);
     expect(getPlanProgress('plan-chat')).toMatchObject({ agent: 'Copilot Chat', stoppable: false });
     clearPlanProgress('plan-chat');
-  });
-
-  it('has an API provider write the plan here, stoppable, and records the run', async () => {
-    setVisualPlanEnabled(true);
-    vi.mocked(selectModel).mockResolvedValueOnce({ provider: 'anthropic', label: 'Claude (API)' } as never);
-    vi.mocked(visualPlanService.createPendingPlan).mockResolvedValue({ id: 'plan-api', title: 'a', goal: 'a', status: 'generating', createdAt: 1, updatedAt: 1, sections: [], comments: [] });
-    let seenProgress: unknown;
-    vi.mocked(visualPlanService.fillPendingPlan).mockImplementation(async () => {
-      seenProgress = getPlanProgress('plan-api');
-      return { kind: 'written' };
-    });
-    await handleAgenticKanbanMessage({ type: 'visualPlan:generate', goal: 'a' }, mockStore, mockUri, mockWebview);
-    await vi.waitFor(() => expect(recordOneOffRun).toHaveBeenCalledWith('/ws/.agileagentcanvas-context', expect.objectContaining({
-      workflowId: 'visual-plan', artifactId: 'plan-api', harness: 'vscode-lm', verdict: 'COMPLETED', costRecorded: true,
-    })));
-    expect(openChatWithResult).not.toHaveBeenCalled();
-    expect(vi.mocked(visualPlanService.fillPendingPlan).mock.calls[0][1]).toMatchObject({ goal: 'a' });
-    expect(seenProgress).toMatchObject({ agent: 'Claude (API)', stoppable: true });
-    expect(getPlanProgress('plan-api')).toBeUndefined();
-  });
-
-  it("fails the plan with the model's error", async () => {
-    setVisualPlanEnabled(true);
-    vi.mocked(selectModel).mockResolvedValueOnce({ provider: 'openai', label: 'GPT (API)' } as never);
-    const stub = { id: 'plan-api2', title: 'a', goal: 'a', status: 'generating' as const, createdAt: 1, updatedAt: 1, sections: [], comments: [] };
-    vi.mocked(visualPlanService.createPendingPlan).mockResolvedValue(stub);
-    vi.mocked(visualPlanStore.get).mockReturnValue(stub);
-    vi.mocked(visualPlanService.fillPendingPlan).mockResolvedValue({ kind: 'failed', error: '401 invalid key' });
-    await handleAgenticKanbanMessage({ type: 'visualPlan:generate', goal: 'a' }, mockStore, mockUri, mockWebview);
-    await vi.waitFor(() => expect(visualPlanStore.save).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'plan-api2', status: 'failed', error: 'GPT (API) could not write the plan: 401 invalid key',
-    })));
   });
 
   it('records a Copilot Chat plan in run history once its file arrives', async () => {

@@ -160,7 +160,7 @@ export class AgileAgentCanvasChatParticipant {
     }
 
     /**
-     * Get an available language model (supports Copilot, OpenAI, Anthropic, Gemini, Ollama, Antigravity).
+     * Get an available language model: a VS Code one (Copilot or another installed), Antigravity or OMP.
      */
     private async getModel(): Promise<BmadModel | null> {
         return selectModel();
@@ -311,7 +311,7 @@ export class AgileAgentCanvasChatParticipant {
                 return { metadata: { command: 'error' } };
             }
         } else {
-            // Direct API providers — text-only streaming (no tool support yet)
+            // Antigravity / OMP — text-only streaming (they work in their own host)
             try {
                 const messages: ChatMessage[] = [
                     { role: 'system', content: systemPrompt + outputFormatHint + workflowResumeHint },
@@ -1485,7 +1485,7 @@ ${PONYTAIL_HEURISTICS}
                     messages.push(vscode.LanguageModelChatMessage.User(toolResultParts));
                 }
             } else {
-                // Direct API / Antigravity path — text-only streaming (no tool support yet)
+                // Antigravity / OMP path — text-only streaming (they work in their own host)
                 const chatMessages: ChatMessage[] = [
                     { role: 'system', content: continuePreamble },
                     { role: 'user', content: continuePrompt }
