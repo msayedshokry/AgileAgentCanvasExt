@@ -1566,6 +1566,11 @@
             "default": false,
             "description": "Experimental. Block a story from moving to ready-for-dev or beyond unless its parent epic is past draft/backlog, its requirement references exist, and (for in-progress and beyond) every story blocking it is done."
           },
+          "agileagentcanvas.harness.schedulerFollowsProcess": {
+            "type": "boolean",
+            "default": true,
+            "description": "The auto scheduler only starts a story whose epic is past draft/backlog and whose blockers are all done, so agents are not spent on work the process says must wait."
+          },
           "agileagentcanvas.harness.doneRequiresValidation": {
             "type": "boolean",
             "default": false,

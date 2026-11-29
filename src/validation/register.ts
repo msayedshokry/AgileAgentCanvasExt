@@ -4,7 +4,7 @@
 // • Command "Validate Project": refresh + summary.
 // • Command "Install Validation Pre-commit Hook": blocks commits with errors.
 // • Next Up view: what the process says to do next (next-up-view.ts).
-// • Auto scheduler only starts stories whose prerequisites are met (scheduler-gate.ts).
+// • Auto scheduler only starts stories whose prerequisites are met (scheduler-gate.ts, on by default).
 // • Quick fixes on findings: remove a broken reference, create a test case (quick-fixes.ts).
 // • Rule severities from `agileagentcanvas.validation.rules` (vscode-config.ts).
 // • On activation, an installed hook's launcher is pointed at this version

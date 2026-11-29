@@ -148,7 +148,7 @@ Because the process is fixed, "what should happen next?" is a query too: `aac qu
 
 The **aac-tester** skill closes the loop: it runs validation, writes the missing test cases (expected behaviour plus each boundary or failure the requirement names), and repeats until no requirement is left untested.
 
-Two opt-in gates use the same checks on the Kanban board: `agileagentcanvas.harness.relationalGuards` (a story can't be committed while its epic is draft, or started while a blocker isn't done; the auto scheduler also skips such stories) and `agileagentcanvas.harness.doneRequiresValidation` (a story can't be done while it has errors, an untested requirement, or a failing test). A blocked move says why.
+Two opt-in gates use the same checks on the Kanban board: `agileagentcanvas.harness.relationalGuards` (a story can't be committed while its epic is draft, or started while a blocker isn't done) and `agileagentcanvas.harness.doneRequiresValidation` (a story can't be done while it has errors, an untested requirement, or a failing test). A blocked move says why. The auto scheduler follows the same order without opting in: it never starts a story whose epic is still draft or whose blocker isn't done (`agileagentcanvas.harness.schedulerFollowsProcess`, on by default).
 
 ## Requirements
 
@@ -174,7 +174,8 @@ Two opt-in gates use the same checks on the Kanban board: `agileagentcanvas.harn
 | `agileagentcanvas.graphify.pythonPath` | `python` | Python to use if it isn't on PATH |
 | `agileagentcanvas.validation.showInProblems` | `true` | Show project-validation findings in the Problems panel |
 | `agileagentcanvas.validation.rules` | `{}` | Severity per validation rule: `error`, `warning` or `off` |
-| `agileagentcanvas.harness.relationalGuards` | `false` | Block story moves (and scheduler starts) that break epic/blocker order |
+| `agileagentcanvas.harness.relationalGuards` | `false` | Block story moves that break epic/blocker order |
+| `agileagentcanvas.harness.schedulerFollowsProcess` | `true` | Auto scheduler skips stories whose epic is draft or blocker unfinished |
 | `agileagentcanvas.harness.doneRequiresValidation` | `false` | Block Done while a story has errors, untested requirements or failing tests |
 
 All settings are under **Settings → Extensions → Agile Agent Canvas**.

@@ -12,7 +12,7 @@ Validation now checks test results, links stories to code and architecture decis
 - **Test results count.** Failing test cases are flagged (`failing-test-case`), and so are requirements whose tests have not passed yet (`unproven-requirement`). Next-up gains "fix the failure" (dev) and "run the tests" (tester), and the Done gate blocks a story while one of its tests fails.
 - **Code links.** A done story that lists no changed files is flagged (`done-story-without-code`), and so is a listed file that is not in the workspace (`missing-code-file`). A trace now ends in the files that implement a requirement.
 - **Architecture decisions.** Decisions can name the requirements they address (`relatedRequirements`), which traces show and validation checks. `nfr-without-decision` flags NFRs that no decision addresses; it is off by default. The architecture skill now records these links.
-- **Scheduler.** With `harness.relationalGuards` on, the auto scheduler skips stories whose epic is still draft or whose blocker isn't done.
+- **Scheduler.** The auto scheduler skips stories whose epic is still draft or whose blocker isn't done. It is on by default; turn it off with `harness.schedulerFollowsProcess`.
 - **Quick fixes.** From the Problems panel, remove a broken reference or create a draft test case for an untested requirement.
 - **Rule severities.** `agileagentcanvas.validation.rules` sets each rule to `error`, `warning` or `off`. The bundled `aac` command-line tool and the pre-commit hook read the same setting.
 - New query `unproven-requirements`, and a new `architect` role for next-up.
