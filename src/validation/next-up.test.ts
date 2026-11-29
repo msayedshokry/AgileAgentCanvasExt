@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import type { BmadArtifacts } from '../types';
 import { buildProjectIndex } from './project-index';
-import { nextUp, PROCESS_STEPS } from './next-up';
+import { mayStartStory, nextUp, PROCESS_STEPS } from './next-up';
 
 type Loose = Record<string, unknown>;
 const ac = [{ id: 'AC-1' }];
@@ -38,18 +38,18 @@ describe('nextUp', () => {
         ] },
         { id: 'EPIC-2', title: 'Empty', status: 'draft', stories: [] },
       ],
-      testCases: [{ id: 'TC-1', title: 'Order two', relatedRequirements: ['FR-1'] }, { id: 'TC-2', title: 'Loose' }],
+      testCases: [{ id: 'TC-1', title: 'Order two', status: 'passed', relatedRequirements: ['FR-1'] }, { id: 'TC-2', title: 'Loose' }],
     });
     expect(rows(state)).toEqual([
       '1 pm fix the model S-1.3',
-      '2 pm plan the delivery FR-2',
-      '3 pm split into stories EPIC-2',
-      '4 analyst write acceptance criteria S-1.3',
-      '5 tester design the tests FR-2',
-      '5 tester design the tests FR-3',
-      '6 tester link the test TC-2',
-      '7 dev implement S-1.1',
-      '8 reviewer review S-1.2',
+      '3 pm plan the delivery FR-2',
+      '5 pm split into stories EPIC-2',
+      '6 analyst write acceptance criteria S-1.3',
+      '7 tester design the tests FR-2',
+      '7 tester design the tests FR-3',
+      '9 tester link the test TC-2',
+      '10 dev implement S-1.1',
+      '11 reviewer review S-1.2',
     ]);
   });
 
@@ -65,7 +65,7 @@ describe('nextUp', () => {
           { id: 'S-2.1', title: 'Under draft epic', status: 'ready-for-dev', acceptanceCriteria: ac },
         ] },
       ],
-      testCases: [{ id: 'TC-1', title: 'T', relatedRequirements: ['FR-1'] }],
+      testCases: [{ id: 'TC-1', title: 'T', status: 'passed', relatedRequirements: ['FR-1'] }],
     });
     expect(rows(state).filter(r => r.includes(' implement '))).toEqual([]);
   });
@@ -77,20 +77,79 @@ describe('nextUp', () => {
         { id: 'S-1.1', title: 'Ready', status: 'ready-for-dev', acceptanceCriteria: ac },
       ] }],
     });
-    expect(rows(state, 'tester')).toEqual(['5 tester design the tests FR-1']);
-    expect(rows(state, 'dev')).toEqual(['7 dev implement S-1.1']);
+    expect(rows(state, 'tester')).toEqual(['7 tester design the tests FR-1']);
+    expect(rows(state, 'dev')).toEqual(['10 dev implement S-1.1']);
   });
 
   it('carries the title and a hint saying what to do', () => {
     const state = project({ functional: [{ id: 'FR-1', title: 'Order' }] });
     const [first] = nextUp(buildProjectIndex(state), {});
-    expect(first).toMatchObject({ rank: 2, role: 'pm', gap: 'plan the delivery', id: 'FR-1', title: 'Order' });
+    expect(first).toMatchObject({ rank: 3, role: 'pm', gap: 'plan the delivery', id: 'FR-1', title: 'Order' });
     expect(first.hint.length).toBeGreaterThan(0);
+  });
+
+  it('sends failing tests to dev first, unrun tests to the tester, and done-without-code back to dev', () => {
+    const state = project({
+      functional: [{ id: 'FR-1', title: 'A' }, { id: 'FR-2', title: 'B' }],
+      epics: [{ id: 'EPIC-1', title: 'E', status: 'in-progress', functionalRequirements: ['FR-1', 'FR-2'], stories: [
+        { id: 'S-1.1', title: 'Shipped', status: 'done', acceptanceCriteria: ac },
+      ] }],
+      testCases: [
+        { id: 'TC-1', title: 'Red', status: 'failed', relatedRequirements: ['FR-1'] },
+        { id: 'TC-2', title: 'Not run', status: 'ready', relatedRequirements: ['FR-2'] },
+      ],
+    });
+    expect(rows(state)).toEqual([
+      '2 dev fix the failure TC-1',
+      '8 tester run the tests FR-2', // FR-1 is unproven too, but its failing test comes first
+      '12 dev record the code S-1.1',
+    ]);
+  });
+
+  it('asks the architect for NFRs without a decision only when that rule is on', () => {
+    const state = {
+      ...project({ epics: [{ id: 'EPIC-1', title: 'E', status: 'in-progress', nonFunctionalRequirements: ['NFR-1'], stories: [{ id: 'S-1.1', title: 'S', status: 'draft', acceptanceCriteria: ac }] }] }),
+      requirements: { functional: [], nonFunctional: [{ id: 'NFR-1', title: 'Fast', verificationMethod: 'analysis' }], additional: [] },
+    } as unknown as BmadArtifacts;
+    const index = buildProjectIndex(state);
+    expect(nextUp(index).map(r => r.gap)).not.toContain('decide the architecture');
+    expect(nextUp(index, { config: { rules: { 'nfr-without-decision': 'warning' } } }).map(r => `${r.rank} ${r.role} ${r.id}`))
+      .toEqual(['4 architect NFR-1']);
+  });
+
+  it('drops a step when the project turns its rule off, and does not repeat raised rules as model errors', () => {
+    const state = project({ functional: [{ id: 'FR-1', title: 'Order' }] });
+    const index = buildProjectIndex(state);
+    expect(nextUp(index, { config: { rules: { 'unimplemented-requirement': 'off' } } }).map(r => r.gap)).toEqual(['design the tests']);
+    expect(nextUp(index, { config: { rules: { 'unimplemented-requirement': 'error' } } }).map(r => `${r.rank} ${r.gap}`))
+      .toEqual(['3 plan the delivery', '7 design the tests']);
   });
 
   it('defines the process in one ordered table with unique ranks per gap', () => {
     const ranks = PROCESS_STEPS.map(s => s.rank);
     expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
     expect(new Set(PROCESS_STEPS.map(s => s.gap)).size).toBe(PROCESS_STEPS.length);
+  });
+});
+
+describe('mayStartStory', () => {
+  const state = project({
+    epics: [
+      { id: 'EPIC-1', title: 'E', status: 'in-progress', stories: [
+        { id: 'S-1.1', title: 'Blocker', status: 'in-progress', acceptanceCriteria: ac },
+        { id: 'S-1.2', title: 'Blocked', status: 'ready-for-dev', acceptanceCriteria: ac, dependencies: { blockedBy: ['S-1.1'] } },
+        { id: 'S-1.3', title: 'Free', status: 'ready-for-dev', acceptanceCriteria: ac },
+      ] },
+      { id: 'EPIC-2', title: 'Draft', status: 'draft', stories: [{ id: 'S-2.1', title: 'Early', status: 'ready-for-dev', acceptanceCriteria: ac }] },
+    ],
+  });
+  const index = buildProjectIndex(state);
+
+  it('holds back stories with an unfinished blocker or a draft epic', () => {
+    expect(['S-1.2', 'S-1.3', '1.3', 'S-2.1'].map(id => mayStartStory(index, id))).toEqual([false, true, true, false]);
+  });
+
+  it('leaves ids the project does not know to the caller', () => {
+    expect(mayStartStory(index, 'STORY-99')).toBe(true);
   });
 });

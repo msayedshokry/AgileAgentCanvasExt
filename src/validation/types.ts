@@ -1,6 +1,8 @@
 // ─── Project validation: shared types ───────────────────────────────────────
 
 export type FindingSeverity = 'error' | 'warning';
+/** A rule's configured severity; `off` drops its findings. */
+export type RuleSetting = FindingSeverity | 'off';
 
 export type ValidationRuleId =
   | 'duplicate-id'
@@ -10,9 +12,14 @@ export type ValidationRuleId =
   | 'unimplemented-requirement'
   | 'epic-without-stories'
   | 'story-without-acceptance-criteria'
-  | 'orphan-test-case';
+  | 'orphan-test-case'
+  | 'failing-test-case'
+  | 'unproven-requirement'
+  | 'done-story-without-code'
+  | 'missing-code-file'
+  | 'nfr-without-decision';
 
-export type ArtifactKind = 'requirement' | 'epic' | 'story' | 'test-case';
+export type ArtifactKind = 'requirement' | 'epic' | 'story' | 'test-case' | 'decision';
 
 /** One problem found in the project's artifacts. */
 export interface ValidationFinding {
@@ -24,21 +31,23 @@ export interface ValidationFinding {
   message: string;
   /** What to do about it, phrased for a person or an agent. */
   hint: string;
+  /** For a broken reference: the field holding it and the missing id. */
+  ref?: { field: string; target: string };
 }
 
 export interface ValidationReport {
   /** Errors first, then warnings, each in rule order. */
   findings: ValidationFinding[];
   counts: Record<FindingSeverity, number>;
-  /** Requirements + epics + stories + test cases that were checked. */
+  /** Requirements + epics + stories + test cases + decisions that were checked. */
   artifactCount: number;
 }
 
-/** One row of a trace: an element reachable from the traced one. */
+/** One row of a trace: an element reachable from the traced one (or a file a story changed). */
 export interface TraceRow {
   direction: 'upstream' | 'downstream';
   id: string;
-  type: ArtifactKind;
+  type: ArtifactKind | 'file';
   status: string;
   title: string;
 }

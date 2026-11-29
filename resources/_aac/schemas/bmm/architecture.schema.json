@@ -467,6 +467,13 @@
                   }
                 }
               },
+              "relatedRequirements": {
+                "type": "array",
+                "description": "Ids of the requirements this decision addresses (e.g. NFR-2, FR-4), so the decision traces to them",
+                "items": {
+                  "type": "string"
+                }
+              },
               "relatedDecisions": {
                 "type": "array",
                 "description": "Related ADR IDs",

@@ -4,8 +4,9 @@ import { describe, it, expect } from 'vitest';
 import type { BmadArtifacts } from '../types';
 import type { EvaluationContext } from '../harness/policy-engine';
 import { createDoneGatePolicy } from './done-gate';
+import { setValidationConfig } from './config';
 
-function state(overrides: { testReqs?: string[]; storyRefs?: string[] } = {}): BmadArtifacts {
+function state(overrides: { testReqs?: string[]; storyRefs?: string[]; testStatus?: string } = {}): BmadArtifacts {
   return {
     projectName: 'T',
     currentStep: 'vision',
@@ -14,7 +15,7 @@ function state(overrides: { testReqs?: string[]; storyRefs?: string[] } = {}): B
       id: 'EPIC-1', title: 'E', status: 'in-progress', functionalRequirements: ['FR-1', 'FR-2'],
       stories: [{ id: 'S-1.1', title: 'Place order', status: 'review', acceptanceCriteria: [{ id: 'AC-1' }], requirementRefs: overrides.storyRefs ?? ['FR-1'] }],
     }],
-    testCases: [{ id: 'TC-1', title: 'T', relatedRequirements: overrides.testReqs ?? ['FR-1'] }],
+    testCases: [{ id: 'TC-1', title: 'T', status: overrides.testStatus ?? 'passed', relatedRequirements: overrides.testReqs ?? ['FR-1'] }],
   } as unknown as BmadArtifacts;
 }
 
@@ -76,6 +77,21 @@ describe('createDoneGatePolicy', () => {
   it('only applies to moves into done/complete', async () => {
     expect(await policy.evaluate(ctx(state({ storyRefs: ['FR-2'] }), 'review', 'in-progress'))).toBeNull();
     expect(await policy.evaluate(ctx(state({ storyRefs: ['FR-2'] }), 'complete'))).not.toBeNull();
+  });
+
+  it('blocks Done while a test of the story or its requirements is failing', async () => {
+    expect(await policy.evaluate(ctx(state({ testStatus: 'failed' })))).toEqual(['Test case TC-1 ("T") is failing']);
+  });
+
+  it('skips a check whose rule the project turned off, and blocks on rules raised to error', async () => {
+    setValidationConfig({ rules: { 'failing-test-case': 'off', 'unverified-requirement': 'off' } });
+    try {
+      expect(await policy.evaluate(ctx(state({ testStatus: 'failed', storyRefs: ['FR-1', 'FR-2'] })))).toBeNull();
+      setValidationConfig({ rules: { 'done-story-without-code': 'error' } });
+      expect(await policy.evaluate(ctx(state()))).toEqual(['Story "Place order" is done but lists no changed files']);
+    } finally {
+      setValidationConfig({});
+    }
   });
 
   it('passes when disabled or when there is no project state', async () => {

@@ -1769,6 +1769,8 @@ export interface ArchitectureDecision {
         cons?: string[];
         rejectionReason?: string;
     }[];
+    /** Ids of the requirements this decision addresses. */
+    relatedRequirements?: string[];
     relatedDecisions?: string[];
     supersedes?: string;
     supersededBy?: string;

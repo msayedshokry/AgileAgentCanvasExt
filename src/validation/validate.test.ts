@@ -33,7 +33,7 @@ function cleanProject(overrides: { story?: Loose; epic?: Loose; req?: Loose; tes
       stories: [{ id: 'S-1.1', title: 'Place order', status: 'in-progress', acceptanceCriteria: ac, requirementRefs: ['FR-1'], ...overrides.story }],
       ...overrides.epic,
     }],
-    testCases: [{ id: 'TC-1', title: 'Order two products', status: 'draft', relatedRequirements: ['FR-1'], storyId: 'S-1.1', ...overrides.test }],
+    testCases: [{ id: 'TC-1', title: 'Order two products', status: 'passed', relatedRequirements: ['FR-1'], storyId: 'S-1.1', ...overrides.test }],
   });
 }
 
@@ -120,7 +120,7 @@ describe('validateProject', () => {
         { id: 'EPIC-1', title: 'E', status: 'draft', functionalRequirements: ['FR-1'], stories: [{ id: 'S-1.1', title: 'A', status: 'draft' }] },
         { id: 'EPIC-2', title: 'Empty', status: 'draft', stories: [] },
       ],
-      testCases: [{ id: 'TC-1', title: 'T', relatedRequirements: ['FR-1'] }, { id: 'TC-2', title: 'Loose' }],
+      testCases: [{ id: 'TC-1', title: 'T', status: 'passed', relatedRequirements: ['FR-1'] }, { id: 'TC-2', title: 'Loose' }],
     });
     expect(ruleIds(state)).toEqual([
       'warning:epic-without-stories:EPIC-2',

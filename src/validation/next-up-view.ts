@@ -1,0 +1,134 @@
+// ─── Next Up view (sidebar) ─────────────────────────────────────────────────
+// What the process says to do next, grouped by step: the same answer as
+// `aac query next-up` and the agileagentcanvas_validation_query tool.
+// Click a row to open the artifact where it is defined; filter by role from
+// the view's title bar.
+
+import * as vscode from 'vscode';
+import type { ArtifactStore } from '../state/artifact-store';
+import { createLogger } from '../utils/logger';
+import { errMsg } from '../utils/error';
+import { buildProjectIndex } from './project-index';
+import { groupByStep, nextUp, PROCESS_ROLES } from './next-up';
+import type { NextUpGroup, NextUpRow, ProcessRole } from './next-up';
+import { openArtifactSource } from './artifact-files';
+import type { OutputUriGetter } from './artifact-files';
+import type { ArtifactKind } from './types';
+
+const logger = createLogger('validation');
+const VIEW_ID = 'agileagentcanvas.nextUp';
+const REFRESH_DEBOUNCE_MS = 1000;
+const ALL_ROLES = 'All roles';
+
+type Node = { kind: 'step'; group: NextUpGroup } | { kind: 'row'; row: NextUpRow };
+
+const KIND_ICONS: Record<ArtifactKind, string> = {
+  requirement: 'checklist',
+  epic: 'layers',
+  story: 'book',
+  'test-case': 'beaker',
+  decision: 'law',
+};
+
+class NextUpProvider implements vscode.TreeDataProvider<Node>, vscode.Disposable {
+  private readonly changed = new vscode.EventEmitter<void>();
+  readonly onDidChangeTreeData = this.changed.event;
+  private groups: NextUpGroup[] = [];
+  role: ProcessRole | undefined;
+
+  constructor(private readonly store: ArtifactStore) {}
+
+  dispose(): void {
+    this.changed.dispose();
+  }
+
+  /** Recompute; returns the number of waiting items. */
+  reload(): number {
+    try {
+      const index = buildProjectIndex(this.store.getState());
+      this.groups = groupByStep(nextUp(index, { role: this.role }));
+    } catch (err) {
+      logger.warn(`[validation] Next Up failed: ${errMsg(err)}`);
+      this.groups = [];
+    }
+    this.changed.fire();
+    return this.groups.reduce((n, g) => n + g.rows.length, 0);
+  }
+
+  getTreeItem(node: Node): vscode.TreeItem {
+    if (node.kind === 'step') {
+      const { group } = node;
+      const roles = [...new Set(group.rows.map(r => r.role))].join(', ');
+      const item = new vscode.TreeItem(`${group.rank}. ${capitalize(group.gap)}`, vscode.TreeItemCollapsibleState.Expanded);
+      item.description = `${roles} · ${group.rows.length}`;
+      item.contextValue = 'nextUpStep';
+      return item;
+    }
+    const { row } = node;
+    const item = new vscode.TreeItem(row.id, vscode.TreeItemCollapsibleState.None);
+    item.description = row.title;
+    // Plain text: titles and hints come from artifact data, which must not render links or images.
+    item.tooltip = `${row.id} ${row.title}\n\n${row.role} — ${row.gap}\n\n${row.hint}`;
+    item.iconPath = new vscode.ThemeIcon((row.kind && KIND_ICONS[row.kind]) || 'circle-outline');
+    item.contextValue = 'nextUpRow';
+    item.command = { command: 'agileagentcanvas.nextUp.open', title: 'Open', arguments: [row.id] };
+    return item;
+  }
+
+  getChildren(node?: Node): Node[] {
+    if (!node) return this.groups.map(group => ({ kind: 'step', group }));
+    return node.kind === 'step' ? node.group.rows.map(row => ({ kind: 'row', row })) : [];
+  }
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function registerNextUpView(context: vscode.ExtensionContext, store: ArtifactStore, outputUri: OutputUriGetter): void {
+  const provider = new NextUpProvider(store);
+  const view = vscode.window.createTreeView(VIEW_ID, { treeDataProvider: provider });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const reload = () => {
+    const count = provider.reload();
+    view.message = count ? undefined : provider.role
+      ? `Nothing waiting on the ${provider.role}.`
+      : 'Nothing waiting: every step of the process is clear.';
+    view.description = provider.role;
+    view.badge = count ? { value: count, tooltip: `${count} item${count === 1 ? '' : 's'} waiting` } : undefined;
+  };
+  const scheduleReload = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(reload, REFRESH_DEBOUNCE_MS);
+  };
+
+  context.subscriptions.push(
+    view,
+    provider,
+    { dispose: () => { if (timer) clearTimeout(timer); } },
+    store.onDidChangeArtifacts(scheduleReload),
+    vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration('agileagentcanvas.validation') || e.affectsConfiguration('agileagentcanvas.outputFolder')) scheduleReload();
+    }),
+    vscode.commands.registerCommand('agileagentcanvas.nextUp.refresh', reload),
+    vscode.commands.registerCommand('agileagentcanvas.nextUp.filterRole', async () => {
+      const picked = await vscode.window.showQuickPick([ALL_ROLES, ...PROCESS_ROLES], {
+        title: 'Next Up: show one role’s work',
+        placeHolder: provider.role ?? ALL_ROLES,
+      });
+      if (!picked) return;
+      provider.role = picked === ALL_ROLES ? undefined : picked as ProcessRole;
+      reload();
+    }),
+    vscode.commands.registerCommand('agileagentcanvas.nextUp.open', async (id: unknown) => {
+      if (typeof id !== 'string' || !id) return;
+      const opened = await openArtifactSource(outputUri, id).catch((err: unknown) => {
+        logger.warn(`[validation] Could not open ${id}: ${errMsg(err)}`);
+        return false;
+      });
+      if (!opened) void vscode.window.showInformationMessage(`Could not find where ${id} is defined in the artifacts folder.`);
+    }),
+  );
+  reload();
+}

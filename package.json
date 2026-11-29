@@ -653,7 +653,12 @@
                 "unimplemented-requirement",
                 "epic-without-stories",
                 "story-without-acceptance-criteria",
-                "orphan-test-case"
+                "orphan-test-case",
+                "failing-test-case",
+                "unproven-requirement",
+                "done-story-without-code",
+                "missing-code-file",
+                "nfr-without-decision"
               ],
               "description": "Only return findings of this rule"
             },
@@ -668,7 +673,7 @@
       {
         "name": "agileagentcanvas_trace",
         "displayName": "Agile Agent Canvas Trace Element",
-        "modelDescription": "Trace a requirement, epic, story or test case through the project: upstream lists everything it traces to (e.g. a test case → its story, epic and requirements), downstream lists everything that traces to it (e.g. a requirement → the epics, stories and test cases that implement or verify it), transitively. Accepts short story/epic ids such as \"1.1\" or \"1\".",
+        "modelDescription": "Trace a requirement, epic, story, test case or architecture decision through the project: upstream lists everything it traces to (e.g. a test case → its story, epic and requirements), downstream lists everything that traces to it (e.g. a requirement → the epics, stories, test cases and decisions that implement, verify or address it, then the files those stories changed, as rows of type \"file\"), transitively. Accepts short story/epic ids such as \"1.1\" or \"1\".",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -685,7 +690,7 @@
       {
         "name": "agileagentcanvas_validation_query",
         "displayName": "Agile Agent Canvas Validation Query",
-        "modelDescription": "Run a named query over the project. \"next-up\": what the development process says to do next — every element waiting on a step, ranked by the step's place in the process (fix the model, plan the delivery, split into stories, write acceptance criteria, design the tests, link the test, implement, review), with the role that does it and a hint; pass role to get only that role's work. \"unverified-requirements\": active requirements verified by test (or with no verification method) that no test case verifies — write test cases for these. \"unimplemented-requirements\": active requirements that no epic or story implements — add them to an epic or story.",
+        "modelDescription": "Run a named query over the project. \"next-up\": what the development process says to do next — every element waiting on a step, ranked by the step's place in the process (fix the model, fix the failure, plan the delivery, decide the architecture, split into stories, write acceptance criteria, design the tests, run the tests, link the test, implement, review, record the code, fix the code links), with the role that does it and a hint; pass role to get only that role's work. \"unverified-requirements\": active requirements verified by test (or with no verification method) that no test case verifies — write test cases for these. \"unproven-requirements\": requirements that have test cases, none of which has passed — run them and record the result. \"unimplemented-requirements\": active requirements that no epic or story implements — add them to an epic or story.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -694,6 +699,7 @@
               "enum": [
                 "next-up",
                 "unverified-requirements",
+                "unproven-requirements",
                 "unimplemented-requirements"
               ],
               "description": "Query to run"
@@ -703,6 +709,7 @@
               "enum": [
                 "analyst",
                 "pm",
+                "architect",
                 "tester",
                 "dev",
                 "reviewer"
@@ -962,6 +969,28 @@
         "icon": "$(checklist)"
       },
       {
+        "command": "agileagentcanvas.nextUp.refresh",
+        "title": "Agile Agent Canvas: Refresh Next Up",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "agileagentcanvas.nextUp.filterRole",
+        "title": "Agile Agent Canvas: Next Up for One Role",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "agileagentcanvas.nextUp.open",
+        "title": "Open Artifact"
+      },
+      {
+        "command": "agileagentcanvas.validation.removeReference",
+        "title": "Remove Broken Reference"
+      },
+      {
+        "command": "agileagentcanvas.validation.createTestCase",
+        "title": "Create Draft Test Case for Requirement"
+      },
+      {
         "command": "agileagentcanvas.installValidationHook",
         "title": "Agile Agent Canvas: Install Validation Pre-commit Hook"
       },
@@ -1204,6 +1233,11 @@
           "type": "tree"
         },
         {
+          "id": "agileagentcanvas.nextUp",
+          "name": "Next Up",
+          "type": "tree"
+        },
+        {
           "id": "agileagentcanvas.wizardSteps",
           "name": "Workflow Progress",
           "type": "tree"
@@ -1222,7 +1256,31 @@
       ]
     },
     "menus": {
+      "commandPalette": [
+        {
+          "command": "agileagentcanvas.nextUp.open",
+          "when": "false"
+        },
+        {
+          "command": "agileagentcanvas.validation.removeReference",
+          "when": "false"
+        },
+        {
+          "command": "agileagentcanvas.validation.createTestCase",
+          "when": "false"
+        }
+      ],
       "view/title": [
+        {
+          "command": "agileagentcanvas.nextUp.filterRole",
+          "when": "view == agileagentcanvas.nextUp",
+          "group": "navigation"
+        },
+        {
+          "command": "agileagentcanvas.nextUp.refresh",
+          "when": "view == agileagentcanvas.nextUp",
+          "group": "navigation"
+        },
         {
           "command": "agileagentcanvas.openCanvas",
           "when": "view == agileagentcanvas.artifactsTree",
@@ -1517,6 +1575,27 @@
             "type": "boolean",
             "default": true,
             "description": "Show project-validation findings (broken references, impossible statuses, untested or unimplemented requirements, …) in the Problems panel, on the artifact's line."
+          },
+          "agileagentcanvas.validation.rules": {
+            "type": "object",
+            "default": {},
+            "markdownDescription": "Severity per project-validation rule: `error` (shown as an error; blocks commits through the pre-commit hook, and Done when `#agileagentcanvas.harness.doneRequiresValidation#` is on), `warning`, or `off`. Rules not listed keep their default; `nfr-without-decision` is off by default. The `aac` CLI and the pre-commit hook read it from the workspace's `.vscode/settings.json` only, so set it there (not in user settings) for commits to follow the same rules. Example: `{ \"unverified-requirement\": \"error\", \"nfr-without-decision\": \"warning\" }`.",
+            "properties": {
+              "duplicate-id": { "type": "string", "enum": ["error", "warning", "off"] },
+              "dangling-reference": { "type": "string", "enum": ["error", "warning", "off"] },
+              "status-order": { "type": "string", "enum": ["error", "warning", "off"] },
+              "unverified-requirement": { "type": "string", "enum": ["error", "warning", "off"] },
+              "unimplemented-requirement": { "type": "string", "enum": ["error", "warning", "off"] },
+              "epic-without-stories": { "type": "string", "enum": ["error", "warning", "off"] },
+              "story-without-acceptance-criteria": { "type": "string", "enum": ["error", "warning", "off"] },
+              "orphan-test-case": { "type": "string", "enum": ["error", "warning", "off"] },
+              "failing-test-case": { "type": "string", "enum": ["error", "warning", "off"] },
+              "unproven-requirement": { "type": "string", "enum": ["error", "warning", "off"] },
+              "done-story-without-code": { "type": "string", "enum": ["error", "warning", "off"] },
+              "missing-code-file": { "type": "string", "enum": ["error", "warning", "off"] },
+              "nfr-without-decision": { "type": "string", "enum": ["error", "warning", "off"] }
+            },
+            "additionalProperties": false
           },
           "agileagentcanvas.agentTeam.enabled": {
             "type": "boolean",

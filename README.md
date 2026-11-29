@@ -125,13 +125,18 @@ Canvas buttons (Refine, Develop, Break down …) open the `@agileagentcanvas` ch
 
 ## Project validation
 
-A deterministic check of the whole artifact graph (requirements, epics, stories, test cases), with no LLM involved. **Errors** mean the model is inconsistent: two epics or stories share an id, a reference points to something that does not exist, or a status is impossible (a committed story under a draft epic, a started story whose blocker is not done). **Warnings** are gaps to fill: requirements no test case verifies, requirements no epic or story implements, epics without stories, stories without acceptance criteria, test cases linked to nothing. Every finding comes with a hint saying how to fix it.
+A deterministic check of the whole artifact graph (requirements, epics, stories, test cases, architecture decisions), with no LLM involved. **Errors** mean the model is inconsistent: two epics or stories share an id, a reference points to something that does not exist, or a status is impossible (a committed story under a draft epic, a started story whose blocker is not done). **Warnings** are gaps to fill: requirements no test case verifies, requirements whose tests have not passed yet, failing test cases, requirements no epic or story implements, epics without stories, stories without acceptance criteria, test cases linked to nothing, done stories that list no changed files, and listed files that are not in the workspace. Every finding comes with a hint saying how to fix it.
+
+Stories link to code through the files their dev record lists (`devAgentRecord.filesModified`), so a trace runs from a requirement down to the files that implement it. Architecture decisions link to the requirements they address through `relatedRequirements`; turn on `nfr-without-decision` to flag non-functional requirements no decision addresses.
+
+Each rule's severity is a setting, `agileagentcanvas.validation.rules`: for example `{ "unverified-requirement": "error" }` makes an untested requirement block commits, and `"off"` silences a rule. The CLI and the git hook read the same setting from the workspace's `.vscode/settings.json`; put it there rather than in your user settings, which only VS Code sees.
 
 The same engine runs everywhere:
 
 | Where | How |
 |---|---|
-| **Problems panel** | Findings on the artifact's line, refreshed as artifacts change |
+| **Problems panel** | Findings on the artifact's line, refreshed as artifacts change. Quick fixes remove a broken reference or create a draft test case for an untested requirement |
+| **Next Up view** | The sidebar's queue of what the process says to do next, grouped by step; filter by role, click to open the artifact |
 | **Canvas** | An error/warning badge on each affected card (hover for details) |
 | **Copilot Chat agents** | `agileagentcanvas_validate`, `agileagentcanvas_trace`, `agileagentcanvas_validation_query` |
 | **Other harnesses and scripts** | The bundled CLI: `node <extension>/dist/aac.js validate \| query <name> \| trace <id> [--json]` |
@@ -139,11 +144,11 @@ The same engine runs everywhere:
 
 Inside VS Code the Problems panel and badges follow the loaded project, so edits made outside VS Code show up after you reload (the canvas reload badge). The CLI and the hook always read the files on disk.
 
-Because the process is fixed, "what should happen next?" is a query too: `aac query next-up` lists every element waiting on a step, ranked by the step's place in the process (fix the model → plan the delivery → split into stories → write acceptance criteria → design the tests → link the test → implement → review), with the role that does it. `--role tester` (or `analyst`, `pm`, `dev`, `reviewer`) shows one role's queue.
+Because the process is fixed, "what should happen next?" is a query too: `aac query next-up` lists every element waiting on a step, ranked by the step's place in the process (fix the model → fix the failure → plan the delivery → decide the architecture → split into stories → write acceptance criteria → design the tests → run the tests → link the test → implement → review → record the code), with the role that does it. `--role tester` (or `analyst`, `pm`, `architect`, `dev`, `reviewer`) shows one role's queue. A step whose rule is turned off drops out of the queue.
 
 The **aac-tester** skill closes the loop: it runs validation, writes the missing test cases (expected behaviour plus each boundary or failure the requirement names), and repeats until no requirement is left untested.
 
-Two opt-in gates use the same checks on the Kanban board: `agileagentcanvas.harness.relationalGuards` (a story can't be committed while its epic is draft, or started while a blocker isn't done) and `agileagentcanvas.harness.doneRequiresValidation` (a story can't be done while it has errors or an untested requirement). A blocked move says why.
+Two opt-in gates use the same checks on the Kanban board: `agileagentcanvas.harness.relationalGuards` (a story can't be committed while its epic is draft, or started while a blocker isn't done; the auto scheduler also skips such stories) and `agileagentcanvas.harness.doneRequiresValidation` (a story can't be done while it has errors, an untested requirement, or a failing test). A blocked move says why.
 
 ## Requirements
 
@@ -168,8 +173,9 @@ Two opt-in gates use the same checks on the Kanban board: `agileagentcanvas.harn
 | `agileagentcanvas.autoSync` | `true` | Save canvas changes to disk automatically |
 | `agileagentcanvas.graphify.pythonPath` | `python` | Python to use if it isn't on PATH |
 | `agileagentcanvas.validation.showInProblems` | `true` | Show project-validation findings in the Problems panel |
-| `agileagentcanvas.harness.relationalGuards` | `false` | Block story moves that break epic/blocker order |
-| `agileagentcanvas.harness.doneRequiresValidation` | `false` | Block Done while a story has errors or untested requirements |
+| `agileagentcanvas.validation.rules` | `{}` | Severity per validation rule: `error`, `warning` or `off` |
+| `agileagentcanvas.harness.relationalGuards` | `false` | Block story moves (and scheduler starts) that break epic/blocker order |
+| `agileagentcanvas.harness.doneRequiresValidation` | `false` | Block Done while a story has errors, untested requirements or failing tests |
 
 All settings are under **Settings → Extensions → Agile Agent Canvas**.
 

@@ -4,6 +4,19 @@
 
 Brings the bundled BMAD content up to upstream v6.12.4 where it helps the canvas, makes sprint planning deterministic, and fixes many bundled paths that pointed at nothing. Full detail: [docs/changelog/unreleased.md](docs/changelog/unreleased.md).
 
+### Feature: Project validation follows the process end to end
+
+Validation now checks test results, links stories to code and architecture decisions to requirements, and drives the board.
+
+- **Next Up view.** The sidebar lists what the process says to do next, grouped by step. Filter it by role, and click a row to open the artifact.
+- **Test results count.** Failing test cases are flagged (`failing-test-case`), and so are requirements whose tests have not passed yet (`unproven-requirement`). Next-up gains "fix the failure" (dev) and "run the tests" (tester), and the Done gate blocks a story while one of its tests fails.
+- **Code links.** A done story that lists no changed files is flagged (`done-story-without-code`), and so is a listed file that is not in the workspace (`missing-code-file`). A trace now ends in the files that implement a requirement.
+- **Architecture decisions.** Decisions can name the requirements they address (`relatedRequirements`), which traces show and validation checks. `nfr-without-decision` flags NFRs that no decision addresses; it is off by default. The architecture skill now records these links.
+- **Scheduler.** With `harness.relationalGuards` on, the auto scheduler skips stories whose epic is still draft or whose blocker isn't done.
+- **Quick fixes.** From the Problems panel, remove a broken reference or create a draft test case for an untested requirement.
+- **Rule severities.** `agileagentcanvas.validation.rules` sets each rule to `error`, `warning` or `off`. The bundled `aac` command-line tool and the pre-commit hook read the same setting.
+- New query `unproven-requirements`, and a new `architect` role for next-up.
+
 ### Feature: More reliable agent runs
 
 Board runs stop when stuck rather than on a fixed timer, retry only failures that can clear on their own, and resume their conversation for rework.

@@ -36,6 +36,7 @@ describe('demo project (TaskFlow Pro)', () => {
     expect(index.epics.size).toBe(4);
     expect(index.stories.size).toBe(12);
     expect(index.testCases.size).toBe(19); // test-cases.json + test-design coverage plans
+    expect(index.decisions.size).toBe(4);
   });
 
   it('CQ: which requirements does no test case verify?', () => {
@@ -64,18 +65,31 @@ describe('demo project (TaskFlow Pro)', () => {
       'unverified-requirement ADD-1',
       'unimplemented-requirement NFR-3',
       'unimplemented-requirement NFR-4',
+      // test cases exist but are still draft
+      'unproven-requirement FR-2',
+      'unproven-requirement FR-3',
+      'unproven-requirement FR-4',
+      'unproven-requirement FR-6',
+      'unproven-requirement NFR-1',
+      'done-story-without-code S-1.1',
     ]);
   });
 
   it('CQ: what does the process say to do next?', () => {
     expect(nextUp(index).map(r => `${r.rank} ${r.role} ${r.id}`)).toEqual([
-      '2 pm NFR-3',
-      '2 pm NFR-4',
-      '5 tester FR-5',
-      '5 tester NFR-2',
-      '5 tester NFR-3',
-      '5 tester NFR-4',
-      '5 tester ADD-1',
+      '3 pm NFR-3',
+      '3 pm NFR-4',
+      '7 tester FR-5',
+      '7 tester NFR-2',
+      '7 tester NFR-3',
+      '7 tester NFR-4',
+      '7 tester ADD-1',
+      '8 tester FR-2',
+      '8 tester FR-3',
+      '8 tester FR-4',
+      '8 tester FR-6',
+      '8 tester NFR-1',
+      '12 dev S-1.1',
     ]);
   });
 });
