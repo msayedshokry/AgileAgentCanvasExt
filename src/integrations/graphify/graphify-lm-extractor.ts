@@ -6,7 +6,8 @@
  * Pipeline:
  *   1. detect (Python, no LLM)
  *   2. AST structural extraction (Python, no LLM)
- *   3. Semantic extraction (the extension's selected model, any provider)
+ *   3. Semantic extraction (the board's agent, e.g. Claude Code on a
+ *      subscription, or the extension's selected model)
  *   4. Merge AST + semantic results
  *   5. Build graph + cluster + report (Python, no LLM)
  */
@@ -16,10 +17,12 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createLogger } from '../../utils/logger';
-import { selectModel, streamChatResponse, BmadModel } from '../../chat/ai-provider';
-import { createHeadlessStream } from '../../workflow/harness/headless-lm-run';
+import { askBoardModel, NO_MODEL_ERROR, signalFor } from '../../workflow/harness/board-ask';
+import { GRAPHIFY_WORKFLOW } from '../../workflow/harness/one-off-runs';
+
+// Re-exported: the workflow name graphify runs are recorded under.
+export { GRAPHIFY_WORKFLOW };
 import { getGraphifyOutputChannel } from './graphify-runner';
-import { errMsg } from '../../utils/error';
 
 const logger = createLogger('graphify-lm-extractor');
 
@@ -90,19 +93,16 @@ export async function buildGraphIntegrated(
     const astJson = safeReadJson<ExtractionFragment>(path.join(outDir, '.graphify_ast.json'));
     log(`[graphify] AST: ${astJson?.nodes?.length ?? 0} nodes, ${astJson?.edges?.length ?? 0} edges`);
 
-    // ── Step 3: Semantic extraction (the selected model) ──────────────────────
-    log('[graphify] Step 3/5: Semantic extraction via Language Model…');
-    const model = await selectModel();
-    if (!model) {
-        log('[graphify] No Language Model available — skipping semantic extraction.');
+    // ── Step 3: Semantic extraction (the board's agent, or the selected model) ─
+    log('[graphify] Step 3/5: Semantic extraction…');
+    const semanticFragments = await extractSemantic(detectJson, workspaceRoot, token, log);
+    if (token.isCancellationRequested) { return false; }
+    if (!semanticFragments) {
         log('[graphify] (Graph will contain only structural/AST data)');
         // Write AST as the full extraction so build/cluster/report can proceed
         const extractPath = path.join(outDir, '.graphify_extract.json');
         fs.writeFileSync(extractPath, JSON.stringify(astJson ?? { nodes: [], edges: [], hyperedges: [] }, null, 2));
     } else {
-        const semanticFragments = await extractSemantic(model, detectJson, workspaceRoot, token, log);
-        if (token.isCancellationRequested) { return false; }
-
         // Merge AST + semantic
         const merged: ExtractionFragment = {
             nodes: [...(astJson?.nodes ?? []), ...semanticFragments.nodes],
@@ -148,13 +148,17 @@ hyperedges: [] unless you find a genuine group relationship (3+ nodes sharing on
 Focus on: modules, classes, key functions, architectural concepts, data flows, dependencies, and domain entities.
 Do NOT extract trivial implementation details (local variables, utility helpers, imports).`;
 
+/**
+ * Graph fragments for every detected file, a chunk at a time, from the
+ * board's agent (or the selected model). Null when there is no agent or model
+ * to ask: the graph then keeps only the structure.
+ */
 async function extractSemantic(
-    model: BmadModel,
     detect: DetectResult,
     workspaceRoot: string,
     token: vscode.CancellationToken,
     log: (msg: string) => void
-): Promise<ExtractionFragment> {
+): Promise<ExtractionFragment | null> {
     // Collect all files that benefit from semantic analysis
     const allFiles: string[] = [];
     for (const [_type, files] of Object.entries(detect.files)) {
@@ -187,7 +191,13 @@ async function extractSemantic(
 
         if (!fileContents.trim()) { continue; }
 
-        const fragment = await callLmForExtraction(model, fileContents, token);
+        const result = await callLmForExtraction(fileContents, token);
+        if ('unavailable' in result) {
+            log(`[graphify] ${result.unavailable}`);
+            return null;
+        }
+        if (i === 0) { log(`[graphify] Semantic extraction by ${result.via}`); }
+        const fragment = result.fragment;
         if (fragment) {
             allNodes.push(...(fragment.nodes ?? []));
             allEdges.push(...(fragment.edges ?? []));
@@ -218,31 +228,38 @@ function readFileChunk(files: string[], workspaceRoot: string): string {
     return parts.join('\n');
 }
 
-/** Cost-tracking workflow name for the semantic step. */
-export const GRAPHIFY_WORKFLOW = 'graphify';
+/** How long the board's agent may take over one chunk of files. */
+const CHUNK_TIMEOUT_MS = 5 * 60_000;
+
+export type ChunkResult =
+    | { readonly fragment: ExtractionFragment | null; readonly via: string }
+    | { readonly unavailable: string };
 
 /**
- * Ask the selected model (VS Code's, or OpenAI, Anthropic, Gemini, Ollama
- * through their APIs) for one chunk's graph fragment. Its cost counts under
- * the graphify workflow. Null when the answer is not a graph fragment.
+ * One chunk's graph fragment from the board's agent: a CLI such as Claude Code
+ * (the user's own sign-in, so a subscription works) or, when the board runs on
+ * VS Code's model, the selected model (Copilot or an API provider). Recorded
+ * under the graphify workflow. A fragment of null: that answer was unusable.
  */
 export async function callLmForExtraction(
-    model: BmadModel,
     fileContents: string,
     token: vscode.CancellationToken
-): Promise<ExtractionFragment | null> {
-    const prompt = `${EXTRACTION_PROMPT}\n\nFiles:\n${fileContents}`;
+): Promise<ChunkResult> {
+    const prompt = `${EXTRACTION_PROMPT}
 
+Files:
+${fileContents}`;
+    const cancel = signalFor(token);
     try {
-        const { stream } = createHeadlessStream();
-        const full = await streamChatResponse(model, [{ role: 'user', content: prompt }], stream, token, {
-            artifactId: GRAPHIFY_WORKFLOW, workflow: GRAPHIFY_WORKFLOW,
-        });
-        if (token.isCancellationRequested) { return null; }
-        return parseJsonResponse(String(full ?? ''));
-    } catch (err: unknown) {
-        logger.error('LM extraction error:', errMsg(err));
-        return null;
+        const answer = await askBoardModel(prompt, { workflowId: GRAPHIFY_WORKFLOW, signal: cancel.signal, timeoutMs: CHUNK_TIMEOUT_MS });
+        if (!answer.ok) {
+            if (answer.error === NO_MODEL_ERROR) { return { unavailable: answer.error }; }
+            logger.warn(`graphify extraction failed for a chunk: ${answer.error}`);
+            return { fragment: null, via: '' };
+        }
+        return { fragment: parseJsonResponse(answer.text), via: answer.via };
+    } finally {
+        cancel.dispose();
     }
 }
 

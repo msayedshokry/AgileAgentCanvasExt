@@ -16,12 +16,17 @@ const logger = createLogger('one-off-runs');
 /** Workflow ids these runs are recorded under (history and per-workflow cost). */
 export const PLAN_WORKFLOW = 'visual-plan';
 export const DRAFT_WORKFLOW = 'build-with-ai';
+export const GRAPHIFY_WORKFLOW = 'graphify';
+export const CONVERT_WORKFLOW = 'convert-to-json';
+
+/** Every kind of run outside a card. */
+export type OneOffWorkflow = typeof PLAN_WORKFLOW | typeof DRAFT_WORKFLOW | typeof GRAPHIFY_WORKFLOW | typeof CONVERT_WORKFLOW;
 
 /** Card-run verdict words, so history and its viewer read these runs the same way. */
 export type OneOffVerdict = 'COMPLETED' | 'FAILED' | 'ABORTED';
 
 export interface OneOffRun {
-  readonly workflowId: typeof PLAN_WORKFLOW | typeof DRAFT_WORKFLOW;
+  readonly workflowId: OneOffWorkflow;
   /** The plan id, or the draft's id. */
   readonly artifactId: string;
   readonly runId: string;

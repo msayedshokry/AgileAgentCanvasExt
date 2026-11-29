@@ -6,8 +6,7 @@ import { sharedToolContext, getToolDefinitions } from './agileagentcanvas-tools'
 import { TOOL_FEW_SHOT } from './tool-examples';
 import { BmadModel, selectModel, streamChatResponse, getNoModelMessage as providerNoModelMessage, ChatMessage } from './ai-provider';
 import { extractJson } from '../lib/json-extract';
-import { CONVERT_ARTIFACT_TYPE, CONVERT_WORKFLOW, readConversion } from './convert-to-json';
-import { createHeadlessStream } from '../workflow/harness/headless-lm-run';
+import { buildConversionPrompt, convertWithBoardAgent } from './convert-to-json';
 import { getPersonaForArtifactType, formatFullAgentForPrompt, loadAgentPersona, AgentPersona, loadAllAgentPersonas, formatAgentRoster } from './agent-personas';
 import { PONYTAIL_HEURISTICS } from './ponytail-heuristics';
 import { JiraClient } from '../integrations/jira-client';
@@ -3698,89 +3697,26 @@ Engage the user in collaborative discussion — ask clarifying questions when us
 
             stream.progress('Analyzing markdown content and generating JSON...');
 
-            const model = await this.getModel();
-            if (!model) {
-                stream.markdown(this.getNoModelMessage());
-                return { metadata: { command: 'convert-to-json', status: 'no-model' } };
-            }
+            const conversionPrompt = buildConversionPrompt(combinedContent, new Date());
 
-            const conversionPrompt = `You are a BMAD (Business Method for AI Development) expert. Convert the following markdown artifacts into a structured JSON format following the BMAD schema.
-
-${combinedContent}
-
-Generate a complete JSON file with this structure:
-{
-    "metadata": {
-        "schemaVersion": "1.0.0",
-        "projectName": "extracted from content",
-        "generatedAt": "${new Date().toISOString()}",
-        "generator": "Agile Agent Canvas Converter"
-    },
-    "content": {
-        "overview": {
-            "projectName": "name",
-            "problemStatement": "extracted problem",
-            "targetUsers": ["user types"],
-            "valueProposition": "value"
-        },
-        "requirementsInventory": {
-            "functional": [
-                {"id": "FR-1", "title": "title", "description": "desc", "capabilityArea": "area"}
-            ],
-            "nonFunctional": [
-                {"id": "NFR-1", "title": "title", "description": "desc", "category": "Performance|Security|etc"}
-            ]
-        },
-        "epics": [
-            {
-                "id": "EPIC-1",
-                "title": "Epic Title",
-                "goal": "what this epic achieves",
-                "valueDelivered": "business value",
-                "functionalRequirements": ["FR-1"],
-                "status": "draft",
-                "stories": [
-                    {
-                        "id": "STORY-1-1",
-                        "title": "Story Title",
-                        "userStory": {
-                            "asA": "user role",
-                            "iWant": "capability",
-                            "soThat": "benefit"
-                        },
-                        "acceptanceCriteria": [
-                            {"given": "context", "when": "action", "then": "result"}
-                        ],
-                        "storyPoints": 3,
-                        "status": "draft"
-                    }
-                ]
-            }
-        ]
-    }
-}
-
-Extract ALL epics and stories from the markdown. Be thorough - don't miss any content.
-Output ONLY the JSON, no explanation.`;
-
-            // Every provider, held to the epics schema; the raw JSON stays out
-            // of the chat (the summary below says what was converted).
-            const chatMessages: ChatMessage[] = [{ role: 'user', content: conversionPrompt }];
-            const jsonOutput = await streamChatResponse(model, chatMessages, createHeadlessStream().stream, token, {
-                forceStructuredOutput: true,
-                activeArtifactType: CONVERT_ARTIFACT_TYPE,
-                artifactId: CONVERT_WORKFLOW,
-                workflow: CONVERT_WORKFLOW,
-            });
+            // The board's agent (Claude Code on a subscription, Codex, …) or the
+            // selected model; the raw JSON stays out of the chat.
+            const parsedResult = await convertWithBoardAgent(conversionPrompt, token);
             if (token.isCancellationRequested) {
                 return { metadata: { command: 'convert-to-json', status: 'cancelled' } };
             }
-
-            const parsedResult = readConversion(jsonOutput);
             if (!parsedResult.ok) {
-                stream.markdown(`⚠️ Could not read the converted JSON: ${parsedResult.error}\n\n`);
+                if (parsedResult.noModel) {
+                    stream.markdown(this.getNoModelMessage());
+                    return { metadata: { command: 'convert-to-json', status: 'no-model' } };
+                }
+                stream.markdown(`Could not convert: ${parsedResult.error}
+
+`);
                 return { metadata: { command: 'convert-to-json', status: 'parse-error', error: parsedResult.error } };
             }
+            stream.markdown(`Converted by ${parsedResult.via}.
+`);
             const parsedJson = parsedResult.data;
 
             // Show summary

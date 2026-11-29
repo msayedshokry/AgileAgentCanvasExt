@@ -1,10 +1,14 @@
-// The semantic step works with every provider the extension supports, not only VS Code's model.
+// graphify's semantic step asks the board's agent (Claude Code on a subscription,
+// Codex, …) or the selected model, and reads a graph fragment from the answer.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../../chat/ai-provider', () => ({ selectModel: vi.fn(), streamChatResponse: vi.fn() }));
+vi.mock('../../workflow/harness/board-ask', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../workflow/harness/board-ask')>()),
+  askBoardModel: vi.fn(),
+}));
 vi.mock('./graphify-runner', () => ({ getGraphifyOutputChannel: vi.fn() }));
 
-import { streamChatResponse, type BmadModel } from '../../chat/ai-provider';
+import { askBoardModel, NO_MODEL_ERROR } from '../../workflow/harness/board-ask';
 import { callLmForExtraction, GRAPHIFY_WORKFLOW } from './graphify-lm-extractor';
 
 const token = { isCancellationRequested: false, onCancellationRequested: () => ({ dispose: () => undefined }) } as never;
@@ -13,22 +17,25 @@ const fragment = { nodes: [{ id: 'tasks', label: 'createTask' }], edges: [{ sour
 beforeEach(() => vi.clearAllMocks());
 
 describe('graphify semantic extraction', () => {
-  it.each(['anthropic', 'openai', 'gemini', 'ollama', 'copilot'])('reads a graph fragment from the %s model', async (provider) => {
-    vi.mocked(streamChatResponse).mockResolvedValue('```json\n' + JSON.stringify(fragment) + '\n```');
-    const model = { provider, label: provider } as unknown as BmadModel;
-    expect(await callLmForExtraction(model, '--- FILE: src/tasks.js ---\nexport function createTask() {}', token))
-      .toEqual({ ...fragment, hyperedges: [] });
-    const [usedModel, messages, , , options] = vi.mocked(streamChatResponse).mock.calls[0];
-    expect(usedModel).toBe(model);
-    expect(messages[0].content).toContain('--- FILE: src/tasks.js ---');
-    expect(options).toMatchObject({ workflow: GRAPHIFY_WORKFLOW });
+  it("reads a graph fragment from the board's agent, recorded under graphify", async () => {
+    vi.mocked(askBoardModel).mockResolvedValue({ ok: true, text: '```json\n' + JSON.stringify(fragment) + '\n```', via: 'Claude Code' });
+    expect(await callLmForExtraction('--- FILE: src/tasks.js ---\nexport function createTask() {}', token))
+      .toEqual({ fragment: { ...fragment, hyperedges: [] }, via: 'Claude Code' });
+    const [prompt, opts] = vi.mocked(askBoardModel).mock.calls[0];
+    expect(prompt).toContain('--- FILE: src/tasks.js ---');
+    expect(opts).toMatchObject({ workflowId: GRAPHIFY_WORKFLOW });
+    expect(opts.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('gives nothing for an answer that is not JSON, or a failed call', async () => {
-    const model = { provider: 'anthropic', label: 'claude' } as unknown as BmadModel;
-    vi.mocked(streamChatResponse).mockResolvedValueOnce('I could not read these files.');
-    expect(await callLmForExtraction(model, 'x', token)).toBeNull();
-    vi.mocked(streamChatResponse).mockRejectedValueOnce(new Error('401 invalid key'));
-    expect(await callLmForExtraction(model, 'x', token)).toBeNull();
+  it('skips a chunk whose answer is not JSON or whose run failed', async () => {
+    vi.mocked(askBoardModel).mockResolvedValueOnce({ ok: true, text: 'I could not read these files.', via: 'Codex' });
+    expect(await callLmForExtraction('x', token)).toEqual({ fragment: null, via: 'Codex' });
+    vi.mocked(askBoardModel).mockResolvedValueOnce({ ok: false, error: 'Claude Code gave no answer: not signed in' });
+    expect(await callLmForExtraction('x', token)).toEqual({ fragment: null, via: '' });
+  });
+
+  it('says so when there is no agent or model to ask', async () => {
+    vi.mocked(askBoardModel).mockResolvedValue({ ok: false, error: NO_MODEL_ERROR });
+    expect(await callLmForExtraction('x', token)).toEqual({ unavailable: NO_MODEL_ERROR });
   });
 });

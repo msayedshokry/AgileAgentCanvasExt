@@ -1,0 +1,105 @@
+// graphify's semantic step and /convert-to-json through the board's agent, a
+// real CLI with the user's own sign-in (Claude Code on a subscription: no API
+// key), exactly as the extension asks it: askBoardModel → askCli, sandboxed.
+// Skipped unless AAC_LIVE_MODEL=1 (it spends tokens); AAC_LIVE_HARNESS picks the CLI.
+//   AAC_LIVE_MODEL=1 npx vitest run src/test/live/board-ask.live.test.ts
+
+import { describe, it, expect, vi, beforeAll } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+const LIVE = process.env.AAC_LIVE_MODEL === '1';
+const harness = process.env.AAC_LIVE_HARNESS ?? 'claude';
+const h = vi.hoisted(() => ({ folder: '' }));
+
+// The board's agent chip set to the CLI under test; history goes to a temp folder.
+vi.mock('../../workflow/harness/board-harness', async (importOriginal) => {
+  const { getHarnessAdapter } = await vi.importActual<typeof import('../../workflow/harness/harness-adapters')>('../../workflow/harness/harness-adapters');
+  const adapter = getHarnessAdapter(process.env.AAC_LIVE_HARNESS ?? 'claude')!;
+  return {
+    ...(await importOriginal<typeof import('../../workflow/harness/board-harness')>()),
+    resolveBoardHarness: async () => ({ kind: 'cli', adapter, binary: adapter.binaries[0], reason: 'live test' }),
+  };
+});
+vi.mock('../../workflow/kanban-verdict', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../workflow/kanban-verdict')>()),
+  getOutputFolder: () => h.folder,
+}));
+
+import { callLmForExtraction } from '../../integrations/graphify/graphify-lm-extractor';
+import { buildConversionPrompt, convertWithBoardAgent } from '../../chat/convert-to-json';
+import { readRunHistory } from '../../workflow/harness/run-history';
+import { schemaValidator } from '../../state/schema-validator';
+
+const repoRoot = path.resolve(__dirname, '..', '..', '..');
+const token = { isCancellationRequested: false, onCancellationRequested: () => ({ dispose: () => undefined }) } as never;
+
+const TASKS_JS = `// Task model for TaskFlow.
+export function createTask(title) {
+  if (typeof title !== 'string' || !title.trim()) throw new Error('title is required');
+  return { title: title.trim(), done: false };
+}
+export function completeTask(task) {
+  return { ...task, done: true };
+}
+`;
+const TASKS_TEST = `import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createTask, completeTask } from '../src/tasks.js';
+test('createTask trims the title', () => assert.deepEqual(createTask(' a '), { title: 'a', done: false }));
+test('completeTask marks it done', () => assert.equal(completeTask(createTask('a')).done, true));
+`;
+const EPICS_MD = `# TaskFlow Epics
+
+## Epic 1: Core Task Platform
+Goal: users can create, edit and complete tasks.
+Covers FR-1 (create tasks) and FR-2 (complete tasks).
+
+### Story 1.1: Task CRUD API
+As a team member, I want to create and edit tasks, so that I can track my work.
+- Given a title, when I create a task, then it is saved with done=false.
+
+### Story 1.2: Complete a task
+As a team member, I want to mark a task done, so that the board shows progress.
+- Given an open task, when I complete it, then done=true.
+
+## Epic 2: Focus Mode
+Goal: hide everything but the current task.
+
+### Story 2.1: Focus toggle
+As a developer, I want a focus toggle, so that I see only my current task.
+- Given focus mode is on, when I open the board, then only my current task shows.
+`;
+
+describe.skipIf(!LIVE)(`the board's agent answers once (live ${harness})`, () => {
+  beforeAll(() => {
+    h.folder = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-live-ask-'));
+    schemaValidator.init(path.join(repoRoot, 'resources', '_aac'));
+  });
+
+  it('graphify: extracts a graph fragment from real files', async () => {
+    const chunk = `--- FILE: src/tasks.js ---\n${TASKS_JS}\n--- FILE: test/tasks.test.js ---\n${TASKS_TEST}\n`;
+    const result = await callLmForExtraction(chunk, token);
+    console.info('[live graphify]', JSON.stringify(result).slice(0, 1500));
+    expect('fragment' in result && result.fragment, JSON.stringify(result)).toBeTruthy();
+    if (!('fragment' in result) || !result.fragment) return;
+    expect(result.fragment.nodes.length).toBeGreaterThan(1);
+    expect(result.fragment.edges.length).toBeGreaterThan(0);
+    expect(readRunHistory(h.folder).at(-1)).toMatchObject({ workflowId: 'graphify', harness, verdict: 'COMPLETED' });
+  }, 300_000);
+
+  it('/convert-to-json: converts markdown epics into a schema-valid epics.json', async () => {
+    const outcome = await convertWithBoardAgent(buildConversionPrompt(`\n\n--- FILE: planning/epics.md ---\n\n${EPICS_MD}`, new Date()), token);
+    console.info('[live convert]', JSON.stringify(outcome).slice(0, 1500));
+    expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+    if (!outcome.ok) return;
+    const epics = outcome.data.content?.epics ?? [];
+    expect(epics.length).toBe(2);
+    expect(epics.flatMap((e: { stories?: unknown[] }) => e.stories ?? []).length).toBe(3);
+    const check = schemaValidator.validate('epics', outcome.data as object);
+    console.info('[live convert schema]', JSON.stringify(check.errors.slice(0, 10)));
+    expect(check.valid, JSON.stringify(check.errors.slice(0, 10))).toBe(true);
+    expect(readRunHistory(h.folder).at(-1)).toMatchObject({ workflowId: 'convert-to-json', harness, verdict: 'COMPLETED' });
+  }, 900_000);
+});

@@ -8,8 +8,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { HARNESS_ADAPTERS, getHarnessAdapter } from '../workflow/harness/harness-adapters';
-import { isOnPathCached, resolveBoardHarness } from '../workflow/harness/board-harness';
-import { askCli } from '../workflow/harness/cli-ask';
+import { isOnPathCached } from '../workflow/harness/board-harness';
+import { askBoardModel } from '../workflow/harness/board-ask';
 import {
   AGENT_TEAM_FILE, AGENT_TEAM_TEMPLATE, agentIdFor, effectiveRoster, readAgentTeam, validateAgent, withAgent, withAssignment,
   withoutAgent, writeAgentTeam, materializeRoster,
@@ -26,9 +26,7 @@ import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 import { unusedAvatar } from '../workflow/harness/agent-avatars';
 import { agentBuilderPrompt, parseAgentDraft, type AgentDraft } from '../workflow/harness/agent-builder';
-import { selectModel, streamChatResponse } from '../chat/ai-provider';
-import { createHeadlessStream } from '../workflow/harness/headless-lm-run';
-import { budgetBlockReason, DRAFT_WORKFLOW, recordOneOffRun } from '../workflow/harness/one-off-runs';
+import { budgetBlockReason, DRAFT_WORKFLOW } from '../workflow/harness/one-off-runs';
 
 const logger = createLogger('agent-team-messages');
 const HANDLED = new Set([
@@ -144,56 +142,6 @@ function saveAgent(raw: unknown, post: Post): void {
   postTeam(post);
 }
 
-const NO_MODEL = "No agent or AI model is available. Pick an installed agent in the board's agent chip, sign in to GitHub Copilot, or set an AI provider in the extension settings.";
-
-type Answer = { ok: true; text: string; via: string } | { ok: false; error: string };
-
-/** VS Code's language model (Copilot or the configured API provider). */
-async function askLanguageModel(prompt: string, signal: AbortSignal): Promise<Answer> {
-  const model = await selectModel();
-  if (!model) return { ok: false, error: NO_MODEL };
-  const cancel = new vscode.CancellationTokenSource();
-  const onAbort = () => cancel.cancel();
-  signal.addEventListener('abort', onAbort);
-  const startedAt = Date.now();
-  // In run history like a CLI draft; streamChatResponse records the cost itself, under this workflow.
-  const record = (verdict: 'COMPLETED' | 'FAILED' | 'ABORTED', outputChars: number, summary?: string) => recordOneOffRun(getOutputFolder(), {
-    workflowId: DRAFT_WORKFLOW, artifactId: DRAFT_WORKFLOW, runId: `${DRAFT_WORKFLOW}-${startedAt}`, harness: 'vscode-lm', cwd: '',
-    startedAt, finishedAt: Date.now(), verdict, summary, promptChars: prompt.length, outputChars, costRecorded: true,
-  });
-  try {
-    const { stream } = createHeadlessStream();
-    const raw = await streamChatResponse(model, [{ role: 'user', content: prompt }], stream, cancel.token, { artifactId: DRAFT_WORKFLOW, workflow: DRAFT_WORKFLOW });
-    const text = String(raw ?? '');
-    record('COMPLETED', text.length);
-    return { ok: true, text, via: 'your AI model' };
-  } catch (err) {
-    record(signal.aborted ? 'ABORTED' : 'FAILED', 0, errMsg(err));
-    return { ok: false, error: `The model could not draft the agent: ${errMsg(err)}` };
-  } finally {
-    signal.removeEventListener('abort', onAbort);
-    cancel.dispose();
-  }
-}
-
-/** Ask the agent the board runs (its agent chip); VS Code's model when that is the choice or nothing else is installed. */
-async function askBoardAgent(prompt: string, signal: AbortSignal): Promise<Answer> {
-  const resolved = await resolveBoardHarness();
-  if (resolved.kind !== 'cli') return askLanguageModel(prompt, signal);
-  const { adapter } = resolved;
-  const startedAt = Date.now();
-  const answer = await askCli({
-    adapter, binary: resolved.binary, prompt, signal,
-    // Counted like a card run: run history and the budget.
-    onFinished: ({ run, workspaceDir, promptChars }) => recordOneOffRun(getOutputFolder(), {
-      workflowId: DRAFT_WORKFLOW, artifactId: DRAFT_WORKFLOW, runId: `${DRAFT_WORKFLOW}-${startedAt}`, harness: adapter.id, cwd: workspaceDir,
-      startedAt, finishedAt: Date.now(), verdict: run.aborted ? 'ABORTED' : run.code === 0 ? 'COMPLETED' : 'FAILED',
-      promptChars, outputChars: run.stdout.length + run.stderr.length,
-    }),
-  });
-  return answer.ok ? { ...answer, via: resolved.adapter.label } : answer;
-}
-
 /** The draft in progress, so Stop (or closing the editor) can end it. */
 let currentDraft: AbortController | undefined;
 
@@ -224,7 +172,7 @@ async function draftAgent(message: Record<string, unknown>, post: Post): Promise
   cancelDraft();
   const controller = new AbortController();
   currentDraft = controller;
-  const answer = await askBoardAgent(prompt, controller.signal);
+  const answer = await askBoardModel(prompt, { workflowId: DRAFT_WORKFLOW, signal: controller.signal });
   if (currentDraft === controller) currentDraft = undefined;
   // Stopped: the editor already moved on, so say nothing.
   if (controller.signal.aborted) return;
