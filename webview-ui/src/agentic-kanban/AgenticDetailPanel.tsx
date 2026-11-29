@@ -5,6 +5,8 @@ import './CardPage.css';
 import { vscode } from '../vscodeApi';
 import { useEvent } from './useEvent';
 import { AnswerQuestions, RunInsights } from './RunInsights';
+import { RunChat, useRunThread } from './RunChat';
+import { isRunOpen } from '@ext-src/workflow/harness/run-transcript';
 import type { AgentTeamView } from './agent-team-view';
 import { FollowUpComposer } from './FollowUpComposer';
 import { EpicOverview } from './EpicOverview';
@@ -192,6 +194,9 @@ export function AgenticDetailPanel({
   const recentTrace = agentInfo?.recentTrace;
 
   const isRunning = item.agentState?.status === 'running';
+  const thread = useRunThread(item.id);
+  // A question the agent asked in this run is answered in the conversation, under the question.
+  const askInThread = !!pendingQuestions?.length && !answerElsewhere && isRunOpen(thread) && thread.some((t) => t.kind === 'ask');
 
   const formatTime = (iso: string) => {
     try {
@@ -282,13 +287,16 @@ export function AgenticDetailPanel({
           ) : null}
 
           {/* ── A running agent asked something (board_ask) and waits for the answer ── */}
-          {pendingQuestions && pendingQuestions.length > 0 && !answerElsewhere && item.agentState?.failure?.kind !== 'needs-answer' && (
+          {pendingQuestions && pendingQuestions.length > 0 && !answerElsewhere && !askInThread && item.agentState?.failure?.kind !== 'needs-answer' && (
             <section className="card-page-question" aria-label="The agent is waiting for your answer">
               <h3 className="card-page-section-title">Waiting for your answer</h3>
               <ul className="card-page-question-list">{pendingQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul>
               <AnswerQuestions artifactId={item.id} />
             </section>
           )}
+
+          {/* ── The runs as a conversation: what the agent says and does, and what you told it ── */}
+          <RunChat artifactId={item.id} items={thread} running={isRunning} answerInThread={askInThread} />
 
           {/* ── Why it stopped + fixes, pull request, one activity feed ── */}
           <RunInsights item={item} trace={recentTrace} hideAnswer={answerElsewhere} hideFix={isPersonCard} />

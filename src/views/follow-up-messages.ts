@@ -14,6 +14,8 @@ import { appendNote } from '../workflow/harness/board-effects';
 import { readAgentNotes, type AgentNote } from '../workflow/harness/agent-brief';
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
+import { recordYou } from '../workflow/run-thread';
+import { getOutputFolder } from '../workflow/kanban-verdict';
 
 const logger = createLogger('follow-up-messages');
 const DRAIN_POLL_MS = 3000;
@@ -105,6 +107,11 @@ export class FollowUpSender {
   }
 }
 
+/** Add your message to the card's thread; the thread is a convenience, so a failure only logs. */
+export function recordYouSafely(cardId: string, text: string): void {
+  try { recordYou(getOutputFolder(), cardId, text); } catch (err) { logger.warn(`could not add your message to ${cardId}'s thread: ${errMsg(err)}`); }
+}
+
 let sender: FollowUpSender | undefined;
 
 /** The one sender, so follow-ups and answers to questions share its queue. */
@@ -121,6 +128,8 @@ export async function handleFollowUpMessage(
 ): Promise<boolean> {
   if (message.type !== 'kanban:followUp' || typeof message.artifactId !== 'string') return false;
   try {
+    // The card page's conversation shows what you told the agent.
+    if (typeof message.text === 'string') recordYouSafely(message.artifactId, message.text);
     await followUpSender(store).submit(message.artifactId, message.text, (m) => { void webview?.postMessage(m); });
   } catch (err) {
     logger.warn(`kanban:followUp failed: ${errMsg(err)}`);

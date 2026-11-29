@@ -9,7 +9,7 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { HarnessAdapter, PermissionPosture } from './harness-adapters';
+import { withStreamArgs, type HarnessAdapter, type PermissionPosture } from './harness-adapters';
 import { buildCommandLine, type LaunchSpec, type ShellKind } from './shell-command';
 
 export const CLI_ASK_TIMEOUT_MS = 3 * 60_000;
@@ -45,7 +45,7 @@ export function askLaunch(adapter: HarnessAdapter, binary: string, dir: string):
 /** The adapter's launch (sandboxed unless told), with the prompt on stdin for stdin CLIs. */
 function sandboxedLaunch(adapter: HarnessAdapter, binary: string, promptFile: string, resultPath: string, workspaceDir: string, posture: PermissionPosture = 'sandboxed', stream = false): LaunchSpec {
   const built = adapter.buildLaunch({ binary, promptFile, resultPath, posture, workspaceDir });
-  const spec = stream && adapter.streamArgs ? { ...built, args: [...built.args, ...adapter.streamArgs] } : built;
+  const spec = stream && adapter.streamArgs ? { ...built, args: withStreamArgs(built.args, adapter.streamArgs) } : built;
   return adapter.delivery === 'stdin' ? { ...spec, stdinFile: promptFile } : spec;
 }
 

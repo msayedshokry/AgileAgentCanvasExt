@@ -182,6 +182,8 @@ const codex: HarnessAdapter = {
   binaries: ['codex'],
   delivery: 'stdin',
   installHint: 'Install Codex CLI: npm i -g @openai/codex',
+  // exec --json: one event per line (item.started / item.completed, turn.*).
+  streamArgs: ['--json'],
   postures: ['sandboxed', 'full'],
   postureNotes: {
     sandboxed: 'workspace-write sandbox (unelevated on Windows): edits and commands confined to the workspace, no network.',
@@ -218,6 +220,8 @@ const gemini: HarnessAdapter = {
   binaries: ['gemini'],
   delivery: 'pointer',
   installHint: 'Install Gemini CLI: npm i -g @google/gemini-cli',
+  // -o stream-json: init, message (text in pieces), tool_use, tool_result, result.
+  streamArgs: ['--output-format', 'stream-json'],
   postures: ['sandboxed', 'full'],
   postureNotes: {
     sandboxed: 'Edit tools auto-approved (--approval-mode auto_edit); shell commands are denied headless.',
@@ -280,6 +284,7 @@ const opencode: HarnessAdapter = {
   binaries: ['opencode'],
   delivery: 'stdin',
   installHint: 'Install OpenCode: https://opencode.ai/docs/',
+  streamArgs: ['--format', 'json'],
   postures: ['sandboxed', 'full'],
   postureNotes: {
     sandboxed: 'File edits allowed, shell commands and web fetches denied (OPENCODE_PERMISSION).',
@@ -332,6 +337,7 @@ const pi: HarnessAdapter = {
   binaries: ['pi'],
   delivery: 'stdin',
   installHint: 'Install Pi CLI: https://github.com/badlogic/pi-mono',
+  streamArgs: ['--mode', 'json'],
   postures: ['sandboxed', 'full'],
   postureNotes: {
     sandboxed: 'Only read, write and edit tools enabled; no bash; project-local extensions not trusted.',
@@ -365,6 +371,12 @@ export function getHarnessAdapter(id: string): HarnessAdapter | undefined {
  * construct LaunchSpec.stdinFile themselves, so delivery cannot drift from
  * the adapter's declaration.
  */
+/** The CLI's args with its event-stream flags, kept before a trailing `-` (prompt on stdin). */
+export function withStreamArgs(args: readonly string[], streamArgs: readonly string[] | undefined): readonly string[] {
+  if (!streamArgs?.length) return args;
+  return args.at(-1) === '-' ? [...args.slice(0, -1), ...streamArgs, '-'] : [...args, ...streamArgs];
+}
+
 export function buildHarnessLaunch(adapter: HarnessAdapter, ctx: LaunchContext): LaunchSpec {
   if (!adapter.postures.includes(ctx.posture)) {
     throw new Error(`${adapter.label} cannot run with the "${ctx.posture}" permission posture`);
@@ -372,7 +384,7 @@ export function buildHarnessLaunch(adapter: HarnessAdapter, ctx: LaunchContext):
   const spec = adapter.buildLaunch(ctx);
   const env = spec.env ? { env: spec.env } : {};
   const streamed = ctx.view && adapter.streamArgs
-    ? { args: [...spec.args, ...adapter.streamArgs], pipeTo: { args: [ctx.view.command, ...ctx.view.args], env: ctx.view.env } }
+    ? { args: withStreamArgs(spec.args, adapter.streamArgs), pipeTo: { args: [ctx.view.command, ...ctx.view.args], env: ctx.view.env } }
     : { args: spec.args };
   return adapter.delivery === 'stdin' ? { ...streamed, stdinFile: ctx.promptFile, ...env } : { ...streamed, ...env };
 }

@@ -68,15 +68,24 @@ describe('per-harness flags (verified against CLI help/docs 2026-11-19)', () => 
       ['claude', '-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read Write Edit Glob Grep']);
   });
 
-  it('claude reports each step through the viewer when there is one; other CLIs ignore it', () => {
+  it('every CLI with an event stream asks for it, before a trailing stdin `-`', () => {
+    const view = { command: '/opt/Code', args: ['/v.js'], env: {} };
+    const args = (id: string) => buildHarnessLaunch(getHarnessAdapter(id)!, { ...ctx('sandboxed', getHarnessAdapter(id)!.binaries[0]), view }).args;
+    expect(args('codex').slice(-2)).toEqual(['--json', '-']);
+    expect(args('gemini').slice(-2)).toEqual(['--output-format', 'stream-json']);
+    expect(args('opencode').slice(-2)).toEqual(['--format', 'json']);
+    expect(args('pi').slice(-2)).toEqual(['--mode', 'json']);
+  });
+
+  it('claude reports each step through the viewer when there is one; CLIs without a stream ignore it', () => {
     const view = { command: '/opt/Code', args: ['/ext/dist/stream-view.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
     const claude = getHarnessAdapter('claude')!;
     const streamed = buildHarnessLaunch(claude, { ...ctx('sandboxed', 'claude'), view });
     expect(streamed.args.slice(-3)).toEqual(['--output-format', 'stream-json', '--verbose']);
     expect(streamed.pipeTo).toEqual({ args: ['/opt/Code', '/ext/dist/stream-view.js'], env: { ELECTRON_RUN_AS_NODE: '1' } });
     expect(launch('claude', 'sandboxed').pipeTo).toBeUndefined();
-    const codex = getHarnessAdapter('codex')!;
-    expect(buildHarnessLaunch(codex, { ...ctx('sandboxed', 'codex'), view }).pipeTo).toBeUndefined();
+    const aider = getHarnessAdapter('aider')!;
+    expect(buildHarnessLaunch(aider, { ...ctx('sandboxed', 'aider'), view }).pipeTo).toBeUndefined();
   });
 
   it('claude names a new session or resumes the card session (verified against claude 2.1.294)', () => {

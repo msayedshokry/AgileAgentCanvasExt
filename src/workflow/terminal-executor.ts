@@ -6,6 +6,7 @@
 // Terminals are named "AAC: {workflowId} {artifactId} ({role})" and tracked
 // per artifact so the kanban can offer a "Jump to terminal" action.
 
+import { OutputRecorder, recordRunStart } from './run-thread';
 import { beginCardEdits, cardProblemMessage, endCardEdits } from '../chat/agent-edits';
 import { createLogger } from '../utils/logger';
 const logger = createLogger('terminal-executor');
@@ -144,9 +145,20 @@ function loadProjectContext(outputFolder: string): string | undefined {
  * run shows each step as it happens (dist/stream-view.js, next to this bundle,
  * on VS Code's own runtime). Undefined where it is not built (tests).
  */
-function streamViewLaunch(): StreamViewLaunch | undefined {
+function streamViewLaunch(threadFile: string | undefined): StreamViewLaunch | undefined {
   const script = path.join(__dirname, 'stream-view.js');
-  return fs.existsSync(script) ? { command: process.execPath, args: [script], env: { ELECTRON_RUN_AS_NODE: '1' } } : undefined;
+  if (!fs.existsSync(script)) return undefined;
+  return { command: process.execPath, args: [script, ...(threadFile ? ['--log', threadFile] : [])], env: { ELECTRON_RUN_AS_NODE: '1' } };
+}
+
+/** Start the card's thread for this run (the card page's conversation); undefined if it cannot be written. */
+function openThread(artifactId: string, run: { sessionId: string; harness: string; workflowId: string }): string | undefined {
+  try {
+    return recordRunStart(getOutputFolder(), artifactId, run);
+  } catch (err) {
+    logger.warn(`[TerminalExecutor] no conversation thread for ${artifactId}: ${errMsg(err)}`);
+    return undefined;
+  }
 }
 
 /** Project context plus, when a code graph exists, how to query it (agents in worktrees can't see graphify-out/). */
@@ -758,13 +770,18 @@ export class TerminalExecutor implements vscode.Disposable {
       ? detectShellKind(undefined, process.platform)
       : detectShellKind(vscode.env.shell, process.platform);
     let cmdLine: string;
+    let threadFile: string | undefined;
+    /** The run's events reach the thread through the viewer; otherwise its printed output is recorded. */
+    let streamsEvents = false;
     try {
       if (sessionPlan) this.sessionPlans.set(sessionId, sessionPlan);
       const session = sessionPlan ? { id: sessionPlan.sessionId, resume: sessionPlan.resume } : undefined;
       // The assignee's model applies only when its CLI is the one running this step.
       const model = assignee?.harness === adapter.id ? assignee.model : undefined;
       const inProcessNodeTests = shouldRunNodeTestsInProcess(process.platform, posture, nodeVersion);
-      const view = streamViewLaunch();
+      threadFile = openThread(artifactId, { sessionId, harness: adapter.label, workflowId });
+      const view = streamViewLaunch(threadFile);
+      streamsEvents = !!view && !!adapter.streamArgs;
       const spec = buildHarnessLaunch(adapter, { binary, promptFile, resultPath, posture, workspaceDir, session, model, inProcessNodeTests, ...(board ? { board } : {}), ...(view ? { view } : {}) });
       cmdLine = buildCommandLine(spec, shellKind);
     } catch (err) {
@@ -809,8 +826,10 @@ export class TerminalExecutor implements vscode.Disposable {
       ptyBackend.spawnSession(artifactId, undefined, undefined, undefined, terminalEnv);
 
       // Attach a stream listener for output accumulation + webview streaming
+      const printed = threadFile && !streamsEvents ? new OutputRecorder(threadFile) : undefined;
       const ptyDisposable = ptyBackend.attach(artifactId, (chunk: string) => {
         accumulatedData += chunk;
+        printed?.add(chunk);
         lastOutputAt = Date.now();
         this.lastOutputTimes.set(artifactId, lastOutputAt);
         this.reportProgress(artifactId, accumulatedData);
@@ -895,9 +914,11 @@ export class TerminalExecutor implements vscode.Disposable {
     // but may not be present in the @types/vscode version or the runtime).
     // Check it exists before trying to subscribe.
     let dataListener: vscode.Disposable = { dispose: () => {} };
+    const printed = threadFile && !streamsEvents ? new OutputRecorder(threadFile) : undefined;
     if (typeof (terminal as WritableTerminal).onDidWriteData === 'function') {
       dataListener = (terminal as WritableTerminal).onDidWriteData((data: string) => {
         accumulatedData += data;
+        printed?.add(data);
         // Issue #21: keep the health-check output-progress timer fresh.
         lastOutputAt = Date.now();
         this.lastOutputTimes.set(artifactId, lastOutputAt);

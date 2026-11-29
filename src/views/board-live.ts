@@ -122,6 +122,18 @@ export async function runBoardTool(deps: BoardLiveDeps, scope: RunScope, tool: s
   }
 }
 
+/**
+ * The run ended. If its agent was still waiting on a question (the run was
+ * stopped or died mid-ask), nobody can take the answer now: stop waiting and
+ * take the question out of the Inbox. A question the agent put in a BLOCKED
+ * verdict is not affected (the agent was no longer waiting by then).
+ */
+export function withdrawQuestion(questions: Pick<LiveQuestions, 'isWaiting' | 'cancel'>, cardId: string, dismiss: (cardId: string) => void): void {
+  if (!questions.isWaiting(cardId)) return;
+  questions.cancel(cardId);
+  dismiss(cardId);
+}
+
 /** Start serving board tools to runs on first use; the executor asks for it. */
 export function registerBoardLive(context: vscode.ExtensionContext, deps: Omit<BoardLiveDeps, 'questions'>, onActivity: (cardId: string) => void): void {
   const fullDeps: BoardLiveDeps = { ...deps, questions: liveQuestions };
@@ -146,7 +158,7 @@ export function registerBoardLive(context: vscode.ExtensionContext, deps: Omit<B
       return starting;
     },
     issue: (scope) => server.issue(scope),
-    revoke: (token, cardId) => { server.revoke(token); liveQuestions.cancel(cardId); },
+    revoke: (token, cardId) => { server.revoke(token); withdrawQuestion(liveQuestions, cardId, fullDeps.dismiss); },
   });
   context.subscriptions.push({ dispose: () => { setBoardLive(undefined); void server.stop(); } });
 }

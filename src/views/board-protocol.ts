@@ -21,7 +21,7 @@ import { getHarnessAdapter } from '../workflow/harness/harness-adapters';
 import { goalDecomposer, type ProposedStory } from '../workflow/goal-decomposer';
 import { getOutputFolder } from '../workflow/kanban-verdict';
 import { dismissNeedsYou, needsYouList, notifyNeedsYou, type AttentionExtra, type AttentionKind } from './needs-you';
-import { followUpSender } from './follow-up-messages';
+import { followUpSender, recordYouSafely } from './follow-up-messages';
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 
@@ -166,6 +166,7 @@ export async function answerQuestions(store: ArtifactStore, cardId: string, answ
   // The user's answer is a decision every later agent should know.
   const asked = (item.details ?? []).join(' / ');
   rememberFor(defaultDeps(store), cardId, [{ kind: 'decision', author: 'You', text: `${asked ? `Q: ${asked} A: ` : ''}${answer.trim()}` }]);
+  recordYouSafely(cardId, answer);
   // An agent still waiting in board_ask gets the answer in its current run.
   if (liveQuestions.answer(cardId, answer.trim())) {
     await addNote(defaultDeps(store), cardId, 'You', answer.trim());

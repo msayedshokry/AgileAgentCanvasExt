@@ -23,6 +23,7 @@ import { kanbanOrchestrator } from '../workflow/kanban-orchestrator';
 import { handleAgentUxMessage } from './agent-ux-messages';
 import { handleAgentTeamMessage } from './agent-team-messages';
 import { handleFollowUpMessage } from './follow-up-messages';
+import { handleRunThreadMessage } from './run-thread-messages';
 import { handleBoardProtocolMessage } from './board-protocol';
 import { handleVisualPlanMessage } from './visual-plan-messages';
 import { handleTraceBreakdownMessage } from './trace-breakdown-messages';
@@ -162,6 +163,7 @@ export async function handleAgenticKanbanMessage(
   if (await handleAgentUxMessage(message, store, webview)) return true;
   if (await handleAgentTeamMessage(message, webview, store)) return true;
   if (await handleFollowUpMessage(message, store, webview)) return true;
+  if (handleRunThreadMessage(message, webview)) return true;
   if (await handleBoardProtocolMessage(message, store, webview)) return true;
   if (await handleVisualPlanMessage(message, store, webview)) return true;
   if (await handleTraceBreakdownMessage(message, store, webview)) return true;

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../workflow/terminal-executor', () => ({ setBoardLive: vi.fn() }));
 
-import { runBoardTool, type BoardLiveDeps } from './board-live';
+import { runBoardTool, withdrawQuestion, type BoardLiveDeps } from './board-live';
 import { LiveQuestions } from '../workflow/board-live/live-questions';
 import type { AgentVerdictEvent } from '../workflow/terminal-executor';
 
@@ -29,6 +29,20 @@ function setup(over: Partial<BoardLiveDeps> = {}) {
   };
   return { deps, applied, notified, dismissed, card };
 }
+
+describe('a run that ends while its agent waits on a question', () => {
+  it('stops waiting and takes the question out of the Inbox; otherwise leaves the Inbox alone', async () => {
+    const questions = new LiveQuestions();
+    const dismiss = vi.fn();
+    const waiting = questions.ask('S-4.3');
+    withdrawQuestion(questions, 'S-4.3', dismiss);
+    expect(await waiting).toBeUndefined();
+    expect(dismiss).toHaveBeenCalledWith('S-4.3');
+    dismiss.mockClear();
+    withdrawQuestion(questions, 'S-4.3', dismiss);
+    expect(dismiss).not.toHaveBeenCalled();
+  });
+});
 
 describe('runBoardTool: project memory', () => {
   it('searches and saves through the memory deps, as the running agent', async () => {

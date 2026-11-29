@@ -1,4 +1,5 @@
 import { onBoardHostAdded, postToBoardHosts } from './board-hosts';
+import { closeAllRunThreads } from './run-thread-messages';
 import { createLogger } from '../utils/logger';
 const logger = createLogger('agentic-kanban-view-provider');
 import * as vscode from 'vscode';
@@ -183,6 +184,7 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
     // across webview reopens.
     webviewView.onDidDispose(() => {
       disposeAllTerminalStreams();
+      closeAllRunThreads();
     });
   }
 
