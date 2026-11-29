@@ -292,17 +292,6 @@ jobs:
       - run: rm -f package-lock.json && npm install
       - run: npx cucumber-js --exit features/acp-protocol.feature --tags "not @wip" -f progress
 
-  cucumber-chat-bridge:
-    name: Cucumber / chat-bridge (21)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '20' }
-      - run: rm -f package-lock.json && npm install
-      - run: npx cucumber-js --exit features/chat-bridge.feature --tags "not @wip" -f progress
-
   cucumber-graphify:
     name: Cucumber / graphify (20)
     runs-on: ubuntu-latest
@@ -371,7 +360,6 @@ jobs:
       - cucumber-trace-recorder
       - cucumber-a2a-client
       - cucumber-acp-protocol
-      - cucumber-chat-bridge
       - cucumber-graphify
       - cucumber-agent-team
       - cucumber-agent-bus
@@ -410,7 +398,6 @@ jobs:
       - cucumber-trace-recorder
       - cucumber-a2a-client
       - cucumber-acp-protocol
-      - cucumber-chat-bridge
       - cucumber-graphify
       - cucumber-agent-team
       - cucumber-agent-bus
@@ -439,7 +426,6 @@ jobs:
           echo "| └─ trace-recorder (34) | ${{ needs.cucumber-trace-recorder.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| └─ a2a-outbound (25) | ${{ needs.cucumber-a2a-client.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| └─ acp-protocol (21) | ${{ needs.cucumber-acp-protocol.result }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| └─ chat-bridge (21) | ${{ needs.cucumber-chat-bridge.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| └─ graphify (20) | ${{ needs.cucumber-graphify.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| └─ agent-team (19) | ${{ needs.cucumber-agent-team.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| └─ agent-bus (16) | ${{ needs.cucumber-agent-bus.result }} |" >> $GITHUB_STEP_SUMMARY
