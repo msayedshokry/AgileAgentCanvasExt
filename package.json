@@ -999,6 +999,11 @@
         "title": "Create Draft Test Case for Requirement"
       },
       {
+        "command": "agileagentcanvas.importTestResults",
+        "title": "Agile Agent Canvas: Import Test Results (JUnit XML)",
+        "icon": "$(beaker)"
+      },
+      {
         "command": "agileagentcanvas.installValidationHook",
         "title": "Agile Agent Canvas: Install Validation Pre-commit Hook"
       },
@@ -1593,6 +1598,12 @@
             "type": "boolean",
             "default": true,
             "description": "Show project-validation findings (broken references, impossible statuses, untested or unimplemented requirements, …) in the Problems panel, on the artifact's line."
+          },
+          "agileagentcanvas.validation.testResults": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "markdownDescription": "JUnit XML report files (globs, relative to the workspace) to import whenever a test run rewrites them, e.g. `[\"reports/junit.xml\"]`. A test case is matched when its id appears in a test's name or class name; it becomes `passed` or `failed`. Import a report once with **Import Test Results**."
           },
           "agileagentcanvas.validation.rules": {
             "type": "object",

@@ -197,3 +197,30 @@ describe('applyProjectConfig', () => {
     setValidationConfig({});
   });
 });
+
+describe('runCli --results', () => {
+  it('counts JUnit results for the run: a passing report clears unproven, a failing one flags the test', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-results-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'pass.xml'), '<testsuite><testcase name="TC-1 orders"/></testsuite>');
+      fs.writeFileSync(path.join(dir, 'fail.xml'), '<testsuite><testcase name="TC-1 orders"><failure/></testcase></testsuite>');
+      const draft = { ...state, testCases: [{ ...state.testCases![0], status: 'draft' }] } as BmadArtifacts;
+      const run = async (file: string) => {
+        const c = capture();
+        await runCli(['validate', '--folder', path.join(dir, '.ctx'), '--results', file, '--json'], c.io, loader(draft), dir);
+        return { report: JSON.parse(c.out.join('')) as { findings: { ruleId: string; artifactId: string }[] }, err: c.err.join('') };
+      };
+      const before = await run('');
+      expect(before.report.findings.map(f => f.ruleId)).toContain('unproven-requirement');
+      const passed = await run('pass.xml');
+      expect(passed.report.findings.map(f => f.ruleId)).not.toContain('unproven-requirement');
+      expect(passed.err).toContain('1 test results → 1 test cases updated');
+      const failed = await run('fail.xml');
+      expect(failed.report.findings.map(f => `${f.ruleId} ${f.artifactId}`)).toContain('failing-test-case TC-1');
+      const c = capture();
+      expect(await runCli(['validate', '--folder', path.join(dir, '.ctx'), '--results', 'missing.xml'], c.io, loader(draft), dir)).toBe(2);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
