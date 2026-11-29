@@ -28,6 +28,11 @@ vi.mock('../trace/trace-recorder', () => ({
   })),
 }));
 
+// The required-fields auto-fix asks the board's agent: never a real CLI in tests.
+vi.mock('../workflow/harness/board-ask', () => ({
+  askBoardModel: vi.fn(async () => ({ ok: false, error: 'No agent or AI model is available.' })),
+}));
+
 vi.mock('./harness-feedback', () => ({
   harnessFeedback: {
     recordEvaluation: vi.fn(),

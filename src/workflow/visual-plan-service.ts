@@ -103,6 +103,38 @@ export class VisualPlanService extends EventEmitter {
     return plan;
   }
 
+  /**
+   * Fill a 'generating' stub with a plan from the selected model (headless,
+   * through the generation hook), for a board whose agent is that model.
+   * Ends as 'gone' when the stub was deleted or retried meanwhile: nothing is
+   * saved then. Never throws.
+   */
+  async fillPendingPlan(
+    planId: string,
+    request: VisualPlanGenerateRequest,
+    token: import('vscode').CancellationToken,
+  ): Promise<{ kind: 'written' } | { kind: 'gone' } | { kind: 'failed'; error: string }> {
+    if (!this.hooks) return { kind: 'failed', error: 'Visual Plans are not ready yet; try again in a moment.' };
+    try {
+      const generated = await this.hooks.generate(request, token);
+      const current = visualPlanStore.get(planId);
+      if (token.isCancellationRequested || !current || current.status !== 'generating') return { kind: 'gone' };
+      await visualPlanStore.save({
+        ...current,
+        title: generated.title || current.title,
+        sections: generated.sections || [],
+        targets: generated.targets,
+        status: 'pending',
+        updatedAt: now(),
+      });
+      logger.info('VisualPlan written by the selected model', { id: planId, sections: generated.sections?.length ?? 0 });
+      return { kind: 'written' };
+    } catch (err) {
+      if (token.isCancellationRequested) return { kind: 'gone' };
+      return { kind: 'failed', error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
   get(id: string): VisualPlan | undefined {
     return visualPlanStore.get(id);
   }

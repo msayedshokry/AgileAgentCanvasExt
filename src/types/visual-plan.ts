@@ -191,8 +191,11 @@ export type VisualPlanWireMessage =
 // ── Hooks (injected by extension.ts) ─────────────────────────────────────────
 
 export interface VisualPlanHooks {
-  /** Generate a plan by calling the AI provider. */
-  generate(request: VisualPlanGenerateRequest): Promise<VisualPlan>;
+  /**
+   * Generate a plan by calling the AI provider. With a token (the board's
+   * plans), it runs headless on the selected model and stops when cancelled.
+   */
+  generate(request: VisualPlanGenerateRequest, token?: import('vscode').CancellationToken): Promise<VisualPlan>;
   /** Persist an approved task as a real story artifact. */
   persistTask(task: PlanTask, planId: string): Promise<string>;
   /** Notify the AutoScheduler of a newly-created ready-for-dev story. */

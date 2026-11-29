@@ -47,6 +47,8 @@ function getCtx(world: BmadWorld): HarnessTestContext {
 function createEngine(world: BmadWorld): any {
   const module = proxyquire('../../src/harness/policy-engine', {
     vscode: world.vscode,
+    // The required-fields auto-fix asks the board's agent: never a real CLI in tests.
+    '../workflow/harness/board-ask': { askBoardModel: async () => ({ ok: false, error: 'No agent or AI model is available.' }) },
     '../utils/logger': {
       createLogger: () => ({
         info: () => {},
@@ -336,6 +338,8 @@ When('I evaluate {string} as {string} with epic artifact', async function (this:
   // (the policy's own evaluate function doesn't check artifactType).
   const Engine = proxyquire('../../src/harness/policy-engine', {
     vscode: this.vscode,
+    // The required-fields auto-fix asks the board's agent: never a real CLI in tests.
+    '../workflow/harness/board-ask': { askBoardModel: async () => ({ ok: false, error: 'No agent or AI model is available.' }) },
     '../utils/logger': { createLogger: () => ({ info: () => {}, error: () => {}, debug: () => {}, warn: () => {} }) },
     '../state/schema-validator': { schemaValidator: { validateChanges: () => ({ valid: true, errors: [] }), getSchemaContent: () => undefined, isInitialized: () => true } },
     '../state/schema-repair-engine': { repairDataWithSchema: () => ({ changed: false }) },

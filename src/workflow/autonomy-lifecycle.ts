@@ -23,6 +23,9 @@ import { circuitBreaker } from './circuit-breaker';
 import { terminalExecutor, checkProcessAlive } from './terminal-executor';
 import { concurrencyQueue } from './concurrency-queue';
 import { goalDecomposer, type ProposedStory } from './goal-decomposer';
+import { goalSplitPrompt, parseProposedStories } from './goal-split';
+import { GOAL_WORKFLOW } from './harness/one-off-runs';
+import { askBoardModel, NO_MODEL_ERROR } from './harness/board-ask';
 import { visualPlanService } from './visual-plan-service';
 import { visualPlanStore } from '../state/visual-plan-store';
 import { getVisualPlanMode } from '../utils/visual-plan-config';
@@ -511,7 +514,7 @@ export class AutonomyLifecycle extends EventEmitter {
 
   /**
    * Wire the goal decomposer hooks so the toolbar "Submit Goal" flow works.
-   * decompose: uses VS Code LM API to break the goal into proposed stories.
+   * decompose: the board's agent (or the selected model) breaks the goal into proposed stories.
    * persistStory: creates a story in the artifact store.
    * notifyScheduler: adds the story ID to the scheduler's story list.
    */
@@ -527,53 +530,35 @@ export class AutonomyLifecycle extends EventEmitter {
       decompose: async (goal: string): Promise<ProposedStory[]> => {
         // Reset the goal epic for a new batch
         goalEpicId = null;
+        let reason = '';
         try {
-          const models = await vscode.lm.selectChatModels({ vendor: 'copilot' });
-          // Fallback: accept any available model
-          const available = models?.length ? models : await vscode.lm.selectChatModels({});
-          if (!available?.length) {
-            logger.warn('[Autonomy] No LM available for goal decomposition');
+          // The board's agent (Claude Code on a subscription, Codex, ...) or the selected model.
+          const answer = await askBoardModel(goalSplitPrompt(goal), { workflowId: GOAL_WORKFLOW });
+          if (answer.ok) {
+            const stories = parseProposedStories(answer.text);
+            if (stories.length) return stories;
+            reason = `${answer.via} gave no stories.`;
+          } else if (answer.error === NO_MODEL_ERROR) {
             this.broadcast({
               type: 'goalSubmitError',
-              error: 'No language model available. Goal decomposed into a single story — review and refine manually.',
+              error: `${NO_MODEL_ERROR} The goal became a single story; review and refine it.`,
             });
             return [{
               id: `proposed-${Date.now()}-1`,
               title: goal.slice(0, 80),
-              description: 'LLM not available — please refine manually.',
+              description: 'No agent or AI model was available to split the goal. Refine as needed.',
             }];
-          }
-
-          const lm = available[0];
-          const messages = [
-            vscode.LanguageModelChatMessage.User(
-              `Break this high-level goal into 2-5 concrete, actionable user stories. ` +
-              `If the goal fits in a single story, return one. ` +
-              `Return ONLY a JSON array of objects with keys: id, title, description, priority. ` +
-              `No explanation, no markdown, no code fences.\n\nGoal: ${goal}`
-            ),
-          ];
-          const response = await lm.sendRequest(messages, {}, new vscode.CancellationTokenSource().token);
-          let text = '';
-          for await (const chunk of response.text) { text += chunk; }
-
-          const match = text.match(/\[[\s\S]*\]/);
-          if (match) {
-            const parsed = JSON.parse(match[0]) as ProposedStory[];
-            return parsed.slice(0, 5).map((s, i) => ({
-              id: s.id || `proposed-${Date.now()}-${i + 1}`,
-              title: s.title || `Story ${i + 1}`,
-              description: s.description,
-              priority: s.priority,
-            }));
+          } else {
+            reason = answer.error;
           }
         } catch (err) {
-          logger.warn(`[Autonomy] Goal decomposition failed: ${errMsg(err)}`);
+          reason = errMsg(err);
         }
-        // Fallback: single story with the goal as title (#25)
+        logger.warn(`[Autonomy] Goal decomposition failed: ${reason}`);
+        // Fallback: single story with the goal as title (#25), saying why.
         this.broadcast({
           type: 'goalSubmitError',
-          error: 'Goal decomposition failed — returning a single story placeholder. Review and refine manually.',
+          error: `The goal could not be split into stories${reason ? ` (${reason})` : ''}. It became a single story; review and refine it.`,
         });
         return [{
           id: `proposed-${Date.now()}-1`,
@@ -685,23 +670,25 @@ export class AutonomyLifecycle extends EventEmitter {
     const generator = new VisualPlanGenerator(extensionPath);
 
     visualPlanService.setHooks({
-      generate: async (request) => {
-        // Try to use the active chat session (model + stream + token) first.
-        // Fall back to vscode.lm when no chat session is open.
-        try {
-          // eslint-disable-next-line @typescript-eslint/no-var-requires -- intentional lazy load: avoids a load-order cycle and keeps it off the activation path
-          const { getActiveChatSession } = require('../chat/active-session');
-          const activeSession = getActiveChatSession();
-          if (activeSession?.model && activeSession?.stream && activeSession?.token) {
-            return generator.generate(
-              request,
-              activeSession.model,
-              activeSession.stream,
-              activeSession.token,
-            );
+      generate: async (request, token) => {
+        // Try to use the active chat session (model + stream + token) first,
+        // unless the board asked (with its own token): that runs headless.
+        if (!token) {
+          try {
+            // eslint-disable-next-line @typescript-eslint/no-var-requires -- intentional lazy load: avoids a load-order cycle and keeps it off the activation path
+            const { getActiveChatSession } = require('../chat/active-session');
+            const activeSession = getActiveChatSession();
+            if (activeSession?.model && activeSession?.stream && activeSession?.token) {
+              return generator.generate(
+                request,
+                activeSession.model,
+                activeSession.stream,
+                activeSession.token,
+              );
+            }
+          } catch {
+            // getActiveChatSession not available — fall through to headless generation
           }
-        } catch {
-          // getActiveChatSession not available — fall through to headless generation
         }
 
         // No chat session open — resolve a model via the CONFIGURED provider
@@ -729,7 +716,7 @@ export class AutonomyLifecycle extends EventEmitter {
           request,
           model,
           nullStream,
-          new vscode.CancellationTokenSource().token,
+          token ?? new vscode.CancellationTokenSource().token,
         );
       },
 

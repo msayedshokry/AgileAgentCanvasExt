@@ -10,7 +10,7 @@
 import * as vscode from 'vscode';
 import { resolveBoardHarness } from './board-harness';
 import { askCli } from './cli-ask';
-import { recordOneOffRun, type OneOffWorkflow } from './one-off-runs';
+import { budgetBlockReason, recordOneOffRun, type OneOffWorkflow } from './one-off-runs';
 import { createHeadlessStream } from './headless-lm-run';
 import { selectModel, streamChatResponse } from '../../chat/ai-provider';
 import { getOutputFolder } from '../kanban-verdict';
@@ -33,8 +33,11 @@ export interface BoardAskOptions {
   readonly artifactType?: string;
 }
 
-/** Ask once. Never throws; a stopped ask is an error result. */
+/** Ask once. Never throws; a stopped ask, or a spent budget, is an error result. */
 export async function askBoardModel(prompt: string, opts: BoardAskOptions): Promise<BoardAnswer> {
+  // Like a card run, nothing starts once the daily budget is spent.
+  const overBudget = budgetBlockReason(opts.workflowId);
+  if (overBudget) return { ok: false, error: overBudget };
   const resolved = await resolveBoardHarness();
   if (resolved.kind !== 'cli') return askSelectedModel(prompt, opts);
   const { adapter } = resolved;

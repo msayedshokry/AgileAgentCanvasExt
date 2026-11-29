@@ -4,13 +4,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('./board-harness', () => ({ resolveBoardHarness: vi.fn() }));
 vi.mock('./cli-ask', () => ({ askCli: vi.fn() }));
 vi.mock('../../chat/ai-provider', () => ({ selectModel: vi.fn(), streamChatResponse: vi.fn() }));
-vi.mock('./one-off-runs', () => ({ recordOneOffRun: vi.fn() }));
+vi.mock('./one-off-runs', () => ({ recordOneOffRun: vi.fn(), budgetBlockReason: vi.fn(() => undefined) }));
 vi.mock('../kanban-verdict', () => ({ getOutputFolder: () => '/ws/.agileagentcanvas-context' }));
 
 import { resolveBoardHarness } from './board-harness';
 import { askCli } from './cli-ask';
 import { selectModel, streamChatResponse } from '../../chat/ai-provider';
-import { recordOneOffRun } from './one-off-runs';
+import { budgetBlockReason, recordOneOffRun } from './one-off-runs';
 import { getHarnessAdapter } from './harness-adapters';
 import { askBoardModel, NO_MODEL_ERROR, signalFor } from './board-ask';
 
@@ -46,6 +46,12 @@ describe("asking the board's agent once", () => {
     vi.mocked(resolveBoardHarness).mockResolvedValue({ kind: 'none', message: 'none' });
     vi.mocked(selectModel).mockResolvedValue(undefined as never);
     expect(await askBoardModel('x', { workflowId: 'graphify' })).toEqual({ ok: false, error: NO_MODEL_ERROR });
+  });
+
+  it('starts nothing once the budget is spent', async () => {
+    vi.mocked(budgetBlockReason).mockReturnValueOnce('Budget exhausted: $25.0000 / $25 daily cap');
+    expect(await askBoardModel('x', { workflowId: 'goal-split' })).toEqual({ ok: false, error: 'Budget exhausted: $25.0000 / $25 daily cap' });
+    expect(resolveBoardHarness).not.toHaveBeenCalled();
   });
 
   it('follows a VS Code cancellation token', () => {

@@ -18,9 +18,12 @@ export const PLAN_WORKFLOW = 'visual-plan';
 export const DRAFT_WORKFLOW = 'build-with-ai';
 export const GRAPHIFY_WORKFLOW = 'graphify';
 export const CONVERT_WORKFLOW = 'convert-to-json';
+export const GOAL_WORKFLOW = 'goal-split';
+export const STORY_FIELDS_WORKFLOW = 'story-fields';
 
 /** Every kind of run outside a card. */
-export type OneOffWorkflow = typeof PLAN_WORKFLOW | typeof DRAFT_WORKFLOW | typeof GRAPHIFY_WORKFLOW | typeof CONVERT_WORKFLOW;
+export type OneOffWorkflow = typeof PLAN_WORKFLOW | typeof DRAFT_WORKFLOW | typeof GRAPHIFY_WORKFLOW | typeof CONVERT_WORKFLOW
+  | typeof GOAL_WORKFLOW | typeof STORY_FIELDS_WORKFLOW;
 
 /** Card-run verdict words, so history and its viewer read these runs the same way. */
 export type OneOffVerdict = 'COMPLETED' | 'FAILED' | 'ABORTED';

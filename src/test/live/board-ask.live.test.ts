@@ -11,6 +11,7 @@ import * as path from 'path';
 
 const LIVE = process.env.AAC_LIVE_MODEL === '1';
 const harness = process.env.AAC_LIVE_HARNESS ?? 'claude';
+// readRunHistory lists the newest run first.
 const h = vi.hoisted(() => ({ folder: '', channel: [] as string[], at: [] as number[] }));
 
 // The board's agent chip set to the CLI under test; history goes to a temp folder.
@@ -34,6 +35,9 @@ vi.mock('../../workflow/kanban-verdict', async (importOriginal) => ({
 import { buildGraphIntegrated, callLmForExtraction } from '../../integrations/graphify/graphify-lm-extractor';
 import { buildConversionPrompt, convertWithBoardAgent } from '../../chat/convert-to-json';
 import { readRunHistory } from '../../workflow/harness/run-history';
+import { askBoardModel } from '../../workflow/harness/board-ask';
+import { goalSplitPrompt, parseProposedStories } from '../../workflow/goal-split';
+import { harnessEngine, type HarnessPolicy, type EvaluationContext } from '../../harness/policy-engine';
 import { schemaValidator } from '../../state/schema-validator';
 
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
@@ -90,7 +94,7 @@ describe.skipIf(!LIVE)(`the board's agent answers once (live ${harness})`, () =>
     if (!('fragment' in result) || !result.fragment) return;
     expect(result.fragment.nodes.length).toBeGreaterThan(1);
     expect(result.fragment.edges.length).toBeGreaterThan(0);
-    expect(readRunHistory(h.folder).at(-1)).toMatchObject({ workflowId: 'graphify', harness, verdict: 'COMPLETED' });
+    expect(readRunHistory(h.folder)[0]).toMatchObject({ workflowId: 'graphify', harness, verdict: 'COMPLETED' });
   }, 300_000);
 
   it('/convert-to-json: converts markdown epics into a schema-valid epics.json', async () => {
@@ -104,7 +108,7 @@ describe.skipIf(!LIVE)(`the board's agent answers once (live ${harness})`, () =>
     const check = schemaValidator.validate('epics', outcome.data as object);
     console.info('[live convert schema]', JSON.stringify(check.errors.slice(0, 10)));
     expect(check.valid, JSON.stringify(check.errors.slice(0, 10))).toBe(true);
-    expect(readRunHistory(h.folder).at(-1)).toMatchObject({ workflowId: 'convert-to-json', harness, verdict: 'COMPLETED' });
+    expect(readRunHistory(h.folder)[0]).toMatchObject({ workflowId: 'convert-to-json', harness, verdict: 'COMPLETED' });
   }, 900_000);
 
   it('graphify: runs the whole pipeline on a small project (needs `pip install graphifyy`)', async () => {
@@ -160,4 +164,28 @@ describe.skipIf(!LIVE)(`the board's agent answers once (live ${harness})`, () =>
     expect(chunks).toBe(4);
     expect(log).not.toMatch(/missing required field/);
   }, 1_800_000);
+
+  it('New goal: splits a goal into stories', async () => {
+    const answer = await askBoardModel(goalSplitPrompt('Let team members add a due date to tasks and see overdue tasks highlighted on the board'), { workflowId: 'goal-split' });
+    expect(answer.ok, answer.ok ? '' : answer.error).toBe(true);
+    if (!answer.ok) return;
+    const stories = parseProposedStories(answer.text);
+    console.info('[live goal split]', JSON.stringify(stories, null, 2));
+    expect(stories.length).toBeGreaterThanOrEqual(2);
+    expect(stories.length).toBeLessThanOrEqual(5);
+    expect(readRunHistory(h.folder)[0]).toMatchObject({ workflowId: 'goal-split', harness, verdict: 'COMPLETED' });
+  }, 300_000);
+
+  it("required fields: fills a story's missing user story and acceptance criteria", async () => {
+    const policy = (harnessEngine as unknown as { policies: HarnessPolicy[] }).policies.find((p) => p.id === 'required-fields')!;
+    const result = await policy.autoFix!({ artifactId: 'S-2.1', artifactType: 'story', artifact: { id: 'S-2.1', title: 'Overdue tasks are highlighted on the board' }, phase: 'pre-flight' } as unknown as EvaluationContext);
+    console.info('[live story fields]', JSON.stringify(result, null, 2));
+    expect(result).toMatchObject({ ok: true });
+    const data = (result as { data: { userStory: { iWant: string }; acceptanceCriteria: unknown[] } }).data;
+    // The agent's words, not the placeholders used when nothing can answer.
+    expect(data.userStory.iWant).not.toBe('to use this feature');
+    expect(data.acceptanceCriteria.length).toBeGreaterThan(0);
+    const history = readRunHistory(h.folder);
+    expect(history.find((e) => e.workflowId === 'story-fields'), JSON.stringify(history.map(({ workflowId, harness: hh, verdict, summary }) => ({ workflowId, hh, verdict, summary })))).toMatchObject({ harness, verdict: 'COMPLETED' });
+  }, 300_000);
 });

@@ -101,6 +101,8 @@ let isAutoAdvanceEnabled = true;
 
 vi.mock('./auto-scheduler', () => ({ autoScheduler: mockAutoScheduler }));
 vi.mock('./goal-decomposer', () => ({ goalDecomposer: mockGoalDecomposer }));
+const mockAskBoardModel = vi.hoisted(() => vi.fn());
+vi.mock('./harness/board-ask', () => ({ askBoardModel: mockAskBoardModel, NO_MODEL_ERROR: 'No agent or AI model is available.' }));
 vi.mock('./terminal-executor', () => ({ terminalExecutor: mockTerminalExecutor }));
 vi.mock('./terminal-recovery', () => ({ terminalSessionRecovery: mockTerminalRecovery }));
 vi.mock('./dependency-auto-resume', () => ({ dependencyAutoResume: mockDependencyAutoResume }));
@@ -322,12 +324,8 @@ describe('AutonomyLifecycle wiring', () => {
       );
     });
 
-    it('happy: decompose uses VS Code LM when available', async () => {
-      const mockSendRequest = vi.fn(async () => ({
-        text: (async function* () { yield '[{"id":"s1","title":"Test story","description":"desc"}]'; })(),
-      }));
-      const vscode = await import('vscode');
-      (vscode.lm.selectChatModels as Mock).mockResolvedValue([{ name: 'gpt-4o', sendRequest: mockSendRequest }]);
+    it("happy: decompose asks the board's agent and keeps its stories", async () => {
+      mockAskBoardModel.mockResolvedValue({ ok: true, via: 'Claude Code', text: '{"stories":[{"title":"Test story","description":"desc","priority":"high"}]}' });
 
       const { lc } = makeLifecycle();
       lc.start();
@@ -336,15 +334,15 @@ describe('AutonomyLifecycle wiring', () => {
       const stories = await hooks.decompose('Build a dashboard');
 
       expect(stories).toEqual([
-        expect.objectContaining({ title: 'Test story', description: 'desc' }),
+        expect.objectContaining({ title: 'Test story', description: 'desc', priority: 'high' }),
       ]);
+      expect(mockAskBoardModel).toHaveBeenCalledWith(expect.stringContaining('Goal: Build a dashboard'), { workflowId: 'goal-split' });
     });
 
-    it('happy: decompose returns fallback story when no LM is available', async () => {
-      const vscode = await import('vscode');
-      (vscode.lm.selectChatModels as Mock).mockResolvedValue([]);
+    it('happy: decompose returns one story, saying so, when there is no agent or model', async () => {
+      mockAskBoardModel.mockResolvedValue({ ok: false, error: 'No agent or AI model is available.' });
 
-      const { lc } = makeLifecycle();
+      const { lc, broadcast } = makeLifecycle();
       lc.start();
       const hooks = mockGoalDecomposer.setHooks.mock.calls[0][0];
 
@@ -352,31 +350,15 @@ describe('AutonomyLifecycle wiring', () => {
 
       expect(stories).toHaveLength(1);
       expect(stories[0].title).toBe('Build a dashboard');
-    });
-
-    it('happy: decompose returns fallback when LM returns unparseable output', async () => {
-      const mockSendRequest = vi.fn(async () => ({
-        text: (async function* () { yield "I'm sorry, I can't do that."; })(),
+      expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({
+        type: 'goalSubmitError', error: expect.stringContaining('No agent or AI model is available.'),
       }));
-      const vscode = await import('vscode');
-      (vscode.lm.selectChatModels as Mock).mockResolvedValue([{ name: 'gpt-4o', sendRequest: mockSendRequest }]);
-
-      const { lc } = makeLifecycle();
-      lc.start();
-      const hooks = mockGoalDecomposer.setHooks.mock.calls[0][0];
-
-      const stories = await hooks.decompose('Build a dashboard');
-
-      // No JSON array in response → fallback single story
-      expect(stories).toHaveLength(1);
-      expect(stories[0].title).toBe('Build a dashboard');
     });
 
-    it('error: decompose returns fallback story when LM throws', async () => {
-      const vscode = await import('vscode');
-      (vscode.lm.selectChatModels as Mock).mockRejectedValue(new Error('no LM'));
+    it('happy: decompose returns fallback when the answer holds no stories', async () => {
+      mockAskBoardModel.mockResolvedValue({ ok: true, via: 'Codex', text: "I'm sorry, I can't do that." });
 
-      const { lc } = makeLifecycle();
+      const { lc, broadcast } = makeLifecycle();
       lc.start();
       const hooks = mockGoalDecomposer.setHooks.mock.calls[0][0];
 
@@ -384,6 +366,20 @@ describe('AutonomyLifecycle wiring', () => {
 
       expect(stories).toHaveLength(1);
       expect(stories[0].title).toBe('Build a dashboard');
+      expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: 'goalSubmitError', error: expect.stringContaining('Codex gave no stories.') }));
+    });
+
+    it("error: decompose falls back with the agent's error", async () => {
+      mockAskBoardModel.mockResolvedValue({ ok: false, error: 'Claude Code gave no answer: not signed in' });
+
+      const { lc, broadcast } = makeLifecycle();
+      lc.start();
+      const hooks = mockGoalDecomposer.setHooks.mock.calls[0][0];
+
+      const stories = await hooks.decompose('Build a dashboard');
+
+      expect(stories).toHaveLength(1);
+      expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ error: expect.stringContaining('not signed in') }));
     });
   });
 

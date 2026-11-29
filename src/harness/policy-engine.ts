@@ -30,6 +30,8 @@ import { harnessFeedback } from './harness-feedback';
 const logger = createLogger('harness-policy-engine');
 
 import { errMsg } from '../utils/error';
+import { askBoardModel } from '../workflow/harness/board-ask';
+import { STORY_FIELDS_WORKFLOW } from '../workflow/harness/one-off-runs';
 
 export interface HarnessPolicy {
   id: string;
@@ -245,74 +247,64 @@ export class HarnessEngine extends EventEmitter {
             if (!fixed.acceptanceCriteria?.length) missingFields.push('acceptanceCriteria');
             if (missingFields.length === 0) return { ok: false };
 
-            // Try VS Code Language Model to generate context-aware content
+            // Ask the board's agent (Claude Code on a subscription, Codex, ...)
+            // or the selected model for context-aware content.
             try {
-              const models = await vscode.lm.selectChatModels({});
-              if (models && models.length > 0) {
-                const lm = models[0];
-                const fieldDescriptions = missingFields.map(f => {
-                  if (f === 'title') return '  "title": "Short descriptive title for the story"';
-                  if (f === 'userStory.iWant') return '  "userStory": { "asA": "type of user", "iWant": "what they want", "soThat": "why they want it" }';
-                  if (f === 'acceptanceCriteria') return '  "acceptanceCriteria": [{ "criterion": "description" }, { "criterion": "description" }]';
-                  return '';
-                }).join(',\n');
+              const fieldDescriptions = missingFields.map(f => {
+                if (f === 'title') return '  "title": "Short descriptive title for the story"';
+                if (f === 'userStory.iWant') return '  "userStory": { "asA": "type of user", "iWant": "what they want", "soThat": "why they want it" }';
+                if (f === 'acceptanceCriteria') return '  "acceptanceCriteria": [{ "criterion": "description" }, { "criterion": "description" }]';
+                return '';
+              }).join(',\n');
 
-                const prompt = [
-                  'You are generating missing fields for a user story in a BMAD agile project.',
-                  '',
-                  `Story ID: ${ctx.artifactId}`,
-                  ctx.artifact?.title ? `Current title: "${ctx.artifact.title}"` : 'No title yet.',
-                  '',
-                  'Generate ONLY the following missing fields as a JSON object:',
-                  missingFields.map(f => `- ${f}`).join('\n'),
-                  '',
-                  'Return a JSON object with ONLY the generated fields. No explanation, no markdown, no code fences:',
-                  '{',
-                  fieldDescriptions.replace(/,?\n/g, '\n'),
-                  '}',
-                ].join('\n');
+              const prompt = [
+                'You are generating missing fields for a user story in a BMAD agile project.',
+                '',
+                `Story ID: ${ctx.artifactId}`,
+                ctx.artifact?.title ? `Current title: "${ctx.artifact.title}"` : 'No title yet.',
+                '',
+                'Generate ONLY the following missing fields as a JSON object:',
+                missingFields.map(f => `- ${f}`).join('\n'),
+                '',
+                'Return a JSON object with ONLY the generated fields. No explanation, no markdown, no code fences:',
+                '{',
+                fieldDescriptions.replace(/,?\n/g, '\n'),
+                '}',
+              ].join('\n');
 
-                const response = await lm.sendRequest(
-                  [vscode.LanguageModelChatMessage.User(prompt)],
-                  {},
-                  new vscode.CancellationTokenSource().token
-                );
+              const answer = await askBoardModel(prompt, { workflowId: STORY_FIELDS_WORKFLOW });
+              if (!answer.ok) throw new Error(answer.error);
+              const fullText = answer.text;
 
-                let fullText = '';
-                for await (const chunk of response.text) {
-                  fullText += chunk;
+              const jsonMatch = fullText.match(/\{[\s\S]*\}/);
+              if (jsonMatch) {
+                const generated = JSON.parse(jsonMatch[0]);
+                if (generated.title && !fixed.title) fixed.title = String(generated.title);
+                if (generated.userStory && !fixed.userStory?.iWant) {
+                  fixed.userStory = {
+                    asA: generated.userStory.asA || 'user',
+                    iWant: generated.userStory.iWant || 'to use this feature',
+                    soThat: generated.userStory.soThat || 'I can complete my work',
+                  };
                 }
-
-                const jsonMatch = fullText.match(/\{[\s\S]*\}/);
-                if (jsonMatch) {
-                  const generated = JSON.parse(jsonMatch[0]);
-                  if (generated.title && !fixed.title) fixed.title = String(generated.title);
-                  if (generated.userStory && !fixed.userStory?.iWant) {
-                    fixed.userStory = {
-                      asA: generated.userStory.asA || 'user',
-                      iWant: generated.userStory.iWant || 'to use this feature',
-                      soThat: generated.userStory.soThat || 'I can complete my work',
-                    };
-                  }
-                  if (generated.acceptanceCriteria?.length && !fixed.acceptanceCriteria?.length) {
-                    fixed.acceptanceCriteria = generated.acceptanceCriteria.map((ac: any) =>
-                      typeof ac === 'string' ? { criterion: ac } : ac
-                    );
-                  }
-
-                  // Verify whether all fields are now populated
-                  const stillMissing = [];
-                  if (!fixed.title) stillMissing.push('title');
-                  if (!fixed.userStory?.iWant) stillMissing.push('userStory.iWant');
-                  if (!fixed.acceptanceCriteria?.length) stillMissing.push('acceptanceCriteria');
-
-                  if (stillMissing.length === 0) {
-                    return { ok: true, data: fixed };
-                  }
-                  logger.info(
-                    `[Harness] LLM auto-fix for required-fields resolved ${missingFields.length - stillMissing.length}/${missingFields.length} fields, still missing: ${stillMissing.join(', ')}`
+                if (generated.acceptanceCriteria?.length && !fixed.acceptanceCriteria?.length) {
+                  fixed.acceptanceCriteria = generated.acceptanceCriteria.map((ac: any) =>
+                    typeof ac === 'string' ? { criterion: ac } : ac
                   );
                 }
+
+                // Verify whether all fields are now populated
+                const stillMissing = [];
+                if (!fixed.title) stillMissing.push('title');
+                if (!fixed.userStory?.iWant) stillMissing.push('userStory.iWant');
+                if (!fixed.acceptanceCriteria?.length) stillMissing.push('acceptanceCriteria');
+
+                if (stillMissing.length === 0) {
+                  return { ok: true, data: fixed };
+                }
+                logger.info(
+                  `[Harness] LLM auto-fix for required-fields resolved ${missingFields.length - stillMissing.length}/${missingFields.length} fields, still missing: ${stillMissing.join(', ')}`
+                );
               }
             } catch (llmErr) {
               logger.info(`[Harness] LLM auto-fix unavailable for required-fields: ${errMsg(llmErr)}`);
