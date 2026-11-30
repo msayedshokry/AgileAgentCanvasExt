@@ -23,9 +23,9 @@ const MAX_LISTED_FILES = 100_000;
 /** Folders not worth snapshotting outside git: dependencies, builds, VCS data. */
 const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', 'dist', 'out', 'build', '.next', '.nuxt', 'coverage', '.venv', 'venv', '__pycache__', 'target', '.gradle', '_terminal-output']);
 /** Copies live here. Several snapshots can be live at once (card runs, a chat turn). */
-const COPIES_ROOT = path.join(os.tmpdir(), 'aac-turn-snapshots');
+export const COPIES_ROOT = path.join(os.tmpdir(), 'aac-turn-snapshots');
 /** Copy folders older than this are removed; younger ones may still back a Show or Undo. */
-const COPIES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export const COPIES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const GIT_TIMEOUT_MS = 15_000;
 
 export interface TurnSnapshot {

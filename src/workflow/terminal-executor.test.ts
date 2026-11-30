@@ -160,6 +160,7 @@ vi.mock('vscode', () => {
 import { buildTerminalPrompt, buildResumePrompt, setBoardLive } from './terminal-executor';
 import { getHarnessAdapter } from './harness/harness-adapters';
 import { agentHealthMonitor } from './agent-health-monitor';
+import { trackChanges } from '../chat/agent-changes';
 harnessMockState.resolution = { kind: 'cli', adapter: getHarnessAdapter('pi')!, binary: 'pi', reason: 'test' };
 
 // ── Tests ───────────────────────────────────────────────────────────────────
@@ -466,7 +467,7 @@ describe('TerminalExecutor — VS Code terminal race guard (structural)', () => 
 
 import { mkdtempSync, writeFileSync, utimesSync, rmSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 describe('synthetic verdict from workspace file diff', () => {
     function setupFs() {
@@ -636,6 +637,24 @@ describe('executeTerminalWorkflow — harness launch', () => {
 
             (executor as any).onDidCloseTerminal(terminalObj);
             expect(existsSync(session.promptFile!)).toBe(false);
+        });
+    });
+
+    it('a run in your checkout is snapshotted before the agent command is sent', async () => {
+        await withWorkspace(async (outputFolder) => {
+            const { sendTextMock } = makeTerminal();
+            vi.mocked(trackChanges).mockClear();
+            const ws = workspace as unknown as { workspaceFolders: unknown };
+            const before = ws.workspaceFolders;
+            ws.workspaceFolders = [{ uri: { fsPath: dirname(outputFolder) } }];
+            try {
+                await new TerminalExecutor().executeTerminalWorkflow('dev-story', { id: 'S-6', type: 'story' }, {});
+            } finally {
+                ws.workspaceFolders = before;
+            }
+            expect(trackChanges).toHaveBeenCalledTimes(1);
+            expect(vi.mocked(trackChanges).mock.calls[0][0]).toBe('card:S-6');
+            expect(vi.mocked(trackChanges).mock.invocationCallOrder[0]).toBeLessThan(sendTextMock.mock.invocationCallOrder[0]);
         });
     });
 
