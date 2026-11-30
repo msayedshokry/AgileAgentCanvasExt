@@ -24,6 +24,8 @@ export type AgentFailureKind =
   | 'aborted'
   /** The agent stopped to ask the user something (board.questions); answered from the Inbox. */
   | 'needs-answer'
+  /** The review approved the card, but the board's Done gate wants something first (tests, validation). */
+  | 'done-blocked'
   | 'unknown';
 
 /** Fix actions the board offers; the extension knows how to perform each. */
@@ -67,6 +69,16 @@ const RULES: Rule[] = [
   { kind: 'time-limit', pattern: /\(run time limit\)/i, title: 'The agent hit the run time limit', actions: ['open-output', 'retry', 'move-back'] },
   { kind: 'no-verdict', pattern: /without (?:writing )?a verdict|No verdict within|no structured verdict/i, title: 'The agent finished without reporting a result', actions: ['open-output', 'retry', 'move-back'] },
 ];
+
+/**
+ * The review approved the card, but moving it to Done was refused by the
+ * board's gate ("Blocked by policies: ids — reasons"): what to show on the card.
+ */
+export function doneBlockedFailure(error: string): AgentFailure | undefined {
+  const m = /^Blocked by policies: ([^—]*?)(?: — (.*))?$/s.exec(error.trim());
+  if (!m) return undefined;
+  return { kind: 'done-blocked', title: 'Approved, but Done is blocked', detail: (m[2] ?? m[1]).trim().slice(0, 600), actions: ['open-output'] };
+}
 
 /** First line (trimmed, bounded) of `text` that matches `pattern`. */
 function matchingLine(text: string, pattern: RegExp): string {

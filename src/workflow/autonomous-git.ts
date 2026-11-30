@@ -104,10 +104,17 @@ export class AutonomousGit {
 
     const message = `agent: ${workflowId} completed ${storyId}`;
     try {
-      // Stage all changes (including untracked)
-      await this.runner!.run(['add', '-A'], cwd);
-      // Commit
-      const out = await this.runner!.run(['commit', '-m', message, '--allow-empty'], cwd);
+      // Only the project folder: it may sit inside a larger (or stray) repository,
+      // whose other files must never be staged or committed by a card run.
+      await this.runner!.run(['add', '-A', '--', '.'], cwd);
+      let changed = true;
+      try { await this.runner!.run(['diff', '--cached', '--quiet', '--', '.'], cwd); changed = false; } catch { /* exit 1: changes staged */ }
+      // With paths, commit takes only those paths; an empty marker commit uses --only
+      // so anything staged elsewhere in the repository stays out of it too.
+      const out = await this.runner!.run(
+        changed ? ['commit', '-m', message, '--', '.'] : ['commit', '--allow-empty', '--only', '-m', message],
+        cwd,
+      );
       const sha = this.parseCommitSha(out) ?? 'unknown';
       logger.info('Commit created', { storyId, sha, message });
       this.hooks?.onCommit(storyId, sha);

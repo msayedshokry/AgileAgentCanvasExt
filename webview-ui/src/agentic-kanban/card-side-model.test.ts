@@ -22,6 +22,12 @@ describe('cardState', () => {
     expect(cardState(card({ agentState: { status: 'interrupted', failure } }))).toEqual({ tone: 'stopped', title: 'Stopped: The agent is signed out', detail: 'Sign in and retry.' });
   });
 
+  it('shows approved work held back by the Done gate as waiting for you, with the reason', () => {
+    const failure = { kind: 'done-blocked', title: 'Approved, but Done is blocked', detail: 'Requirement NFR-2 has no test case', actions: [] };
+    expect(cardState(card({ status: 'review', agentState: { status: 'interrupted', failure } as never }), {}))
+      .toEqual({ tone: 'waiting', title: 'Approved, but Done is blocked', detail: 'Requirement NFR-2 has no test case' });
+  });
+
   it('reads the column when no agent is busy', () => {
     expect(cardState(card({ status: 'review' })).tone).toBe('review');
     expect(cardState(card({ status: 'done' })).title).toBe('Done');

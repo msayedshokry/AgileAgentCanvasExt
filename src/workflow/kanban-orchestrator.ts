@@ -31,7 +31,7 @@ import { autoRetryEngine } from './auto-retry-engine';
 import { autonomousGit } from './autonomous-git';
 import { TerminalExecutor } from './terminal-executor';
 import { runViaLanguageModel } from './harness/headless-lm-run';
-import { verdictFailure, type AgentFailure } from './harness/agent-failure';
+import { classifyAgentFailure, doneBlockedFailure, verdictFailure, type AgentFailure } from './harness/agent-failure';
 import { decideRetry } from './harness/retry-policy';
 import { finishApprovedCard, prepareCardWorkspace, verifyCard } from './harness/card-isolation';
 import { verifyFixRequest } from './harness/verify-gate';
@@ -417,7 +417,18 @@ export class KanbanOrchestrator {
             logger.info(`[Orchestrator] ${id}: ${finished.message}`);
             this.runWorktree.delete(id);
           }
-          await this.setStatus(type, id, 'done');
+          try {
+            await this.setStatus(type, id, 'done');
+          } catch (err) {
+            // Approved, but the board's Done gate refused the move: say why on the card.
+            const failure = doneBlockedFailure(errMsg(err));
+            if (!failure) throw err;
+            logger.info(`[Orchestrator] ${id} approved, but Done is blocked: ${failure.detail}`);
+            try {
+              kanbanProgress.fire({ artifactId: id, agentState: { status: 'interrupted', workflowId: REVIEW_WORKFLOW, failure } });
+            } catch { /* emitter may be disposed */ }
+            return { ok: false, status: 'blocked', blockedBy: [failure.detail] };
+          }
           this.emit(id, 'completed', 'Reviewer', REVIEW_WORKFLOW);
           logger.info(`[Orchestrator] ${id} APPROVED → done (iteration ${iter})`);
 
@@ -445,7 +456,10 @@ export class KanbanOrchestrator {
       logger.error(`[Orchestrator] ${id} failed: ${errMsg(err)}`);
       // Record the failure with circuit breaker so repeated failures open the circuit
       circuitBreaker.recordFailure(DEV_WORKFLOW, errMsg(err));
-      this.emit(id, 'failed');
+      // The card says why, not only that the run stopped.
+      try {
+        kanbanProgress.fire({ artifactId: id, agentState: { status: 'failed', failure: doneBlockedFailure(errMsg(err)) ?? classifyAgentFailure(errMsg(err)) } });
+      } catch { /* emitter may be disposed */ }
       return { ok: false, status: 'blocked', blockedBy: [errMsg(err)] };
     } finally {
       // #26: Clean up the abort controller.

@@ -89,7 +89,9 @@ function StepRow({ step }: { step: Tool }) {
 }
 
 function Steps({ steps }: { steps: Tool[] }) {
-  const failed = steps.filter((s) => s.failed).length;
+  const failedSteps = steps.filter((s) => s.failed);
+  // Which tools failed, so "Grep" at the end of the summary isn't read as the one that failed.
+  const failedNames = [...new Set(failedSteps.map((s) => s.name))].join(', ');
   if (steps.length <= FOLD_STEPS) return <ul className="run-chat-steps">{steps.map((s, i) => <StepRow key={i} step={s} />)}</ul>;
   const counts = new Map<string, number>();
   for (const s of steps) counts.set(s.name, (counts.get(s.name) ?? 0) + 1);
@@ -99,7 +101,7 @@ function Steps({ steps }: { steps: Tool[] }) {
       <summary>
         <span className="run-chat-steps-count">{steps.length} steps</span>
         <span className="run-chat-steps-summary">{summary}</span>
-        {failed > 0 && <span className="run-chat-steps-failed">{failed} failed</span>}
+        {failedSteps.length > 0 && <span className="run-chat-steps-failed">· {failedSteps.length} failed: {failedNames}</span>}
       </summary>
       <ul className="run-chat-steps">{steps.map((s, i) => <StepRow key={i} step={s} />)}</ul>
     </details>

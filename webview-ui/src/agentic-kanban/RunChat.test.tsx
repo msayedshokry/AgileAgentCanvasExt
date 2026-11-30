@@ -39,7 +39,7 @@ describe('the conversation on the card page', () => {
     render(<RunChat artifactId="S-1" running={false} answerInThread={false} items={[run, step('Read', 'a'), step('Read', 'b'), step('Edit', 'a'), step('Grep', 'x'), step('Bash', 'y', 'denied')]} />);
     const summary = screen.getByText('5 steps').closest('summary')!;
     expect(summary.textContent).toContain('Read ×2, Edit, Grep, Bash');
-    expect(summary.textContent).toContain('1 failed');
+    expect(summary.textContent).toContain('· 1 failed: Bash');
   });
 
   it('shows **bold** from the agent as bold, and nothing else as markup', () => {

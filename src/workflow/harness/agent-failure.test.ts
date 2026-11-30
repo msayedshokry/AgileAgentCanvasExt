@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyAgentFailure, verdictFailure } from './agent-failure';
+import { classifyAgentFailure, doneBlockedFailure, verdictFailure } from './agent-failure';
 
 // Real outputs captured from the 2026-11-19 smoke run.
 const REAL: Array<[string, string]> = [
@@ -71,5 +71,14 @@ describe('verdictFailure', () => {
     expect(verdictFailure('UNKNOWN', 'No verdict within 20m')?.kind).toBe('no-verdict');
     expect(verdictFailure('UNKNOWN', 'something odd')?.title).toBe('The agent run did not finish');
     expect(verdictFailure(undefined, 'something odd')?.kind).toBe('unknown');
+  });
+});
+
+describe('doneBlockedFailure', () => {
+  it("reads the board's Done gate refusal, keeping its reasons", () => {
+    expect(doneBlockedFailure('Blocked by policies: story-done-validation — story-done-validation: Requirement NFR-2 has no test case verifying it'))
+      .toEqual({ kind: 'done-blocked', title: 'Approved, but Done is blocked', detail: 'story-done-validation: Requirement NFR-2 has no test case verifying it', actions: ['open-output'] });
+    expect(doneBlockedFailure('Blocked by policies: relational-guards')?.detail).toBe('relational-guards');
+    expect(doneBlockedFailure('git add failed')).toBeUndefined();
   });
 });

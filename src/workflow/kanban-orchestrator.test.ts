@@ -8,7 +8,7 @@
 // We supply a no-op tracker stub in every chat-path test fixture.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { KanbanOrchestrator, setAgentResolver, setLeadHandler } from './kanban-orchestrator';
+import { KanbanOrchestrator, kanbanProgress, setAgentResolver, setLeadHandler } from './kanban-orchestrator';
 import { concurrencyQueue } from './concurrency-queue';
 
 // ── Module mocks ─────────────────────────────────────────────────────────────
@@ -149,6 +149,30 @@ describe('KanbanOrchestrator', () => {
     // The store was updated to in-progress, then review, then done
     const updates = vi.mocked(store.updateArtifact).mock.calls.map((c: any[]) => c[2].status);
     expect(updates).toEqual(['in-progress', 'review', 'done']);
+  });
+
+  it('approved, but the Done gate refuses: the card says why and waits for you', async () => {
+    const executor = fakeExecutor();
+    vi.mocked(executor.executeLaneTransition)
+      .mockResolvedValueOnce({ verdict: 'COMPLETED' })
+      .mockResolvedValueOnce({ verdict: 'APPROVED' });
+    const store = fakeStore();
+    vi.mocked(store.updateArtifact).mockImplementation(async (_t: string, _id: string, patch: any) => {
+      if (patch.status === 'done') throw new Error('Blocked by policies: story-done-validation — story-done-validation: Requirement NFR-2 ("Concurrent Users") has no test case verifying it');
+    });
+    const events: any[] = [];
+    const sub = kanbanProgress.event((e) => events.push(e));
+    try {
+      const orch = new KanbanOrchestrator(store, executor, fakeTerminalExecutor());
+      const ctx = { model: { name: 'm' } as any, stream: { markdown: vi.fn() } as any, tracker: noopTrackerStub() };
+      const result = await orch.runAutonomous({ id: 'S-1', type: 'story' }, ctx);
+      expect(result).toMatchObject({ ok: false, status: 'blocked' });
+    } finally {
+      sub.dispose();
+    }
+    const last = events.filter((e) => e.artifactId === 'S-1').at(-1);
+    expect(last.agentState).toMatchObject({ status: 'interrupted', failure: { kind: 'done-blocked', title: 'Approved, but Done is blocked' } });
+    expect(last.agentState.failure.detail).toContain('Requirement NFR-2');
   });
 
   it('happy: uses executeAndAwaitVerdict for terminal path (no chat context)', async () => {

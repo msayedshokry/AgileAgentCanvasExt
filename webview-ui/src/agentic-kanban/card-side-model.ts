@@ -39,6 +39,8 @@ export function cardState(item: KanbanItem, opts: { questions?: number; agentNam
     return { tone: 'working', title: `${who} is working${time ? ` · ${time}` : ''}`, detail: item.progressLine };
   }
   if (run?.status === 'queued') return { tone: 'working', title: 'Queued, starts when a slot frees up' };
+  // Approved work waiting on the board's Done gate is not a failed run: it needs you.
+  if (run?.failure?.kind === 'done-blocked') return { tone: 'waiting', title: run.failure.title, detail: run.failure.detail };
   if (run?.status === 'interrupted' || run?.status === 'failed') {
     return { tone: 'stopped', title: run.failure ? `Stopped: ${run.failure.title}` : 'The last run stopped', detail: run.failure?.detail };
   }
