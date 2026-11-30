@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.1
+
+### Feature: Links and results connect by themselves
+
+- **Board cards link their code.** Code links read the main line with each merge commit's files, so a card merged as `Merge card/...: agent: ... (S-1.2)` links everything it changed.
+- **Skills follow the naming.** The dev-story skill starts commit messages with the story id and names tests after test case ids; the tester skill names tests after test case ids and suggests importing JUnit reports.
+- **Agents can act on findings.** New Copilot tools `agileagentcanvas_apply_fix` (the quick fixes) and `agileagentcanvas_import_test_results` (JUnit XML from inside the workspace).
+- **Start runs ready stories on the board** with the agent picked there; other Next Up steps still open chat.
+- **Next up on the board.** The Agents board's Inbox lists the next steps of the process under what needs you.
+- **Subfolder projects.** Git code links work when the project is a subfolder of the repository; `validation.gitHistoryDepth` sets how far back they read.
+- **UX journeys and wireframes** can name their requirements and stories; they are traced and their links checked.
+
 ## 0.7.0
 
 Brings the bundled BMAD content up to upstream v6.12.4 where it helps the canvas, makes sprint planning deterministic, and fixes many bundled paths that pointed at nothing. Full detail: [docs/changelog/unreleased.md](docs/changelog/unreleased.md).
