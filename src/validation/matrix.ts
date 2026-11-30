@@ -7,6 +7,8 @@
 
 import type { ProjectIndex } from './project-index';
 import { traceElement } from './queries';
+import { testPassed } from './project-index';
+import { coverageOf, describeCoverage } from './coverage';
 import type { ValidationConfig } from './config';
 
 export interface MatrixRow {
@@ -20,6 +22,8 @@ export interface MatrixRow {
   tests: string[];
   decisions: string[];
   files: string[];
+  /** At least one of its test cases passed. */
+  proven: boolean;
 }
 
 export function buildMatrix(index: ProjectIndex, config: ValidationConfig = {}): MatrixRow[] {
@@ -36,6 +40,7 @@ export function buildMatrix(index: ProjectIndex, config: ValidationConfig = {}):
       tests: of('test-case').map(row => (row.status ? `${row.id} (${row.status})` : row.id)),
       decisions: of('decision').map(row => row.id),
       files: of('file').map(row => row.id),
+      proven: of('test-case').some(row => testPassed({ status: row.status } as Parameters<typeof testPassed>[0])),
     };
   });
 }
@@ -45,7 +50,7 @@ const COLUMNS: Array<[keyof MatrixRow, string]> = [
   ['epics', 'Epics'], ['stories', 'Stories'], ['tests', 'Test cases'], ['decisions', 'Decisions'], ['files', 'Files'],
 ];
 
-const cell = (v: string | string[]) => (Array.isArray(v) ? v.join(', ') : v);
+const cell = (v: string | string[] | boolean) => (Array.isArray(v) ? v.join(', ') : String(v));
 
 /** Markdown: a gap (no stories, no tests) shows as a dash so it stands out. */
 export function matrixToMarkdown(rows: readonly MatrixRow[]): string {
@@ -53,9 +58,7 @@ export function matrixToMarkdown(rows: readonly MatrixRow[]): string {
   const head = `| ${COLUMNS.map(([, label]) => label).join(' | ')} |`;
   const rule = `| ${COLUMNS.map(() => '---').join(' | ')} |`;
   const body = rows.map(r => `| ${COLUMNS.map(([key]) => esc(cell(r[key])) || '—').join(' | ')} |`);
-  const untested = rows.filter(r => r.tests.length === 0).length;
-  const unimplemented = rows.filter(r => r.stories.length === 0 && r.epics.length === 0).length;
-  const summary = `${rows.length} requirements · ${unimplemented} not implemented · ${untested} without test cases`;
+  const summary = describeCoverage(coverageOf(rows));
   return ['# Traceability matrix', '', summary, '', head, rule, ...body, ''].join('\n');
 }
 
@@ -67,6 +70,6 @@ export function matrixToCsv(rows: readonly MatrixRow[]): string {
     const s = safe(raw);
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const value = (v: string | string[]) => quote(Array.isArray(v) ? v.join('; ') : v);
+  const value = (v: string | string[] | boolean) => quote(Array.isArray(v) ? v.join('; ') : String(v));
   return [COLUMNS.map(([, label]) => label).join(','), ...rows.map(r => COLUMNS.map(([key]) => value(r[key])).join(','))].join('\r\n') + '\r\n';
 }

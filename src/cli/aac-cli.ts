@@ -20,6 +20,7 @@ import { placeOf, toGithubAnnotations, toSarif } from '../validation/ci-formats'
 import { buildMatrix, matrixToCsv, matrixToMarkdown } from '../validation/matrix';
 import { patchTestCaseFiles } from '../validation/results-files';
 import { passHashes } from '../validation/suspect-links';
+import { COVERAGE_HISTORY_FILE, coverageOf, describeChange, describeCoverage, entryOn, historyText, readCoverageHistory, recordCoverage } from '../validation/coverage';
 import { buildProjectIndex } from '../validation/project-index';
 import type { FindingPlace } from '../validation/ci-formats';
 import { fileExistsUnder, getValidationConfig, parseRuleSettings, setValidationConfig } from '../validation/config';
@@ -58,6 +59,9 @@ Commands:
   matrix                   Traceability matrix: each requirement's epics, stories, tests (with
                            results), decisions and files
       --format <f>         md (default), csv or json
+  coverage                 % of requirements implemented, with test cases, and passing
+      --record             Add today's numbers to coverage-history.json in the artifacts folder
+      --compare <date>     Show the change since the snapshot on or before YYYY-MM-DD
   import-results <file...> Record JUnit XML results in the test-case files (status, run time,
                            run history, test files), as Import Test Results does in VS Code
 
@@ -285,6 +289,24 @@ function runTrace(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number {
   return 0;
 }
 
+/** Coverage numbers; --record adds today's to the history, --compare <date> shows the change since then. */
+function runCoverage(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: CommandContext): number {
+  const now = coverageOf(buildMatrix(buildProjectIndex(state), getValidationConfig()));
+  const file = path.join(ctx.folder, COVERAGE_HISTORY_FILE);
+  const history = readCoverageHistory(fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined);
+  const since = typeof args.flags.compare === 'string' ? args.flags.compare : undefined;
+  if (since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(since)) { io.stderr('--compare takes a date: YYYY-MM-DD\n'); return 2; }
+  const then = since ? entryOn(history, since) : undefined;
+  if (args.flags.record) fs.writeFileSync(file, historyText(recordCoverage(history, now, new Date().toISOString().slice(0, 10))), 'utf8');
+  if (args.flags.json) {
+    io.stdout(JSON.stringify({ ...now, ...(then ? { compare: then } : {}) }, null, 2) + '\n');
+    return 0;
+  }
+  io.stdout(describeCoverage(now) + '\n');
+  if (since) io.stdout((then ? describeChange(then, now) : `No coverage recorded on or before ${since}.`) + '\n');
+  return 0;
+}
+
 /** Record a run in the artifact files: what Import Test Results does in VS Code, for CI. */
 function runImportResults(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: CommandContext): number {
   if (!args.positional.length) { io.stderr('Name the JUnit XML reports: aac import-results reports/junit.xml\n'); return 2; }
@@ -315,6 +337,7 @@ const COMMANDS: Record<string, (state: BmadArtifacts, args: ParsedArgs, io: CliI
   trace: runTrace,
   matrix: runMatrix,
   'import-results': runImportResults,
+  coverage: runCoverage,
 };
 
 export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLoader, cwd: string = process.cwd()): Promise<number> {

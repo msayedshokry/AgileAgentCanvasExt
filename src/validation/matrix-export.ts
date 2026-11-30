@@ -9,6 +9,8 @@ import { buildProjectIndex } from './project-index';
 import { getValidationConfig } from './config';
 import { buildMatrix, matrixToCsv, matrixToMarkdown } from './matrix';
 import type { OutputUriGetter } from './artifact-files';
+import { COVERAGE_HISTORY_FILE, coverageOf, historyText, readCoverageHistory, recordCoverage } from './coverage';
+import type { Coverage } from './coverage';
 
 export const MATRIX_FILES = { markdown: 'traceability-matrix.md', csv: 'traceability-matrix.csv' } as const;
 
@@ -22,7 +24,17 @@ export async function exportMatrix(store: ArtifactStore, outputUri: OutputUriGet
   const md = vscode.Uri.joinPath(folder, MATRIX_FILES.markdown);
   await vscode.workspace.fs.writeFile(md, Buffer.from(matrixToMarkdown(rows), 'utf8'));
   await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(folder, MATRIX_FILES.csv), Buffer.from(matrixToCsv(rows), 'utf8'));
+  await recordCoverageIn(folder, coverageOf(rows));
   return md;
+}
+
+/** Add today's numbers to the coverage history (coverage.ts). */
+export async function recordCoverageIn(folder: vscode.Uri, c: Coverage, now: Date = new Date()): Promise<void> {
+  const file = vscode.Uri.joinPath(folder, COVERAGE_HISTORY_FILE);
+  let text: string | undefined;
+  try { text = Buffer.from(await vscode.workspace.fs.readFile(file)).toString('utf8'); } catch { /* first snapshot */ }
+  const entries = recordCoverage(readCoverageHistory(text), c, now.toISOString().slice(0, 10));
+  await vscode.workspace.fs.writeFile(file, Buffer.from(historyText(entries), 'utf8'));
 }
 
 export function registerMatrixExport(context: vscode.ExtensionContext, store: ArtifactStore, outputUri: OutputUriGetter): void {

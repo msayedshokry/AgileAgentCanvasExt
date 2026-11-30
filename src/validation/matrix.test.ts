@@ -41,7 +41,7 @@ describe('buildMatrix', () => {
 describe('matrixToMarkdown', () => {
   it('summarises gaps, escapes pipes and shows empty cells as a dash', () => {
     const md = matrixToMarkdown(buildMatrix(buildProjectIndex(state)));
-    expect(md).toContain('3 requirements · 2 not implemented · 2 without test cases');
+    expect(md).toContain('3 requirements · 33% implemented · 33% with test cases · 33% passing');
     expect(md).toContain('| FR-2 | Refund \\| partial |');
     expect(md).toMatch(/\| FR-2 [^\n]*\| — \| — \| — \| — \| — \|/);
   });
@@ -51,7 +51,7 @@ describe('matrixToCsv', () => {
   it('quotes values with commas or quotes and joins lists with semicolons', () => {
     const row: MatrixRow = {
       id: 'FR-1', title: 'Say "hi", now', category: 'functional', status: '', epics: ['E-1', 'E-2'],
-      stories: [], tests: [], decisions: [], files: [],
+      stories: [], tests: [], decisions: [], files: [], proven: false,
     };
     const lines = matrixToCsv([row]).split('\r\n');
     expect(lines[0]).toBe('Requirement,Title,Category,Status,Epics,Stories,Test cases,Decisions,Files');
@@ -60,7 +60,7 @@ describe('matrixToCsv', () => {
   });
 
   it('turns a cell that would run as a spreadsheet formula into text', () => {
-    const row: MatrixRow = { id: 'FR-1', title: '=HYPERLINK("x")', category: '', status: '', epics: [], stories: [], tests: [], decisions: [], files: [] };
+    const row: MatrixRow = { id: 'FR-1', title: '=HYPERLINK("x")', category: '', status: '', epics: [], stories: [], tests: [], decisions: [], files: [], proven: false };
     expect(matrixToCsv([row]).split('\r\n')[1]).toBe(`FR-1,"'=HYPERLINK(""x"")",,,,,,,`);
   });
 });
