@@ -12,6 +12,7 @@
 //   decision → requirement    (architecture decision relatedRequirements)
 //   use case → requirement / story / epic  (relatedRequirements / relatedStories / its epic)
 //   risk → requirement        (risk relatedRequirements)
+//   UX journey / wireframe → requirement / story  (relatedRequirements / relatedStories)
 
 import type { ArchitectureDecision, BmadArtifacts, Epic, Story, TestCase } from '../types';
 import type { ArtifactLookup } from '../harness/relational-guards';
@@ -43,10 +44,10 @@ export interface TraceEdge {
   kind: EdgeKind;
 }
 
-/** A use case (inside an epic) or a risk (risks artifact): elements that only link to others. */
+/** A use case (inside an epic), a risk, or a UX journey or wireframe: elements that only link to others. */
 export interface LinkedEntry {
   id: string;
-  kind: 'use-case' | 'risk';
+  kind: 'use-case' | 'risk' | 'ux';
   data: Readonly<Record<string, unknown>>;
   /** The epic a use case sits in. */
   epicId?: string;
@@ -151,6 +152,13 @@ function indexLinked(state: Readonly<BmadArtifacts>, epics: readonly Epic[]): Ma
   for (const r of Array.isArray(risks) ? risks : []) add(r, 'risk');
   for (const epic of epics) {
     for (const r of Array.isArray(epic.risks) ? epic.risks : []) add(r, 'risk', epic.id);
+  }
+  const designs = (state as { uxDesigns?: unknown }).uxDesigns;
+  for (const d of Array.isArray(designs) ? designs as Record<string, unknown>[] : []) {
+    const content = (d?.content && typeof d.content === 'object' ? d.content : d) as Record<string, unknown>;
+    for (const key of ['userJourneys', 'wireframes']) {
+      for (const item of Array.isArray(content?.[key]) ? content[key] as unknown[] : []) add(item, 'ux');
+    }
   }
   return out;
 }

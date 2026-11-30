@@ -32,6 +32,7 @@ const KIND_ICONS: Record<ArtifactKind, string> = {
   decision: 'law',
   'use-case': 'person',
   risk: 'warning',
+  ux: 'symbol-color',
 };
 
 class NextUpProvider implements vscode.TreeDataProvider<Node>, vscode.Disposable {

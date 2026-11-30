@@ -697,6 +697,20 @@
                     }
                   }
                 }
+              },
+              "relatedRequirements": {
+                "type": "array",
+                "description": "Ids of the requirements this covers (e.g. FR-3), so validation can trace them",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "relatedStories": {
+                "type": "array",
+                "description": "Ids of the stories that build this (e.g. S-2.1)",
+                "items": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -749,6 +763,20 @@
               },
               "reference": {
                 "type": "string"
+              },
+              "relatedRequirements": {
+                "type": "array",
+                "description": "Ids of the requirements this covers (e.g. FR-3), so validation can trace them",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "relatedStories": {
+                "type": "array",
+                "description": "Ids of the stories that build this (e.g. S-2.1)",
+                "items": {
+                  "type": "string"
+                }
               }
             }
           }
