@@ -6,6 +6,7 @@
 // files. Pure, except `readArtifactGitLog`, which runs git.
 
 import { execFileSync } from 'child_process';
+import { fieldChangesOf, gitShow } from './audit-fields';
 import type { ProjectIndex } from './project-index';
 import { currentHash, textHash } from './suspect-links';
 import type { ValidationFinding } from './types';
@@ -68,6 +69,12 @@ export interface AuditRow {
   what: string;
   /** Commit id for changes; the text hash for sign-offs. */
   ref: string;
+  /** Full commit id (changes only). */
+  sha?: string;
+  /** Repository-relative files the commit changed (changes only). */
+  files?: string[];
+  /** Per-artifact field changes of a commit (audit-fields.ts). */
+  fields?: string[];
 }
 
 export function signOffRows(index: ProjectIndex): AuditRow[] {
@@ -88,16 +95,21 @@ export function parseArtifactLog(out: string): AuditRow[] {
     const [sha, date, author, subject] = head.split('\x1f');
     if (!sha || !date) return [];
     const files = fileLines.map(f => f.trim()).filter(Boolean);
-    return [{ date, kind: 'change' as const, who: author ?? '', what: `${subject ?? ''} (${files.length} file${files.length === 1 ? '' : 's'}: ${files.slice(0, 5).join(', ')}${files.length > 5 ? ', …' : ''})`, ref: sha.slice(0, 10) }];
+    return [{ date, kind: 'change' as const, who: author ?? '', what: `${subject ?? ''} (${files.length} file${files.length === 1 ? '' : 's'}: ${files.slice(0, 5).join(', ')}${files.length > 5 ? ', …' : ''})`, ref: sha.slice(0, 10), sha, files }];
   });
 }
 
 /** Commits that changed the artifacts folder, newest first; [] outside git. */
-export function readArtifactGitLog(root: string, folder: string, max = 500): AuditRow[] {
+/** Commits that get field-level detail (newest first): it costs two `git show` per file. */
+export const FIELD_DETAIL_COMMITS = 100;
+
+export function readArtifactGitLog(root: string, folder: string, max = 500, fieldsFor = FIELD_DETAIL_COMMITS): AuditRow[] {
   try {
     const out = execFileSync('git', ['-C', root, 'log', `-n${max}`, '--format=%x1e%H%x1f%aI%x1f%an%x1f%s', '--name-only', '--', folder],
       { maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
-    return parseArtifactLog(out);
+    const show = gitShow(root);
+    return parseArtifactLog(out).map((row, i) => (i < fieldsFor && row.sha && row.files?.length
+      ? { ...row, fields: fieldChangesOf(row.sha, row.files, show) } : row));
   } catch {
     return [];
   }
@@ -110,7 +122,16 @@ export function sortAudit(rows: readonly AuditRow[]): AuditRow[] {
 export function auditMarkdown(rows: readonly AuditRow[]): string {
   const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, ' ');
   return ['# Audit trail', '', `${rows.length} entries, newest first.`, '', '| Date | Kind | Who | What | Ref |', '| --- | --- | --- | --- | --- |',
-    ...rows.map(r => `| ${r.date.slice(0, 19).replace('T', ' ')} | ${r.kind} | ${esc(r.who)} | ${esc(r.what)} | \`${esc(r.ref)}\` |`), ''].join('\n');
+    ...rows.map(r => `| ${r.date.slice(0, 19).replace('T', ' ')} | ${r.kind} | ${esc(r.who)} | ${esc(r.what)}${fieldsCell(r, esc)} | \`${esc(r.ref)}\` |`), ''].join('\n');
+}
+
+const MAX_FIELDS_SHOWN = 12;
+
+/** A commit's field changes under its subject, one per line in the cell. */
+function fieldsCell(r: AuditRow, esc: (s: string) => string): string {
+  if (!r.fields?.length) return '';
+  const shown = r.fields.slice(0, MAX_FIELDS_SHOWN).map(esc).join('<br>');
+  return `<br>${shown}${r.fields.length > MAX_FIELDS_SHOWN ? `<br>… ${r.fields.length - MAX_FIELDS_SHOWN} more` : ''}`;
 }
 
 export function auditCsv(rows: readonly AuditRow[]): string {
@@ -118,5 +139,5 @@ export function auditCsv(rows: readonly AuditRow[]): string {
     const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  return ['Date,Kind,Who,What,Ref', ...rows.map(r => [r.date, r.kind, r.who, r.what, r.ref].map(cell).join(','))].join('\r\n') + '\r\n';
+  return ['Date,Kind,Who,What,Changes,Ref', ...rows.map(r => [r.date, r.kind, r.who, r.what, (r.fields ?? []).join('; '), r.ref].map(cell).join(','))].join('\r\n') + '\r\n';
 }

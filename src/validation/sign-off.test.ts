@@ -76,6 +76,6 @@ describe('audit trail', () => {
       '2026-11-01 change Cy =cmd|x (2 files: .ctx/a.json, .ctx/b.json)',
     ]);
     expect(auditMarkdown(rows)).toContain('| 2026-11-01 08:00:00 | change | Cy | =cmd\\|x (2 files: .ctx/a.json, .ctx/b.json) | `0123456789` |');
-    expect(auditCsv(rows).split('\r\n')[3]).toBe("2026-11-01T08:00:00+00:00,change,Cy,\"'=cmd|x (2 files: .ctx/a.json, .ctx/b.json)\",0123456789");
+    expect(auditCsv(rows).split('\r\n')[3]).toBe("2026-11-01T08:00:00+00:00,change,Cy,\"'=cmd|x (2 files: .ctx/a.json, .ctx/b.json)\",,0123456789");
   });
 });
