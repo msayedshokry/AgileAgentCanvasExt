@@ -518,6 +518,15 @@
             "type": "string"
           }
         },
+        "signOffs": {
+          "type": "array",
+          "description": "Who approved this, when, and a hash of its text then (newest last). A later text change makes the latest sign-off outdated.",
+          "items": {
+            "type": "object",
+            "properties": { "by": { "type": "string" }, "at": { "type": "string" }, "hash": { "type": "string" } },
+            "required": ["by", "at", "hash"]
+          }
+        },
         "jiraKey": {
           "type": "string",
           "description": "The Jira issue this story is tracked in (e.g. PROJ-7), for Post Results to Jira. Stories imported from Jira have it in their id."

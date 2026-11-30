@@ -20,6 +20,7 @@ import { placeOf, toGithubAnnotations, toSarif } from '../validation/ci-formats'
 import { buildMatrix, matrixToCsv, matrixToMarkdown } from '../validation/matrix';
 import { patchTestCaseFiles } from '../validation/results-files';
 import { passHashes } from '../validation/suspect-links';
+import { auditCsv, auditMarkdown, readArtifactGitLog, signOffRows, sortAudit } from '../validation/sign-off';
 import { COVERAGE_HISTORY_FILE, coverageOf, describeChange, describeCoverage, entryOn, historyText, readCoverageHistory, recordCoverage } from '../validation/coverage';
 import { buildProjectIndex } from '../validation/project-index';
 import type { FindingPlace } from '../validation/ci-formats';
@@ -62,6 +63,8 @@ Commands:
   coverage                 % of requirements implemented, with test cases, and passing
       --record             Add today's numbers to coverage-history.json in the artifacts folder
       --compare <date>     Show the change since the snapshot on or before YYYY-MM-DD
+  audit                    Sign-offs and the git history of the artifact files, newest first
+      --format <f>         md (default), csv or json
   import-results <file...> Record JUnit XML results in the test-case files (status, run time,
                            run history, test files), as Import Test Results does in VS Code
 
@@ -307,6 +310,16 @@ function runCoverage(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: Com
   return 0;
 }
 
+/** Sign-offs and the git history of the artifact files, newest first. */
+function runAudit(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: CommandContext): number {
+  const format = String(args.flags.format ?? 'md');
+  if (!['md', 'csv', 'json'].includes(format)) { io.stderr('--format must be md, csv or json\n'); return 2; }
+  const root = findWorkspaceRoot(ctx.folder);
+  const rows = sortAudit([...signOffRows(buildProjectIndex(state)), ...readArtifactGitLog(root, path.relative(root, ctx.folder) || '.')]);
+  io.stdout(format === 'json' ? JSON.stringify(rows, null, 2) + '\n' : format === 'csv' ? auditCsv(rows) : auditMarkdown(rows));
+  return 0;
+}
+
 /** Record a run in the artifact files: what Import Test Results does in VS Code, for CI. */
 function runImportResults(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: CommandContext): number {
   if (!args.positional.length) { io.stderr('Name the JUnit XML reports: aac import-results reports/junit.xml\n'); return 2; }
@@ -338,6 +351,7 @@ const COMMANDS: Record<string, (state: BmadArtifacts, args: ParsedArgs, io: CliI
   matrix: runMatrix,
   'import-results': runImportResults,
   coverage: runCoverage,
+  audit: runAudit,
 };
 
 export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLoader, cwd: string = process.cwd()): Promise<number> {
