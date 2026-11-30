@@ -35,11 +35,11 @@ function Chip({ id, signal, className, label, children }: {
 
 /** True when the card has anything for CardSignalChips to show. */
 export function hasCardSignals(a: Artifact): boolean {
-  return !!(a.nextUp || a.tests || a.code || a.ux?.length || a.suspect?.length || a.quarantined?.length || a.signOff);
+  return !!(a.nextUp || a.tests || a.code || a.ux?.length || a.suspect?.length || a.quarantined?.length || a.signOff || a.lineCoverage);
 }
 
 export function CardSignalChips({ artifact }: { artifact: Artifact }) {
-  const { id, tests, code, ux, nextUp, suspect, quarantined, signOff } = artifact;
+  const { id, tests, code, ux, nextUp, suspect, quarantined, signOff, lineCoverage } = artifact;
   return (
     <>
       {nextUp && (
@@ -76,6 +76,12 @@ export function CardSignalChips({ artifact }: { artifact: Artifact }) {
         <Chip id={id} signal="sign-off" className={`mindmap-signoff-chip${signOff.outdated ? ' is-outdated' : ''}`}
           label={`Signed off by ${signOff.by} on ${signOff.at.slice(0, 10)}${signOff.outdated ? ', but changed since' : ''}. Click to sign off again.`}>
           {signOff.outdated ? '✎ re-sign' : '✓ signed'}
+        </Chip>
+      )}
+      {lineCoverage && (
+        <Chip id={id} signal="code" className={`mindmap-linecov-chip${lineCoverage.pct < 50 ? ' is-low' : ''}`}
+          label={`Line coverage: ${lineCoverage.pct}% of the lines in ${plural(lineCoverage.files, 'code file')}. Click to open a file.`}>
+          ◔ {lineCoverage.pct}%
         </Chip>
       )}
       {ux && ux.length > 0 && (

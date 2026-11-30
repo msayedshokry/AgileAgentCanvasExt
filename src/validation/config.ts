@@ -22,6 +22,10 @@ export interface ValidationConfig {
   commits?: readonly CommitInfo[];
   /** The artifacts folder relative to the project (e.g. ".agileagentcanvas-context"): its files are not code. */
   artifactsDir?: string;
+  /** Line coverage from lcov reports: project-relative file → lines found / hit (line-coverage.ts). */
+  lineCoverage?: ReadonlyMap<string, { found: number; hit: number }>;
+  /** `uncovered-story-code` flags done stories below this % (default 80). */
+  coverageThreshold?: number;
 }
 
 const SETTINGS: ReadonlySet<string> = new Set<RuleSetting>(['error', 'warning', 'off']);

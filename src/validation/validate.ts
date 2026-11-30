@@ -14,6 +14,7 @@ import { getValidationConfig, workspaceRelative } from './config';
 import { readRunHistory } from './test-results';
 import { changedTargets } from './suspect-links';
 import { outdatedSignOffs } from './sign-off';
+import { DEFAULT_COVERAGE_THRESHOLD, storyCoverage } from './line-coverage';
 import { storyCodeFiles, storyLastCodeChange } from './code-links';
 import type { ValidationConfig } from './config';
 import type { RuleSetting, ValidationFinding, ValidationReport, ValidationRuleId } from './types';
@@ -359,6 +360,23 @@ const quarantinedTestCases: Rule = (index) =>
     hint: `Fix what makes ${tc.id} unreliable, then take it out of quarantine (quick fix) so it counts again.`,
   }));
 
+/** A done story whose code its tests exercise less than the threshold (needs lcov reports). */
+const uncoveredStoryCode: Rule = (index, config) => {
+  const threshold = config.coverageThreshold ?? DEFAULT_COVERAGE_THRESHOLD;
+  const findings: ValidationFinding[] = [];
+  for (const [storyId, { story }] of index.stories) {
+    if (!DONE_STATUSES.has(String(story.status ?? ''))) continue;
+    const c = storyCoverage(index, storyId, config);
+    if (!c || c.pct >= threshold) continue;
+    findings.push({
+      ruleId: 'uncovered-story-code', severity: 'warning', artifactId: storyId, artifactType: 'story',
+      message: `Its tests cover ${c.pct}% of the lines in its ${c.files} code file${c.files === 1 ? '' : 's'} (below ${threshold}%)`,
+      hint: `Add tests for the untested paths in ${storyId}'s files, then run the coverage report again.`,
+    });
+  }
+  return findings;
+};
+
 const REVIEW_OR_DONE = new Set(['review', 'in-review', ...DONE_STATUSES]);
 
 /** A story in review or done that has not confirmed every required Definition of Done item. */
@@ -415,6 +433,7 @@ const RULES: readonly RuleDefinition[] = [
   { id: 'suspect-link', defaultSetting: 'warning', check: suspectLinks },
   { id: 'quarantined-test-case', defaultSetting: 'warning', check: quarantinedTestCases },
   { id: 'outdated-sign-off', defaultSetting: 'warning', check: outdatedSignOffs },
+  { id: 'uncovered-story-code', defaultSetting: 'off', check: uncoveredStoryCode },
   { id: 'definition-of-done-unconfirmed', defaultSetting: 'warning', check: dodUnconfirmed },
 ];
 

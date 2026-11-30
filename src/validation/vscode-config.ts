@@ -8,6 +8,8 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { createLogger } from '../utils/logger';
 import { fileExistsUnder, parseRuleSettings, setValidationConfig } from './config';
+import { cachedLineCoverage } from './line-coverage-reports';
+import { DEFAULT_COVERAGE_THRESHOLD } from './line-coverage';
 import { RULE_IDS } from './validate';
 import { cachedCommits, clampDepth, refreshGitHistory } from './git-history';
 
@@ -52,5 +54,7 @@ export function applyValidationSettings(outputUri: vscode.Uri | null): void {
   const fileExists = folder ? fileExistsUnder(folder) : undefined;
   const commits = gitLinksOn() ? cachedCommits(folder) : undefined;
   const artifactsDir = folder && outputUri?.scheme === 'file' ? path.relative(folder, outputUri.fsPath).replace(/\\/g, '/') : undefined;
-  setValidationConfig({ rules, fileExists, commits, artifactsDir });
+  const lineCoverage = cachedLineCoverage();
+  const threshold = vscode.workspace.getConfiguration('agileagentcanvas').get<number>('validation.storyCoverageThreshold', DEFAULT_COVERAGE_THRESHOLD);
+  setValidationConfig({ rules, fileExists, commits, artifactsDir, ...(lineCoverage ? { lineCoverage } : {}), coverageThreshold: threshold });
 }

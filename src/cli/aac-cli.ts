@@ -20,6 +20,8 @@ import { placeOf, toGithubAnnotations, toSarif } from '../validation/ci-formats'
 import { buildMatrix, matrixToCsv, matrixToMarkdown } from '../validation/matrix';
 import { patchTestCaseFiles } from '../validation/results-files';
 import { passHashes } from '../validation/suspect-links';
+import { mergeCoverage, parseLcov } from '../validation/line-coverage';
+import type { LineCoverageMap } from '../validation/line-coverage';
 import { auditCsv, auditMarkdown, readArtifactGitLog, signOffRows, sortAudit } from '../validation/sign-off';
 import { BASELINE_DIR, BASELINE_NAME, diffBaselines, diffMarkdown, readBaseline, takeBaseline } from '../validation/baseline';
 import { COVERAGE_HISTORY_FILE, coverageOf, describeChange, describeCoverage, entryOn, historyText, readCoverageHistory, recordCoverage } from '../validation/coverage';
@@ -75,6 +77,7 @@ Commands:
 Options:
   --folder <path>          Artifacts folder (default: .agileagentcanvas-context found from here up)
   --json                   Machine-readable output
+  --coverage <file,...>    lcov reports: line coverage per story (cards, matrix, uncovered-story-code)
   --results <file,...>     JUnit XML reports to count for this run (test cases named in a
                            test's name or class name become passed/failed; files are not changed)
 
@@ -421,12 +424,31 @@ export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLo
     return 2;
   }
   applyProjectConfig(folder, io);
+  if (typeof args.flags.coverage === 'string') {
+    const lineCoverage = readCoverageFiles(args.flags.coverage, cwd, io, findWorkspaceRoot(folder));
+    if (!lineCoverage) return 2;
+    setValidationConfig({ ...getValidationConfig(), lineCoverage });
+  }
   if (typeof args.flags.results === 'string') {
     const withRun = applyResultFiles(state, args.flags.results, cwd, io, findWorkspaceRoot(folder));
     if (!withRun) return 2;
     state = withRun;
   }
   return command(state, args, io, { folder, cwd });
+}
+
+/** Line coverage from lcov reports (comma-separated), or null (after saying which) when one can't be read. */
+function readCoverageFiles(list: string, cwd: string, io: CliIo, root: string): LineCoverageMap | null {
+  const maps: LineCoverageMap[] = [];
+  for (const file of list.split(',').map(f => f.trim()).filter(Boolean)) {
+    try {
+      maps.push(parseLcov(fs.readFileSync(path.resolve(cwd, file), 'utf8'), root));
+    } catch (err) {
+      io.stderr(`aac: could not read coverage report ${file}: ${err instanceof Error ? err.message : String(err)}\n`);
+      return null;
+    }
+  }
+  return mergeCoverage(maps);
 }
 
 /** Every result in the JUnit reports, or null (after saying which) when one can't be read. */

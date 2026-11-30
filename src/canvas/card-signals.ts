@@ -17,6 +17,7 @@
 import type { ProjectIndex } from '../validation/project-index';
 import { testFailed, testPassed, testQuarantined } from '../validation/project-index';
 import { readSignOffs } from '../validation/sign-off';
+import { storyCoverage } from '../validation/line-coverage';
 import type { ValidationConfig } from '../validation/config';
 import { storyCodeFiles, storyCommits } from '../validation/code-links';
 import type { ValidationFinding } from '../validation/types';
@@ -77,6 +78,8 @@ export interface CardSignals {
   suspect?: string[];
   quarantined?: string[];
   signOff?: CardSignOff;
+  /** Line coverage of a story's code files (lcov reports). */
+  lineCoverage?: { pct: number; files: number };
 }
 
 export interface CardSignOff { by: string; at: string; outdated: boolean }
@@ -245,6 +248,8 @@ export function attachCardSignals<T extends CardLike>(
       const named = config.commits?.length ? storyCommits(card.id, config.commits) : [];
       const commits = named.length;
       if (files > 0 || commits > 0) signals.code = { files, commits };
+      const cov = storyCoverage(index, card.id, config);
+      if (cov) signals.lineCoverage = { pct: cov.pct, files: cov.files };
       if (named.length) {
         signals.recentCommits = [...named]
           .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
