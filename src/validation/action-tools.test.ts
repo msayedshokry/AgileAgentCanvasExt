@@ -52,10 +52,17 @@ describe('runApplyFixTool', () => {
     const { store, updates } = fakeStore(state);
     expect(await runApplyFixTool(store, {})).toMatchObject({ ok: false, reason: 'missing_input' });
     expect(await runApplyFixTool(store, { ruleId: 'dangling-reference', artifactId: 'S-9' })).toMatchObject({ ok: false, reason: 'not_found' });
-    const noTests = { ...state, testCases: [] } as unknown as BmadArtifacts;
-    expect(await runApplyFixTool(fakeStore(noTests).store, { ruleId: 'unverified-requirement', artifactId: 'FR-1' }))
-      .toMatchObject({ ok: false, reason: 'no_automatic_fix' });
+    expect(await runApplyFixTool(store, { ruleId: 'stale-test-result', artifactId: 'TC-1' })).toMatchObject({ ok: false, reason: 'not_found' });
     expect(updates).toEqual([]);
+  });
+
+  it('creates a draft test case for an untested requirement', async () => {
+    const noTests = { ...state, testCases: [] } as unknown as BmadArtifacts;
+    const { store, updates } = fakeStore(noTests);
+    (store as unknown as { createTestCase: () => { id: string } }).createTestCase = () => ({ id: 'TC-5' });
+    expect(await runApplyFixTool(store, { ruleId: 'unverified-requirement', artifactId: 'FR-1' }))
+      .toEqual({ ok: true, applied: 'Created draft test case TC-5 for FR-1' });
+    expect(updates).toEqual([['test-case', 'TC-5', { title: 'Verify A', status: 'draft', metadata: { relatedRequirements: ['FR-1'] } }]]);
   });
 });
 

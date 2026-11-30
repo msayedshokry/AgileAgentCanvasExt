@@ -213,9 +213,10 @@ const nfrWithoutDecision: Rule = (index) =>
  * names in relatedRequirements. Draft and backlog stories are left out: their
  * criteria still change. Only once the project links tests to criteria at
  * all (any test case names one): before that every criterion would be
- * flagged at once, which says nothing about where the gaps are.
+ * flagged at once, which says nothing about where the gaps are. Setting the
+ * rule explicitly in `validation.rules` turns it on from the start.
  */
-const untestedAcceptanceCriteria: Rule = (index) => {
+const untestedAcceptanceCriteria: Rule = (index, config) => {
   // Covered criteria, per story: "S-1.1 AC-1" (ids repeat across stories).
   const covered = new Set<string>();
   for (const tc of index.testCases.values()) {
@@ -224,7 +225,7 @@ const untestedAcceptanceCriteria: Rule = (index) => {
       if (story && story !== 'ambiguous') covered.add(`${story} ${id}`);
     }
   }
-  if (covered.size === 0) return [];
+  if (covered.size === 0 && !config.rules?.['untested-acceptance-criterion']) return [];
   const findings: ValidationFinding[] = [];
   for (const [storyId, { story }] of index.stories) {
     if (!COMMITTED_STATUSES.has(String(story.status ?? ''))) continue;
@@ -253,11 +254,25 @@ function storiesOfTest(index: ProjectIndex, tc: { storyId?: unknown; relatedRequ
   return [...out];
 }
 
+/**
+ * The stories whose code a test case's result depends on: the stories it
+ * checks, or, for a test linked only to requirements, the stories that
+ * implement those requirements (their code is what the test exercises).
+ */
+function storiesCheckedBy(index: ProjectIndex, tc: { storyId?: unknown; relatedRequirements?: unknown }): string[] {
+  const own = storiesOfTest(index, tc);
+  if (own.length) return own;
+  const reqs = new Set(stringList(tc.relatedRequirements).filter(id => index.requirements.has(id)));
+  if (!reqs.size) return [];
+  return [...index.stories].filter(([, { story }]) => stringList(story.requirementRefs).some(r => reqs.has(r))).map(([id]) => id);
+}
+
 const ZONED_TIME = /T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 
 /**
  * A passed test case whose last run (lastRunAt, set by importing results) is
- * older than the latest git change to the code of a story it checks. Results
+ * older than the latest git change to the code of a story it checks (or, when
+ * it names no story, of a story implementing its requirements). Results
  * typed in by hand carry no run time and are left alone.
  */
 const staleTestResults: Rule = (index, config) => {
@@ -267,7 +282,7 @@ const staleTestResults: Rule = (index, config) => {
     // Only a full timestamp with a zone compares the same on every machine (imports write UTC).
     const ranAt = typeof tc.lastRunAt === 'string' && ZONED_TIME.test(tc.lastRunAt) ? Date.parse(tc.lastRunAt) : NaN;
     if (!testPassed(tc) || Number.isNaN(ranAt)) continue;
-    for (const storyId of storiesOfTest(index, tc)) {
+    for (const storyId of storiesCheckedBy(index, tc)) {
       const changedAt = storyLastCodeChange(index, storyId, config);
       if (changedAt === undefined || changedAt <= ranAt) continue;
       findings.push({

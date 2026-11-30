@@ -271,6 +271,12 @@ describe('acceptance criteria coverage', () => {
     expect(ruleIds(withCriteria([{ id: 'TC-1', title: 'T', status: 'passed', relatedRequirements: ['FR-1'] }]))
       .filter(r => r.includes('untested-acceptance'))).toEqual([]);
   });
+
+  it('runs from the start when the rule is set explicitly', () => {
+    const state = withCriteria([{ id: 'TC-1', title: 'T', status: 'passed', relatedRequirements: ['FR-1'] }]);
+    expect(ruleIds(state, { rules: { 'untested-acceptance-criterion': 'error' } }).filter(r => r.includes('untested-acceptance')))
+      .toEqual(['error:untested-acceptance-criterion:S-1.1', 'error:untested-acceptance-criterion:S-1.1']);
+  });
 });
 
 describe('acceptance criteria ids shared across stories', () => {

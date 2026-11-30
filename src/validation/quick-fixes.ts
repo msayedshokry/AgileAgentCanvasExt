@@ -4,6 +4,7 @@
 //   missing-code-file       → remove the entry from the story's changed files
 //   status-order            → move the story back to the furthest allowed status
 //   unverified-requirement  → create a draft test case for the requirement
+//   untested-acceptance-criterion → create a draft test case for the criterion
 // What each fix changes is planned in fix-plans.ts; all go through the
 // ArtifactStore (harness checks, file sync), so the artifacts stay valid.
 
@@ -12,7 +13,8 @@ import type { ArtifactStore } from '../state/artifact-store';
 import type { ArchitectureDecision } from '../types';
 import { errMsg } from '../utils/error';
 import { validateProject } from './validate';
-import { planFix, storeUpdate } from './fix-plans';
+import { planFix } from './fix-plans';
+import { createDraftTestCase, planDraftTest } from './draft-test-case';
 import type { FixContext } from './fix-plans';
 import { openArtifactSource } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
@@ -54,9 +56,9 @@ class ValidationQuickFixes implements vscode.CodeActionProvider {
     return ours.flatMap(diagnostic => {
       const f = findingForDiagnostic(findings, diagnostic.message);
       if (!f) return [];
-      if (f.ruleId === 'unverified-requirement') {
-        return [action(`Create a draft test case for ${f.artifactId}`, diagnostic,
-          { command: CREATE_TEST_COMMAND, title: 'Create test case', arguments: [f.artifactId] })];
+      const draft = planDraftTest(f, ctx);
+      if (draft) {
+        return [action(draft.title, diagnostic, { command: CREATE_TEST_COMMAND, title: 'Create test case', arguments: [diagnostic.message] })];
       }
       const plan = planFix(f, ctx);
       return plan ? [action(plan.title, diagnostic, { command: APPLY_COMMAND, title: plan.title, arguments: [diagnostic.message] })] : [];
@@ -82,34 +84,25 @@ async function applyFix(store: ArtifactStore, message: string): Promise<void> {
   await store.updateArtifact(plan.storeType, plan.storeId, plan.update);
 }
 
-/** Requirements a test case is being created for right now (a second click is ignored). */
+/** Findings a test case is being created for right now (a second click is ignored). */
 const creating = new Set<string>();
 
-async function createTestCase(store: ArtifactStore, outputUri: OutputUriGetter, requirementId: string): Promise<void> {
-  if (creating.has(requirementId)) return;
-  // The light bulb can be stale: only create when the requirement still has no test case.
-  const stillUntested = validateProject(store.getState()).findings
-    .some(f => f.ruleId === 'unverified-requirement' && f.artifactId === requirementId);
-  if (!stillUntested) {
-    void vscode.window.showInformationMessage(`${requirementId} already has a test case.`);
+async function createTestCase(store: ArtifactStore, outputUri: OutputUriGetter, message: string): Promise<void> {
+  // The light bulb can be stale: only create while the finding is still reported.
+  const finding = findingForDiagnostic(validateProject(store.getState()).findings, message);
+  const plan = finding ? planDraftTest(finding, fixContext(store)) : null;
+  if (!plan) {
+    void vscode.window.showInformationMessage('Already fixed: that problem is no longer reported.');
     return;
   }
-  creating.add(requirementId);
+  if (creating.has(plan.key)) return;
+  creating.add(plan.key);
   try {
-    const requirement = store.findArtifactById(requirementId)?.artifact as { title?: unknown } | undefined;
-    const title = typeof requirement?.title === 'string' && requirement.title ? requirement.title : requirementId;
-    const tc = store.createTestCase();
-    try {
-      await store.updateArtifact('test-case', tc.id,
-        storeUpdate('test-case', { title: `Verify ${title}`, status: 'draft', relatedRequirements: [requirementId] }));
-    } catch (err) {
-      await store.deleteArtifact('test-case', tc.id).catch(() => undefined); // don't leave an empty test case behind
-      throw err;
-    }
-    const choice = await vscode.window.showInformationMessage(`Created draft test case ${tc.id} for ${requirementId}.`, 'Open');
-    if (choice === 'Open') await openArtifactSource(outputUri, tc.id);
+    const id = await createDraftTestCase(store, plan);
+    const choice = await vscode.window.showInformationMessage(`Created draft test case ${id} for ${plan.key}.`, 'Open');
+    if (choice === 'Open') await openArtifactSource(outputUri, id);
   } finally {
-    creating.delete(requirementId);
+    creating.delete(plan.key);
   }
 }
 
@@ -125,7 +118,7 @@ export function registerQuickFixes(
     }),
     vscode.commands.registerCommand(APPLY_COMMAND, (message: unknown) =>
       run('Could not apply the fix', () => applyFix(store, String(message ?? '')))),
-    vscode.commands.registerCommand(CREATE_TEST_COMMAND, (requirementId: string) =>
-      run('Could not create the test case', () => createTestCase(store, outputUri, requirementId))),
+    vscode.commands.registerCommand(CREATE_TEST_COMMAND, (message: unknown) =>
+      run('Could not create the test case', () => createTestCase(store, outputUri, String(message ?? '')))),
   );
 }

@@ -11,6 +11,7 @@ import type { ArtifactStore } from '../state/artifact-store';
 import type { ArchitectureDecision } from '../types';
 import { validateProject } from './validate';
 import { planFix } from './fix-plans';
+import { createDraftTestCase, planDraftTest } from './draft-test-case';
 import { workspaceRelative } from './config';
 import { describeImport, importResults } from './test-results-import';
 import type { ImportSummary } from './test-results-import';
@@ -39,10 +40,16 @@ export async function runApplyFixTool(store: ArtifactStore, input: ApplyFixInput
   if (findings.length > 1 && !target) {
     return fail('ambiguous', `${artifactId} has ${findings.length} ${ruleId} findings; pass target (one of: ${findings.map(f => f.ref?.target ?? '?').join(', ')}).`);
   }
-  const plan = planFix(findings[0], {
-    artifact: (id) => store.findArtifactById(id)?.artifact as Record<string, unknown> | undefined,
+  const ctx = {
+    artifact: (id: string) => store.findArtifactById(id)?.artifact as Record<string, unknown> | undefined,
     decisions: () => (store.getState().architecture?.decisions ?? []) as ArchitectureDecision[],
-  });
+  };
+  const draft = planDraftTest(findings[0], ctx);
+  if (draft) {
+    const id = await createDraftTestCase(store, draft);
+    return { ok: true, applied: `Created draft test case ${id} for ${draft.key}` };
+  }
+  const plan = planFix(findings[0], ctx);
   if (!plan) return fail('no_automatic_fix', `There is no safe automatic fix for ${ruleId}; follow the finding's hint instead.`);
   await store.updateArtifact(plan.storeType, plan.storeId, plan.update);
   return { ok: true, applied: plan.title };
