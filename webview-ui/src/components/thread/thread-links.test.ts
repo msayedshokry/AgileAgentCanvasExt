@@ -20,6 +20,11 @@ describe('linkEditors', () => {
     const e = linkEditors(card('S-1'), all);
     expect(e.dependsOn!.ids).toEqual(['S-2']);
     expect(e.dependsOn!.save([])).toEqual([{ id: 'S-1', updates: { metadata: { dependencies: { blockedBy: [], blocks: ['S-3'] } } } }]);
+    // The story schema wants objects: kept entries stay as they are, new ones get the story's title.
+    expect(e.dependsOn!.save(['S-2', 'S-9'])[0].updates).toEqual({ metadata: { dependencies: {
+      blockedBy: [{ storyId: 'S-2' }, { storyId: 'S-9' }], blocks: ['S-3'],
+    } } });
+    expect(linkEditors(card('S-2'), all).dependsOn!.save(['S-1'])[0].updates).toEqual({ metadata: { dependencies: { blockedBy: [{ storyId: 'S-1', title: 'S-1' }] } } });
     expect(e.tracesTo!.save(['FR-1', 'FR-2'])).toEqual([{ id: 'S-1', updates: { metadata: { requirementRefs: ['FR-1', 'FR-2'] } } }]);
     expect(e.dependsOn!.candidates.map(c => c.id)).toEqual(['S-2']);
   });
@@ -38,6 +43,12 @@ describe('linkEditors', () => {
       { id: 'S-2', updates: { metadata: { requirementRefs: ['FR-1'] } } },
       { id: 'S-1', updates: { metadata: { requirementRefs: [] } } },
     ]);
+  });
+
+  it('links stories to an NFR the same way', () => {
+    const nfr = art('NFR-1', 'nfr');
+    expect(linkEditors(nfr, [...all, nfr]).tracedBy!.save(['S-2'])).toEqual([{ id: 'S-2', updates: { metadata: { requirementRefs: ['NFR-1'] } } }]);
+    expect(linkEditors(card('S-1'), [...all, nfr]).tracesTo!.candidates.map(c => c.id)).toEqual(['FR-1', 'FR-2', 'NFR-1']);
   });
 
   it('offers nothing for other card types', () => {

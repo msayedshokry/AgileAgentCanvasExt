@@ -106,6 +106,19 @@ describe('App', () => {
       });
     });
 
+    it('keeps the card from showThread when the first artifacts arrive after it (canvas was closed)', async () => {
+      render(<App />);
+      act(() => {
+        dispatchMessage('showThread', { id: 'epic-1' });
+      });
+      act(() => {
+        dispatchMessage('updateArtifacts', { artifacts: [createMockArtifact({ id: 'epic-1', title: 'Test Epic' })] });
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('article', { name: 'Thread for epic-1' })).toBeInTheDocument();
+      });
+    });
+
     it('should handle selectArtifact message', async () => {
       render(<App />);
       

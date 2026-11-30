@@ -4,7 +4,8 @@
  * because a card's metadata also carries computed fields.
  *   story       — Depends on (dependencies.blockedBy), Traces to (requirementRefs)
  *   epic        — Depends on (dependencies), Traces to (functionalRequirements)
- *   requirement — Traced by: adds / removes it in each story's requirementRefs
+ *   requirement, NFR, additional requirement — Traced by: adds / removes it
+ *                 in each story's requirementRefs
  * Pure (tested without React).
  */
 import type { Artifact } from '../../types';
@@ -22,6 +23,9 @@ export interface LinkEditor {
 
 export interface LinkEditors { dependsOn?: LinkEditor; tracesTo?: LinkEditor; tracedBy?: LinkEditor }
 
+/** Card types a story's requirementRefs can name. */
+const REQUIREMENT_TYPES: ReadonlySet<Artifact['type']> = new Set(['requirement', 'nfr', 'additional-req']);
+
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const meta = (a: Artifact): Record<string, unknown> => (a.metadata ?? {}) as Record<string, unknown>;
 const patch = (id: string, fields: Record<string, unknown>): LinkUpdate => ({ id, updates: { metadata: fields as Artifact['metadata'] } });
@@ -33,17 +37,30 @@ function storyBlockedBy(a: Artifact): string[] {
     .filter((d): d is string => typeof d === 'string' && d.length > 0);
 }
 
+/**
+ * The blockedBy list for `next` ids, in the story schema's shape: entries
+ * already there are kept as they are (title, status, reason), new ones are
+ * { storyId, title }.
+ */
+function blockedByEntries(card: Artifact, all: Artifact[], next: string[]): unknown[] {
+  const deps = meta(card).dependencies as { blockedBy?: unknown } | undefined;
+  const existing = Array.isArray(deps?.blockedBy) ? deps!.blockedBy as unknown[] : [];
+  const idOf = (d: unknown) => (typeof d === 'string' ? d : (d as { storyId?: unknown } | null)?.storyId);
+  return next.map(id => existing.find(d => idOf(d) === id)
+    ?? { storyId: id, ...(all.find(a => a.id === id)?.title ? { title: all.find(a => a.id === id)!.title } : {}) });
+}
+
 function storyEditors(card: Artifact, all: Artifact[]): LinkEditors {
   const deps = (meta(card).dependencies ?? {}) as Record<string, unknown>;
   return {
     dependsOn: {
       ids: storyBlockedBy(card), addLabel: 'Add a story it depends on',
       candidates: all.filter(a => a.type === 'story' && a.id !== card.id),
-      save: next => [patch(card.id, { dependencies: { ...deps, blockedBy: next } })],
+      save: next => [patch(card.id, { dependencies: { ...deps, blockedBy: blockedByEntries(card, all, next) } })],
     },
     tracesTo: {
       ids: strings(meta(card).requirementRefs), addLabel: 'Add a requirement it implements',
-      candidates: all.filter(a => a.type === 'requirement'),
+      candidates: all.filter(a => REQUIREMENT_TYPES.has(a.type)),
       save: next => [patch(card.id, { requirementRefs: next })],
     },
   };
@@ -86,6 +103,6 @@ function requirementEditors(card: Artifact, all: Artifact[]): LinkEditors {
 export function linkEditors(card: Artifact, all: Artifact[]): LinkEditors {
   if (card.type === 'story') return storyEditors(card, all);
   if (card.type === 'epic') return epicEditors(card, all);
-  if (card.type === 'requirement') return requirementEditors(card, all);
+  if (REQUIREMENT_TYPES.has(card.type)) return requirementEditors(card, all);
   return {};
 }

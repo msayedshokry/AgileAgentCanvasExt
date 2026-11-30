@@ -434,7 +434,9 @@ function App() {
       });
       setExpandedCategories(catMap);
 
-      setSelectedId(null); // Clear selection for new project
+      // Clear a selection the new project doesn't have. One it does have stays:
+      // "Show Thread" on a closed canvas selects the card before the first artifacts arrive.
+      setSelectedId(prev => (prev && artifacts.some(a => a.id === prev) ? prev : null));
     }
   }, [artifacts, previousArtifactIds]);
 
