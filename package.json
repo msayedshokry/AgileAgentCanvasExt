@@ -1747,6 +1747,11 @@
             "maximum": 100000,
             "description": "How many commits back git code links read (along the main line). Raise it for long-running projects whose stories were built long ago."
           },
+          "agileagentcanvas.validation.coverageHistory": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Add the day's coverage (implemented, with test cases, passing) to `coverage-history.json` in the artifacts folder once a day, so **Show Traceability** can draw the trend."
+          },
           "agileagentcanvas.validation.testResults": {
             "type": "array",
             "items": { "type": "string" },

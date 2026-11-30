@@ -1,7 +1,7 @@
 // ─── Unit tests: traceability panel HTML ────────────────────────────────────
 
 import { describe, it, expect } from 'vitest';
-import { rowFlags, traceabilityHtml } from './traceability-html';
+import { rowFlags, traceabilityHtml, trendSvg } from './traceability-html';
 import type { MatrixRow } from './matrix';
 
 const row = (over: Partial<MatrixRow>): MatrixRow =>
@@ -17,7 +17,7 @@ describe('traceability panel', () => {
   it('escapes artifact text, keeps a strict CSP, and shows coverage with the change since the first snapshot', () => {
     const html = traceabilityHtml({
       rows: [row({ title: '<img src=x onerror=alert(1)>', stories: ['S-1'], tests: ['TC-1 (passed)'], proven: true }), row({ id: 'FR-2', title: 'B' })],
-      since: { date: '2026-11-01', requirements: 2, implemented: 0, tested: 0, passing: 0 },
+      history: [{ date: '2026-11-01', requirements: 2, implemented: 0, tested: 0, passing: 0 }],
       nonce: 'abc', cspSource: 'vscode-resource:',
     });
     expect(html).not.toContain('<img src=x');
@@ -29,5 +29,14 @@ describe('traceability panel', () => {
     expect(html).toContain('Change since 2026-11-01');
     expect(html).toContain('+50 pts');
     expect(html).toContain('Gaps (1)');
+  });
+
+  it('draws the coverage trend once there are two snapshots', () => {
+    const e = (date: string, passing: number) => ({ date, requirements: 4, implemented: 4, tested: 4, passing });
+    expect(trendSvg([e('2026-11-01', 1)])).toBe('');
+    const svg = trendSvg([e('2026-11-01', 1), e('2026-11-02', 2), e('2026-11-03', 4)]);
+    expect(svg.match(/<polyline/g)).toHaveLength(3);
+    expect(svg).toContain('2026-11-01 → 2026-11-03');
+    expect(svg).toContain('points="0.0,47.0 160.0,32.0 320.0,2.0"');
   });
 });

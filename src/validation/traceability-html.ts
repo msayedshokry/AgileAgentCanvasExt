@@ -50,13 +50,38 @@ function meter(label: string, part: number, c: Coverage, previous?: number): str
 
 export interface TraceabilityView {
   rows: readonly MatrixRow[];
-  /** The earliest snapshot to compare against (oldest in the history), if any. */
-  since?: CoverageEntry;
+  /** Coverage history, oldest first (coverage-history.json). */
+  history?: readonly CoverageEntry[];
   nonce: string;
   cspSource: string;
 }
 
-export function traceabilityHtml({ rows, since, nonce, cspSource }: TraceabilityView): string {
+const CHART_POINTS = 60;
+const CHART_W = 320;
+const CHART_H = 64;
+
+/** A small line chart of implemented / tested / passing % over the history (SVG, no script). */
+export function trendSvg(history: readonly CoverageEntry[]): string {
+  const points = history.slice(-CHART_POINTS);
+  if (points.length < 2) return '';
+  const x = (i: number) => (i / (points.length - 1)) * CHART_W;
+  const y = (pct: number) => CHART_H - (pct / 100) * (CHART_H - 4) - 2;
+  const line = (key: keyof Coverage, cls: string) => {
+    const d = points.map((e, i) => `${x(i).toFixed(1)},${y(percent(e[key], e.requirements)).toFixed(1)}`).join(' ');
+    return `<polyline class="${cls}" points="${d}" fill="none" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />`;
+  };
+  return `<figure class="trend">
+    <svg viewBox="0 0 ${CHART_W} ${CHART_H}" width="${CHART_W}" height="${CHART_H}" role="img" aria-label="Coverage from ${esc(points[0].date)} to ${esc(points[points.length - 1].date)}">
+      <line class="grid" x1="0" x2="${CHART_W}" y1="${y(50).toFixed(1)}" y2="${y(50).toFixed(1)}" stroke-width="1" />
+      ${line('implemented', 'l-impl')}${line('tested', 'l-test')}${line('passing', 'l-pass')}
+    </svg>
+    <figcaption><span class="k l-impl">Implemented</span><span class="k l-test">With test cases</span><span class="k l-pass">Passing</span>
+      <span class="range">${esc(points[0].date)} → ${esc(points[points.length - 1].date)}</span></figcaption>
+  </figure>`;
+}
+
+export function traceabilityHtml({ rows, history = [], nonce, cspSource }: TraceabilityView): string {
+  const since = history[0];
   const c = coverageOf(rows);
   const was = (key: keyof Coverage) => (since ? percent(since[key], since.requirements) : undefined);
   const body = rows.map(r => {
@@ -118,16 +143,26 @@ export function traceabilityHtml({ rows, since, nonce, cspSource }: Traceability
   .none { color: var(--muted); opacity: .6; }
   body[data-filter="gaps"] tr[data-gap="false"], body[data-filter="failing"] tr[data-failing="false"] { display: none; }
   .empty { display: none; padding: 24px 10px; color: var(--muted); }
+  .trend { margin: -6px 0 18px; width: 100%; max-width: 460px; }
+  .trend svg { display: block; overflow: visible; max-width: 100%; height: auto; }
+  .trend .grid { stroke: var(--line); stroke-dasharray: 2 3; }
+  .trend .l-impl { stroke: var(--vscode-charts-blue, #3794ff); } .trend .l-test { stroke: var(--gap); } .trend .l-pass { stroke: var(--ok); }
+  .trend figcaption { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .trend figcaption span { white-space: nowrap; }
+  .trend .k::before { content: ''; display: inline-block; width: 10px; height: 2px; margin-right: 5px; vertical-align: middle; background: currentColor; }
+  .trend .k.l-impl { color: var(--vscode-charts-blue, #3794ff); } .trend .k.l-test { color: var(--gap); } .trend .k.l-pass { color: var(--ok); }
+  .trend .range { margin-left: auto; }
   @media (max-width: 720px) { header { grid-template-columns: 1fr 1fr; } }
   @media (prefers-reduced-motion: reduce) { .meter-bar i { transition: none; } }
 </style></head>
 <body data-filter="all">
 <header>
-  <div><h1>Traceability</h1><div class="lede">${c.requirements} requirements<small>${since ? `Change since ${esc(since.date)}` : 'Export the matrix to start a coverage history'}</small></div></div>
+  <div><h1>Traceability</h1><div class="lede">${c.requirements} requirements<small>${since ? `Change since ${esc(since.date)}` : 'Coverage is recorded once a day from now on'}</small></div></div>
   ${meter('Implemented', c.implemented, c, was('implemented'))}
   ${meter('With test cases', c.tested, c, was('tested'))}
   ${meter('Passing', c.passing, c, was('passing'))}
 </header>
+${trendSvg(history)}
 <nav aria-label="Filter rows">
   <button type="button" data-filter="all" aria-pressed="true">All</button>
   <button type="button" data-filter="gaps" aria-pressed="false">Gaps (${gaps})</button>

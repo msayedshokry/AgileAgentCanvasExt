@@ -30,8 +30,8 @@ export function registerTraceabilityPanel(context: vscode.ExtensionContext, stor
   const render = async () => {
     if (!panel) return;
     const rows = buildMatrix(buildProjectIndex(store.getState()), getValidationConfig());
-    const since = readCoverageHistory(await readHistoryText(outputUri()))[0];
-    panel.webview.html = traceabilityHtml({ rows, since, nonce: randomBytes(16).toString('base64'), cspSource: panel.webview.cspSource });
+    const history = readCoverageHistory(await readHistoryText(outputUri()));
+    panel.webview.html = traceabilityHtml({ rows, history, nonce: randomBytes(16).toString('base64'), cspSource: panel.webview.cspSource });
   };
 
   const show = async () => {
