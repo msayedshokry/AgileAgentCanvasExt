@@ -404,6 +404,11 @@ export class ArtifactStore {
         this._dirty = true;
     }
 
+    /** Tell the views to redraw from the store (e.g. after an edit was cancelled in a dialog). */
+    refreshViews(): void {
+        this.notifyChange();
+    }
+
 
     /**
      * Returns true if a fix-schemas operation is currently running.
