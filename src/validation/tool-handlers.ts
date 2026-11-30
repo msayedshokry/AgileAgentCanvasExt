@@ -56,9 +56,9 @@ export type TraceOutput = { ok: true; id: string; rows: TraceRow[] } | ToolFailu
 
 export function runTraceTool(state: Readonly<BmadArtifacts>, input: { id?: string }): TraceOutput {
   const id = typeof input.id === 'string' ? input.id.trim() : '';
-  if (!id) return { ok: false, reason: 'missing_id', message: 'Provide the id of a requirement, epic, story, test case or decision to trace.' };
+  if (!id) return { ok: false, reason: 'missing_id', message: 'Provide the id of a requirement, epic, story, test case or decision, or a file path, to trace.' };
   const rows = traceElement(buildProjectIndex(state), id);
-  if (!rows) return { ok: false, reason: 'not_found', message: `No requirement, epic, story, test case or decision has id "${id}"` };
+  if (!rows) return { ok: false, reason: 'not_found', message: `Nothing has id "${id}", and no story's code includes a file by that path` };
   return { ok: true, id, rows };
 }
 

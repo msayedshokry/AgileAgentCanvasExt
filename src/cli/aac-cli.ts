@@ -19,6 +19,8 @@ import { RULE_IDS } from '../validation/validate';
 import { RULES_ENV } from '../validation/hook-installer';
 import { matchResults, parseJUnit, withResults } from '../validation/test-results';
 import type { TestRunResult } from '../validation/test-results';
+import { readGitHistorySync } from '../validation/git-history';
+import type { CommitInfo } from '../validation/code-links';
 
 export interface CliIo {
   stdout(text: string): void;
@@ -146,12 +148,17 @@ function rulesFromEnv(env: NodeJS.ProcessEnv, io: CliIo): unknown {
  * hook launcher (VS Code's user + workspace settings) or else the workspace's
  * .vscode/settings.json, and file checks against the workspace root.
  */
-export function applyProjectConfig(outputFolder: string, io: CliIo, env: NodeJS.ProcessEnv = process.env): void {
+export function applyProjectConfig(
+  outputFolder: string, io: CliIo, env: NodeJS.ProcessEnv = process.env,
+  readGitHistory: (root: string) => readonly CommitInfo[] = readGitHistorySync,
+): void {
   const root = findWorkspaceRoot(outputFolder);
-  const raw = rulesFromEnv(env, io) ?? readWorkspaceSettings(root)?.['agileagentcanvas.validation.rules'];
+  const settings = readWorkspaceSettings(root);
+  const raw = rulesFromEnv(env, io) ?? settings?.['agileagentcanvas.validation.rules'];
   const { rules, ignored } = parseRuleSettings(raw, RULE_IDS);
   if (ignored.length) io.stderr(`aac: ignoring agileagentcanvas.validation.rules entries: ${ignored.join(', ')}\n`);
-  setValidationConfig({ rules, fileExists: fileExistsUnder(root) });
+  const gitLinks = settings?.['agileagentcanvas.validation.gitLinks'] !== false;
+  setValidationConfig({ rules, fileExists: fileExistsUnder(root), commits: gitLinks ? readGitHistory(root) : undefined });
 }
 
 /** Find the artifacts folder from `start` upwards, stopping at `stopAt` (inclusive) or the root. */

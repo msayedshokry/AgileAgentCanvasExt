@@ -1,6 +1,8 @@
 // ─── Unit tests: aac CLI (argument parsing, folder discovery, output, exit codes) ─
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+// Tests must not depend on this repository's own git history.
+vi.mock('../validation/git-history', () => ({ readGitHistorySync: () => [] }));
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';

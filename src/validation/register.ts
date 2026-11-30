@@ -22,7 +22,7 @@ import { locateArtifactIds } from './locate';
 import { readJsonFiles } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
 import { LAUNCHER_FILE, buildLauncher, ensureGitignoreEntry, mergePreCommitHook } from './hook-installer';
-import { applyValidationSettings } from './vscode-config';
+import { applyValidationSettings, refreshCodeLinks } from './vscode-config';
 import { getValidationConfig } from './config';
 import { registerNextUpView } from './next-up-view';
 import { registerSchedulerGate } from './scheduler-gate';
@@ -52,6 +52,7 @@ class ValidationDiagnostics implements vscode.Disposable {
   async refresh(): Promise<ValidationReport | null> {
     let report: ValidationReport;
     try {
+      await refreshCodeLinks(this.outputUri()); // git history, at most every 30 s
       applyValidationSettings(this.outputUri()); // settings or output folder may have changed
       report = validateProject(this.store.getState());
     } catch (err) {

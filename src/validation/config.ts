@@ -12,11 +12,14 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { RuleSetting, ValidationRuleId } from './types';
+import type { CommitInfo } from './code-links';
 
 export interface ValidationConfig {
   rules?: Readonly<Partial<Record<ValidationRuleId, RuleSetting>>>;
   /** Does this workspace-relative (or absolute) path exist? */
   fileExists?: (filePath: string) => boolean;
+  /** Recent git history: commits naming a story count their files as its code. */
+  commits?: readonly CommitInfo[];
 }
 
 const SETTINGS: ReadonlySet<string> = new Set<RuleSetting>(['error', 'warning', 'off']);

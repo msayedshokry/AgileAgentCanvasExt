@@ -1,6 +1,7 @@
 // ─── Validation config from VS Code settings ────────────────────────────────
-// Reads `agileagentcanvas.validation.rules` and the project folder, and makes
-// them the current ValidationConfig. File checks only run for local folders
+// Reads `agileagentcanvas.validation.rules`, the project folder and (with
+// `validation.gitLinks`) its git history, and makes them the current
+// ValidationConfig. File checks only run for local folders
 // (a remote workspace's paths are not on this disk).
 
 import * as vscode from 'vscode';
@@ -8,6 +9,7 @@ import * as path from 'path';
 import { createLogger } from '../utils/logger';
 import { fileExistsUnder, parseRuleSettings, setValidationConfig } from './config';
 import { RULE_IDS } from './validate';
+import { cachedCommits, refreshGitHistory } from './git-history';
 
 const logger = createLogger('validation');
 let lastIgnored = '';
@@ -17,10 +19,18 @@ let lastIgnored = '';
  * holding the output folder (which may be nested, e.g. docs/aac), else the
  * output folder's parent, else the first workspace folder.
  */
-function localProjectFolder(outputUri: vscode.Uri | null): string | null {
+export function localProjectFolder(outputUri: vscode.Uri | null): string | null {
   const folder = outputUri ? vscode.workspace.getWorkspaceFolder(outputUri)?.uri : vscode.workspace.workspaceFolders?.[0]?.uri;
   if (folder) return folder.scheme === 'file' ? folder.fsPath : null;
   return outputUri?.scheme === 'file' ? path.dirname(outputUri.fsPath) : null;
+}
+
+const gitLinksOn = () => vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('validation.gitLinks', true);
+
+/** Re-read git history for code links when it is stale (call before validating). */
+export async function refreshCodeLinks(outputUri: vscode.Uri | null): Promise<void> {
+  const folder = localProjectFolder(outputUri);
+  if (folder && gitLinksOn()) await refreshGitHistory(folder);
 }
 
 export function applyValidationSettings(outputUri: vscode.Uri | null): void {
@@ -33,5 +43,6 @@ export function applyValidationSettings(outputUri: vscode.Uri | null): void {
   lastIgnored = key;
   const folder = localProjectFolder(outputUri);
   const fileExists = folder ? fileExistsUnder(folder) : undefined;
-  setValidationConfig({ rules, fileExists });
+  const commits = gitLinksOn() ? cachedCommits(folder) : undefined;
+  setValidationConfig({ rules, fileExists, commits });
 }
