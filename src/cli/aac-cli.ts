@@ -14,6 +14,10 @@ import * as path from 'path';
 import type { BmadArtifacts } from '../types';
 import { QUERY_NAMES, runQueryTool, runTraceTool, runValidateTool } from '../validation/tool-handlers';
 import type { ValidationFinding } from '../validation/types';
+import { locateArtifactIds } from '../validation/locate';
+import type { FileText } from '../validation/locate';
+import { placeOf, toGithubAnnotations, toSarif } from '../validation/ci-formats';
+import type { FindingPlace } from '../validation/ci-formats';
 import { fileExistsUnder, parseRuleSettings, setValidationConfig } from '../validation/config';
 import { RULE_IDS } from '../validation/validate';
 import { RULES_ENV } from '../validation/hook-installer';
@@ -42,6 +46,8 @@ Commands:
       --severity <level>   Only show error or warning findings
       --rule <id>          Only show one rule (e.g. unverified-requirement)
       --fail-on <level>    Exit 1 on: error (default), warning, or never
+      --format <f>         text (default), json, github (GitHub Actions annotations on the
+                           artifact's line), or sarif (SARIF 2.1.0 for code scanning)
   query <name>             ${QUERY_NAMES.join(' | ')}
       --role <role>        next-up only: one role's work (analyst, pm, architect, tester, dev, reviewer)
   trace <id>               Everything an element traces to (upstream) and from (downstream)
@@ -195,16 +201,51 @@ function formatFinding(f: ValidationFinding): string {
 }
 
 const FAIL_ON = new Set(['error', 'warning', 'never']);
+const FORMATS = new Set(['text', 'json', 'github', 'sarif']);
 
-function runValidate(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number {
+interface CommandContext {
+  /** The artifacts folder that was loaded. */
+  folder: string;
+  cwd: string;
+}
+
+/** Artifact JSON files under the folder (backups and dot-folders skipped), for placing findings on a line. */
+function readArtifactFiles(folder: string): FileText[] {
+  const out: FileText[] = [];
+  const walk = (dir: string) => {
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (!e.name.startsWith('.') && e.name !== 'backups') walk(p); }
+      else if (e.isFile() && e.name.endsWith('.json')) {
+        try { out.push({ path: p, text: fs.readFileSync(p, 'utf8') }); } catch { /* unreadable: no line for it */ }
+      }
+    }
+  };
+  walk(folder);
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** Where each finding's artifact is written, relative to the working directory (the repository root in CI). */
+function findingPlaces(findings: readonly ValidationFinding[], ctx: CommandContext): (f: ValidationFinding) => FindingPlace | undefined {
+  const locations = locateArtifactIds(readArtifactFiles(ctx.folder), findings.map(f => f.artifactId));
+  return (f) => placeOf(f, locations, (abs) => path.relative(ctx.cwd, abs));
+}
+
+function runValidate(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: CommandContext): number {
   const failOn = String(args.flags['fail-on'] ?? 'error');
   if (!FAIL_ON.has(failOn)) { io.stderr(`--fail-on must be error, warning or never\n`); return 2; }
+  const format = args.flags.json ? 'json' : String(args.flags.format ?? 'text');
+  if (!FORMATS.has(format)) { io.stderr(`--format must be text, json, github or sarif\n`); return 2; }
   const out = runValidateTool(state, {
     severity: typeof args.flags.severity === 'string' ? args.flags.severity : undefined,
     rule: typeof args.flags.rule === 'string' ? args.flags.rule : undefined,
     limit: 500,
   });
-  if (args.flags.json) io.stdout(JSON.stringify(out, null, 2) + '\n');
+  if (format === 'json') io.stdout(JSON.stringify(out, null, 2) + '\n');
+  else if (format === 'github') io.stdout(toGithubAnnotations(out.findings, findingPlaces(out.findings, ctx)));
+  else if (format === 'sarif') io.stdout(toSarif(out.findings, findingPlaces(out.findings, ctx)));
   else {
     io.stdout(`aac validate — ${plural(out.artifactCount, 'artifact')} · ${plural(out.counts.error, 'error')} · ${plural(out.counts.warning, 'warning')}\n`);
     if (out.clean) io.stdout('clean\n');
@@ -234,7 +275,7 @@ function runTrace(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number {
   return 0;
 }
 
-const COMMANDS: Record<string, (state: BmadArtifacts, args: ParsedArgs, io: CliIo) => number> = {
+const COMMANDS: Record<string, (state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: CommandContext) => number> = {
   validate: runValidate,
   query: runQuery,
   trace: runTrace,
@@ -265,7 +306,7 @@ export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLo
     if (!withRun) return 2;
     state = withRun;
   }
-  return command(state, args, io);
+  return command(state, args, io, { folder, cwd });
 }
 
 /** The project with JUnit results counted (in memory only), or null when a report can't be read. */
