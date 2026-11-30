@@ -28,7 +28,7 @@ describe('readGitHistorySync', () => {
       const commits = readGitHistorySync(dir);
       const merge = commits.find(c => c.message.includes('(S-1.2)'));
       expect(merge?.files).toEqual(['src/refund.ts']);
-      expect(commits.some(c => c.message.startsWith('wip'))).toBe(false); // only the main line
+      expect(commits.find(c => c.message.startsWith('wip'))?.files).toEqual(['src/refund.ts']); // branch commits still read
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -36,6 +36,25 @@ describe('readGitHistorySync', () => {
 });
 
 describe('relativeToProject and depth', () => {
+  it("links a plain merged branch through its own commits that name the story", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-git-branch-'));
+    try {
+      git(dir, 'init', '-q', '-b', 'main');
+      fs.writeFileSync(path.join(dir, 'README.md'), 'x');
+      git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'init');
+      git(dir, 'checkout', '-q', '-b', 'feature/refunds');
+      fs.writeFileSync(path.join(dir, 'a.ts'), '1');
+      git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'feat: S-1.2 add a');
+      git(dir, 'checkout', '-q', 'main');
+      git(dir, 'merge', '-q', '--no-ff', '--no-edit', 'feature/refunds'); // default message, no story id
+      const commits = readGitHistorySync(dir);
+      expect(commits.find(c => c.message.includes('S-1.2'))?.files).toEqual(['a.ts']);
+      expect(commits.find(c => c.message.startsWith('Merge'))?.files).toEqual(['a.ts']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('makes paths relative to a project in a subfolder and drops files outside it', () => {
     const commits = [{ sha: 'a', message: 'S-1.2: x', files: ['app/src/a.ts', 'docs/readme.md', 'app/b.ts'] }];
     expect(relativeToProject(commits, 'app/')[0].files).toEqual(['src/a.ts', 'b.ts']);
