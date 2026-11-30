@@ -15,7 +15,8 @@ import { addSignOff, auditMarkdown, readArtifactGitLog, readSignOffs, signOffHas
 import { localProjectFolder } from './vscode-config';
 import type { OutputUriGetter } from './artifact-files';
 
-function signerName(root: string | null): string {
+/** The person at the keyboard: git user.name in the workspace, else the OS user. */
+export function signerName(root: string | null): string {
   try {
     const name = execFileSync('git', [...(root ? ['-C', root] : []), 'config', 'user.name'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim();
     if (name) return name;

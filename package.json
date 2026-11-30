@@ -1067,6 +1067,11 @@
         "title": "Create Draft Test Case for Requirement"
       },
       {
+        "command": "agileagentcanvas.recordTestRun",
+        "title": "Agile Agent Canvas: Record Test Run",
+        "icon": "$(beaker)"
+      },
+      {
         "command": "agileagentcanvas.signOff",
         "title": "Agile Agent Canvas: Sign Off",
         "icon": "$(verified)"

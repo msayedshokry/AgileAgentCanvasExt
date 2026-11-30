@@ -83,8 +83,12 @@ export function registerCardSignalActions(context: vscode.ExtensionContext, stor
     if (typeof id !== 'string') return;
     const index = buildProjectIndex(store.getState());
     switch (signal as CardSignal) {
-      case 'tests':
-        return pickAndRun(testItems(index, id), `Test cases covering ${id}`, `No test cases cover ${id}.`, reveal);
+      case 'tests': {
+        // Each test case can be opened, or have a manual run recorded (Record Test Run).
+        const items = testItems(index, id).flatMap(i => [i, { label: `$(beaker) Record a run of ${i.target}`, description: '', target: `run:${i.target}` }]);
+        return pickAndRun(items, `Test cases covering ${id}`, `No test cases cover ${id}.`, async target =>
+          (target.startsWith('run:') ? void await vscode.commands.executeCommand('agileagentcanvas.recordTestRun', target.slice(4)) : reveal(target)));
+      }
       case 'ux':
         return pickAndRun(uxItems(index, id), `UX journeys and wireframes covering ${id}`, `No UX journeys or wireframes cover ${id}.`, reveal);
       case 'code': {
