@@ -20,11 +20,11 @@ describe('planDraftTest', () => {
     });
   });
 
-  it("drafts a test case for an untested criterion, linked to the criterion, its story and the story's requirements", () => {
+  it("drafts a test case for an untested criterion, linked to the criterion and its story only (not the story's requirements)", () => {
     const f = finding({ ruleId: 'untested-acceptance-criterion', artifactId: 'S-1.1', ref: { field: 'acceptanceCriteria', target: 'AC-1' } });
     expect(planDraftTest(f, ctx)).toEqual({
       title: 'Create a draft test case for AC-1 of S-1.1', key: 'S-1.1 AC-1',
-      fields: { title: 'Verify S-1.1 AC-1: the order is placed', status: 'draft', storyId: 'S-1.1', relatedRequirements: ['AC-1', 'FR-1', 'FR-2'] },
+      fields: { title: 'Verify S-1.1 AC-1: the order is placed', status: 'draft', storyId: 'S-1.1', relatedRequirements: ['AC-1'] },
     });
     const bare = { ...f, ref: { field: 'acceptanceCriteria', target: 'AC-2' } };
     expect(planDraftTest(bare, ctx)?.fields.title).toBe('Verify S-1.1 AC-2');
@@ -42,6 +42,20 @@ describe('createDraftTestCase', () => {
     const store = { createTestCase: () => ({ id: 'TC-7' }), updateArtifact: vi.fn(async () => undefined), deleteArtifact: vi.fn() };
     expect(await createDraftTestCase(store as never, plan)).toBe('TC-7');
     expect(store.updateArtifact).toHaveBeenCalledWith('test-case', 'TC-7', { title: 'Verify', status: 'draft', metadata: { relatedRequirements: ['FR-1'] } });
+  });
+
+  it('creates one draft per finding at a time: a second call meanwhile gets null', async () => {
+    let release!: () => void;
+    const store = {
+      createTestCase: vi.fn(() => ({ id: 'TC-7' })),
+      updateArtifact: () => new Promise<void>(r => { release = r; }),
+      deleteArtifact: vi.fn(),
+    };
+    const first = createDraftTestCase(store as never, plan);
+    expect(await createDraftTestCase(store as never, plan)).toBeNull();
+    release();
+    expect(await first).toBe('TC-7');
+    expect(store.createTestCase).toHaveBeenCalledTimes(1);
   });
 
   it('removes the empty test case when filling it in fails', async () => {

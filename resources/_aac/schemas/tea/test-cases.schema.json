@@ -90,7 +90,7 @@
               "runHistory": {
                 "type": "array",
                 "maxItems": 10,
-                "description": "The latest recorded runs, oldest first (at most 10), kept by imports and board runs. A pass and a fail among the last 5 make the test flaky.",
+                "description": "The latest recorded runs, oldest first (at most 10), kept by imports and board runs. A result that flips twice among the last 5 makes the test flaky.",
                 "items": {
                   "type": "object",
                   "properties": {

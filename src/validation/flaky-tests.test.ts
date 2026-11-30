@@ -43,6 +43,13 @@ describe('flaky-test-case', () => {
     expect(flaky(project(runs('pppfp')))).toEqual(['Flaky: passed 4 and failed 1 of its last 5 runs']);
   });
 
+  it('ignores one flip (a break or a fix) and a re-import of the same run', () => {
+    expect(flaky(project(runs('ffpp')))).toEqual([]);
+    expect(flaky(project(runs('ppf')))).toEqual([]);
+    const again = resultChanges({ runHistory: runs('pf') }, 'failed', runs('pf')[1].at);
+    expect(again.runHistory).toEqual(runs('pf'));
+  });
+
   it('leaves steady tests alone, and forgets failures older than the last five runs', () => {
     expect(flaky(project(runs('ppppp')))).toEqual([]);
     expect(flaky(project(runs('fffff')))).toEqual([]);

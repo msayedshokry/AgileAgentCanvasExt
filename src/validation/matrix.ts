@@ -49,7 +49,7 @@ const cell = (v: string | string[]) => (Array.isArray(v) ? v.join(', ') : v);
 
 /** Markdown: a gap (no stories, no tests) shows as a dash so it stands out. */
 export function matrixToMarkdown(rows: readonly MatrixRow[]): string {
-  const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
   const head = `| ${COLUMNS.map(([, label]) => label).join(' | ')} |`;
   const rule = `| ${COLUMNS.map(() => '---').join(' | ')} |`;
   const body = rows.map(r => `| ${COLUMNS.map(([key]) => esc(cell(r[key])) || '—').join(' | ')} |`);
@@ -61,7 +61,12 @@ export function matrixToMarkdown(rows: readonly MatrixRow[]): string {
 
 /** CSV (RFC 4180): quoted when needed; lists joined with "; ". */
 export function matrixToCsv(rows: readonly MatrixRow[]): string {
-  const quote = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  // A cell starting with = + - @ would run as a formula in a spreadsheet: make it text.
+  const safe = (s: string) => (/^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
+  const quote = (raw: string) => {
+    const s = safe(raw);
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
   const value = (v: string | string[]) => quote(Array.isArray(v) ? v.join('; ') : v);
   return [COLUMNS.map(([, label]) => label).join(','), ...rows.map(r => COLUMNS.map(([key]) => value(r[key])).join(','))].join('\r\n') + '\r\n';
 }

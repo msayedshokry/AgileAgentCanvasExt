@@ -59,7 +59,8 @@ export function planBoardEffects({ verdict, agent, fallbackAuthor, roster, final
   if (board?.notes) effects.push({ type: 'note', author, text: board.notes });
   if (board?.questions.length) effects.push({ type: 'questions', author, questions: board.questions });
   if (board?.proposals.length) effects.push({ type: 'proposals', author, proposals: board.proposals });
-  if (board?.testResults?.length || board?.dodConfirmed?.length) {
+  // Only the final verdict: a live report repeated at the end would count the same run twice.
+  if (final && (board?.testResults?.length || board?.dodConfirmed?.length)) {
     effects.push({ type: 'results', author, testResults: board.testResults ?? [], dodConfirmed: board.dodConfirmed ?? [] });
   }
 

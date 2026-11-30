@@ -58,10 +58,11 @@ describe('planBoardEffects', () => {
       .some((e) => e.type === 'remember')).toBe(false);
   });
 
-  it('turns reported test results and DoD items into one results effect', () => {
-    expect(planBoardEffects({
-      verdict: v({ questions: [], proposals: [], testResults: [{ id: 'TC-1', status: 'passed' }] }), agent: dev, fallbackAuthor: 'x', roster,
-    })).toEqual([{ type: 'results', author: 'Dev', testResults: [{ id: 'TC-1', status: 'passed' }], dodConfirmed: [] }]);
+  it('turns reported test results and DoD items of the final verdict into one results effect', () => {
+    const verdict = v({ questions: [], proposals: [], testResults: [{ id: 'TC-1', status: 'passed' }] });
+    expect(planBoardEffects({ verdict, agent: dev, fallbackAuthor: 'x', roster, final: true }))
+      .toEqual([{ type: 'results', author: 'Dev', testResults: [{ id: 'TC-1', status: 'passed' }], dodConfirmed: [] }]);
+    expect(planBoardEffects({ verdict, agent: dev, fallbackAuthor: 'x', roster })).toEqual([]); // live: recorded once, at the end
   });
 
   it('does nothing for a plain verdict', () => {

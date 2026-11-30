@@ -25,6 +25,8 @@ import { followUpSender, recordYouSafely } from './follow-up-messages';
 import { confirmDod } from '../validation/dod';
 import { storeUpdate } from '../validation/fix-plans';
 import { resultChanges } from '../validation/test-results';
+import { buildProjectIndex } from '../validation/project-index';
+import { traceElement } from '../validation/queries';
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 
@@ -158,9 +160,10 @@ async function recordResults(deps: BoardProtocolDeps, cardId: string, effect: Ex
   const ranAt = deps.now().toISOString();
   const recorded: string[] = [];
   const ignored: string[] = [];
+  const own = cardTestCases(deps, cardId);
   for (const r of effect.testResults) {
     const found = deps.store.findArtifactById(r.id);
-    if (found?.type !== 'test-case') { ignored.push(r.id); continue; }
+    if (found?.type !== 'test-case' || !own.has(r.id)) { ignored.push(r.id); continue; }
     await deps.store.updateArtifact('test-case', r.id, storeUpdate('test-case', resultChanges(found.artifact, r.status, ranAt)) as ArtifactChanges);
     recorded.push(`${r.id} ${r.status}`);
   }
@@ -181,13 +184,15 @@ async function recordResults(deps: BoardProtocolDeps, cardId: string, effect: Ex
   ].filter(Boolean);
   const text = [
     parts.length ? `Recorded from ${effect.author}'s run: ${parts.join('; ')}.` : '',
-    ignored.length ? `Ignored ${ignored.join(', ')}: ${cardIsStory(deps, cardId) ? 'not in this project' : 'not in this project, or not a story card'}.` : '',
+    ignored.length ? `Ignored ${ignored.join(', ')}: not this card's test cases or Definition of Done items.` : '',
   ].filter(Boolean).join(' ');
   if (text) await addNote(deps, cardId, 'Board', text);
 }
 
-function cardIsStory(deps: BoardProtocolDeps, cardId: string): boolean {
-  return deps.store.findArtifactById(cardId)?.type === 'story';
+/** Test cases traced to the card (its own, its criteria's and its requirements'): the only ones its agent may report. */
+function cardTestCases(deps: BoardProtocolDeps, cardId: string): Set<string> {
+  const rows = traceElement(buildProjectIndex(deps.store.getState()), cardId) ?? [];
+  return new Set(rows.filter(r => r.type === 'test-case').map(r => r.id));
 }
 
 /** Apply one finished run's board requests. Never throws: a failed effect is logged and noted. */

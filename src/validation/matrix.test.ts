@@ -58,4 +58,9 @@ describe('matrixToCsv', () => {
     expect(lines[1]).toBe('FR-1,"Say ""hi"", now",functional,,E-1; E-2,,,,');
     expect(lines[2]).toBe('');
   });
+
+  it('turns a cell that would run as a spreadsheet formula into text', () => {
+    const row: MatrixRow = { id: 'FR-1', title: '=HYPERLINK("x")', category: '', status: '', epics: [], stories: [], tests: [], decisions: [], files: [] };
+    expect(matrixToCsv([row]).split('\r\n')[1]).toBe(`FR-1,"'=HYPERLINK(""x"")",,,,,,,`);
+  });
 });
