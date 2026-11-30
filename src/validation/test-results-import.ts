@@ -55,7 +55,7 @@ function reportGlobs(): string[] {
 }
 
 /** Watch the configured report files and import them again after each run. */
-function watchReports(store: ArtifactStore): vscode.Disposable {
+function watchReports(store: ArtifactStore, projectFolder: () => string | null): vscode.Disposable {
   const watchers: vscode.Disposable[] = [];
   const pending = new Map<string, vscode.Uri>();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -78,24 +78,26 @@ function watchReports(store: ArtifactStore): vscode.Disposable {
   };
   const rebuild = () => {
     watchers.splice(0).forEach(w => w.dispose());
-    // A plain string glob is matched against absolute paths: anchor each one in every workspace folder.
-    for (const folder of vscode.workspace.workspaceFolders ?? []) {
+    // A plain string glob is matched against absolute paths: anchor it in the project's folder
+    // (in a multi-root workspace, the one holding the artifacts, not the first).
+    const folder = projectFolder();
+    if (folder) {
       for (const glob of reportGlobs()) {
-        const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, glob), false, false, true);
+        const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), glob), false, false, true);
         watchers.push(w, w.onDidCreate(onReport), w.onDidChange(onReport));
       }
     }
   };
   rebuild();
   const config = vscode.workspace.onDidChangeConfiguration(e => {
-    if (e.affectsConfiguration('agileagentcanvas.validation.testResults')) rebuild();
+    if (e.affectsConfiguration('agileagentcanvas.validation.testResults') || e.affectsConfiguration('agileagentcanvas.outputFolder')) rebuild();
   });
   return { dispose: () => { if (timer) clearTimeout(timer); config.dispose(); watchers.splice(0).forEach(w => w.dispose()); } };
 }
 
-export function registerTestResultsImport(context: vscode.ExtensionContext, store: ArtifactStore): void {
+export function registerTestResultsImport(context: vscode.ExtensionContext, store: ArtifactStore, projectFolder: () => string | null): void {
   context.subscriptions.push(
-    watchReports(store),
+    watchReports(store, projectFolder),
     vscode.commands.registerCommand('agileagentcanvas.importTestResults', async () => {
       const files = await vscode.window.showOpenDialog({
         canSelectMany: true, openLabel: 'Import Test Results',

@@ -20,6 +20,7 @@ import { trackToolCall, toolTelemetry } from './tool-telemetry';
 import { getTraceRecorder } from '../trace/trace-recorder';
 import { runQueryTool, runTraceTool, runValidateTool } from '../validation/tool-handlers';
 import { runApplyFixTool, runImportResultsTool } from '../validation/action-tools';
+import { localProjectFolder } from '../validation/vscode-config';
 import type { ValidateInput } from '../validation/tool-handlers';
 import microdiff, { type Difference } from 'microdiff';
 import deepmerge, { type Options as DeepmergeOptions } from 'deepmerge';
@@ -1794,7 +1795,8 @@ function registerValidationTools(ctx: AgileAgentCanvasToolContext): vscode.Dispo
         ['agileagentcanvas_validation_query', (input) => runQueryTool(ctx.store.getState(), input as { name?: string; role?: string })],
         ['agileagentcanvas_apply_fix', (input) => runApplyFixTool(ctx.store, input)],
         ['agileagentcanvas_import_test_results', (input) =>
-            runImportResultsTool(ctx.store, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null, input)],
+            // The folder holding the project (multi-root: not simply the first folder).
+            runImportResultsTool(ctx.store, ctx.outputPath ? localProjectFolder(vscode.Uri.file(ctx.outputPath)) : null, input)],
     ];
     return tools.map(([name, handler]) =>
         vscode.lm.registerTool<Record<string, unknown>>(
