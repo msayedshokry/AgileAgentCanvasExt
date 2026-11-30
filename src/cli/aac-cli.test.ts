@@ -2,7 +2,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 // Tests must not depend on this repository's own git history.
-vi.mock('../validation/git-history', () => ({ readGitHistorySync: () => [] }));
+vi.mock('../validation/git-history', async (orig) => ({ ...(await orig<typeof import('../validation/git-history')>()), readGitHistorySync: () => [] }));
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';

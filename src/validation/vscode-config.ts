@@ -9,7 +9,7 @@ import * as path from 'path';
 import { createLogger } from '../utils/logger';
 import { fileExistsUnder, parseRuleSettings, setValidationConfig } from './config';
 import { RULE_IDS } from './validate';
-import { cachedCommits, refreshGitHistory } from './git-history';
+import { cachedCommits, clampDepth, refreshGitHistory } from './git-history';
 
 const logger = createLogger('validation');
 let lastIgnored = '';
@@ -30,7 +30,8 @@ const gitLinksOn = () => vscode.workspace.getConfiguration('agileagentcanvas').g
 /** Re-read git history for code links when it is stale (call before validating). */
 export async function refreshCodeLinks(outputUri: vscode.Uri | null): Promise<void> {
   const folder = localProjectFolder(outputUri);
-  if (folder && gitLinksOn()) await refreshGitHistory(folder);
+  const depth = clampDepth(vscode.workspace.getConfiguration('agileagentcanvas').get<number>('validation.gitHistoryDepth'));
+  if (folder && gitLinksOn()) await refreshGitHistory(folder, depth);
 }
 
 export function applyValidationSettings(outputUri: vscode.Uri | null): void {
