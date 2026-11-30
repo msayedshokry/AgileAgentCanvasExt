@@ -24,6 +24,8 @@ async function run() {
   w.showWarningMessage = async (m, ...rest) => { out.warnings.push(String(m)); return answers.warning.shift(); };
   w.showInformationMessage = async (m) => { out.warnings.push('info: ' + String(m)); return undefined; };
   w.showInputBox = async () => answers.inputBox.shift();
+  w.showOpenDialog = async () => undefined;
+  w.showSaveDialog = async () => undefined;
   w.showQuickPick = async (items) => {
     const list = await items;
     const pick = answers.quickPick.shift();
@@ -99,6 +101,39 @@ async function run() {
     const r = await vscode.commands.executeCommand('agileagentcanvas.validateProject');
     return typeof r === 'object' ? JSON.stringify(r).slice(0, 200) : String(r);
   });
+
+  // Every command a user can run, with each picker and dialog cancelled: none may throw,
+  // show an error, or hang. Destructive, network and AI-run commands are left out.
+  const SKIP = new Set([
+    'stopAllAgents', 'undoAgentChanges', 'restorePreMigration', 'cleanupStaleMarkdown', 'cleanupTraces', 'releaseLocks',
+    'clearJiraToken', 'setJiraToken', 'migrateToRefArch', 'installValidationHook', 'installToIde', 'newProject', 'loadDemoData',
+    'syncGitHubIssues', 'autopilot.runNow', 'askAgent', 'continueWorkflow', 'executeWorkflowStep', 'generateVisualPlan',
+    'generateReleaseNotes', 'fetchFromJira', 'linkJiraIssue', 'pullJiraStatus', 'postResultsToJira', 'checkHarnesses',
+    'cancelWorkflow', 'switchProject', 'loadProject', 'syncToFiles', 'importArtifacts',
+    // External CLIs: graphify builds use an AI provider; codeburn runs via npx (minutes when not installed).
+    'graphify.bootstrap', 'graphify.rebuild', 'graphify.update',
+    'codeburn.report', 'codeburn.models', 'codeburn.optimize', 'codeburn.export', 'codeburn.refresh',
+  ]);
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8'));
+  const commands = pkg.contributes.commands.map(c => c.command).filter(c => !SKIP.has(c.replace(/^agileagentcanvas\./, '')));
+  answers.quickPick.length = 0; answers.inputBox.length = 0; answers.warning.length = 0;
+  const swept = [];
+  for (const id of commands) {
+    const errorsBefore = out.errors.length;
+    let outcome = 'ok';
+    try {
+      const r = await Promise.race([
+        Promise.resolve(vscode.commands.executeCommand(id)).then(() => 'ok'),
+        sleep(15000).then(() => 'hung (15 s)'),
+      ]);
+      outcome = r;
+    } catch (err) {
+      outcome = 'threw: ' + String(err && err.message || err).split('\n')[0];
+    }
+    if (out.errors.length > errorsBefore) outcome = (outcome === 'ok' ? '' : outcome + '; ') + 'error shown: ' + out.errors.slice(errorsBefore).join(' | ');
+    if (outcome !== 'ok') swept.push(`${id}: ${outcome}`);
+  }
+  out.steps.push({ name: `Command sweep (${commands.length} commands, every dialog cancelled)`, ok: swept.length === 0, ...(swept.length ? { error: swept.join('\n') } : {}) });
 
   fs.writeFileSync(process.env.AAC_SMOKE_OUT, JSON.stringify(out, null, 2));
   w.showWarningMessage = origWarn;

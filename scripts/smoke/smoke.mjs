@@ -32,7 +32,7 @@ if (!fs.existsSync(outFile)) {
   process.exit(2);
 }
 const out = JSON.parse(fs.readFileSync(outFile, 'utf8'));
-for (const s of out.steps) console.log(`${s.ok ? 'PASS' : 'FAIL'}  ${s.name}${s.detail ? `  — ${s.detail}` : ''}${s.error ? `\n      ${s.error.split('\n').slice(0, 3).join('\n      ')}` : ''}`);
+for (const s of out.steps) console.log(`${s.ok ? 'PASS' : 'FAIL'}  ${s.name}${s.detail ? `  — ${s.detail}` : ''}${s.error ? `\n      ${s.error.split('\n').slice(0, 40).join('\n      ')}` : ''}`);
 if (out.errors.length) console.log(`\nError messages shown:\n  ${out.errors.join('\n  ')}`);
 if (out.warnings.length) console.log(`\nOther messages shown:\n  ${out.warnings.join('\n  ')}`);
 console.log(`\nWorkspace kept at ${ws}`);
