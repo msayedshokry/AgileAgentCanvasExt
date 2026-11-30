@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Feature: Trustworthy traces
+
+- **CI records runs.** `aac import-results` writes JUnit results into the test-case files.
+- **Suspect links.** Passing tests and done stories record the requirement text they were checked against; `suspect-link` flags them when it changes.
+- **Definition of Done** shows who confirmed each item; `confirmBy: "person"` items ignore agents.
+- **Coverage trend.** `aac coverage` and each matrix export record implemented, tested and passing percentages.
+- **Show Traceability** panel with gap and failing filters.
+- **Quarantine** flaky tests so they prove nothing until released.
+- **Post Results to Jira** on demand.
+- **Sign Off** and **Export Audit Trail** (`aac audit`); edits after a sign-off show as `outdated-sign-off`.
+
 ### Feature: Validation in CI, a traceability matrix, and results from every run
 
 - **CI output.** `aac validate --format github` (annotations) or `--format sarif` (code scanning); the README has a workflow.
