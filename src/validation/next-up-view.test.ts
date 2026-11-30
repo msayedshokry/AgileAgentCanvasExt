@@ -1,6 +1,7 @@
 // ─── Unit tests: Next Up sidebar view ───────────────────────────────────────
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import * as path from 'path';
 import type { BmadArtifacts } from '../types';
 
 const h = vi.hoisted(() => ({
@@ -49,7 +50,7 @@ const state = {
 
 function setup() {
   const store = { getState: () => state, onDidChangeArtifacts: () => ({ dispose() {} }) } as unknown as ArtifactStore;
-  registerNextUpView({ subscriptions: [], extensionPath: require('path').resolve(__dirname, '../..') } as never, store, () => null);
+  registerNextUpView({ subscriptions: [], extensionPath: path.resolve(__dirname, '../..') } as never, store, () => null);
   return h.provider!;
 }
 
@@ -108,7 +109,7 @@ describe('Next Up row actions', () => {
     await h.commands.get('agileagentcanvas.nextUp.start')!(storyRow);
     expect(launches).toHaveLength(1);
     expect(launches[0][0]).toBe('Use the aac-dev-story skill to implement for S-1.1 ("Place order"). Implement S-1.1 against its acceptance criteria, then move it to review.');
-    expect(require('path').relative(require('path').resolve(__dirname, '../..'), String(launches[0][2])).split(/[\\/]/))
+    expect(path.relative(path.resolve(__dirname, '../..'), String(launches[0][2])).split(/[\\/]/))
       .toEqual(['resources', '_aac', 'skills', 'aac-dev-story', 'SKILL.md']);
   });
 });
