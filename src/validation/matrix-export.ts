@@ -37,7 +37,40 @@ export async function recordCoverageIn(folder: vscode.Uri, c: Coverage, now: Dat
   await vscode.workspace.fs.writeFile(file, Buffer.from(historyText(entries), 'utf8'));
 }
 
+const DAILY_DEBOUNCE_MS = 10_000;
+
+/** True when the history has no snapshot for this day yet. */
+export function needsDailySnapshot(historyTextOnDisk: string | undefined, today: string): boolean {
+  return readCoverageHistory(historyTextOnDisk).at(-1)?.date !== today;
+}
+
+/**
+ * Once a day, when the project loads or changes, add the day's coverage to
+ * the history (setting validation.coverageHistory; on by default), so the
+ * trend builds up without anyone exporting.
+ */
+function recordDailyCoverage(store: ArtifactStore, outputUri: OutputUriGetter): vscode.Disposable {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const run = async () => {
+    timer = undefined;
+    const folder = outputUri();
+    const on = vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('validation.coverageHistory', true);
+    if (!folder || !on || !store.getState().requirements) return;
+    const now = new Date();
+    let text: string | undefined;
+    try { text = Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(folder, COVERAGE_HISTORY_FILE))).toString('utf8'); } catch { /* none yet */ }
+    if (!needsDailySnapshot(text, now.toISOString().slice(0, 10))) return;
+    await recordCoverageIn(folder, coverageOf(buildMatrix(buildProjectIndex(store.getState()), getValidationConfig())), now);
+  };
+  const sub = store.onDidChangeArtifacts(() => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { void run().catch(() => undefined); }, DAILY_DEBOUNCE_MS);
+  });
+  return { dispose: () => { if (timer) clearTimeout(timer); sub.dispose(); } };
+}
+
 export function registerMatrixExport(context: vscode.ExtensionContext, store: ArtifactStore, outputUri: OutputUriGetter): void {
+  context.subscriptions.push(recordDailyCoverage(store, outputUri));
   context.subscriptions.push(
     vscode.commands.registerCommand('agileagentcanvas.exportTraceabilityMatrix', async () => {
       try {
