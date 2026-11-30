@@ -12,6 +12,15 @@
 - **Keyboard and screen readers.** With a card selected, arrow keys walk the tree, `Space` folds and `Enter` opens; the map is announced as a tree.
 - **3D graph that reads.** Nodes run left to right by level, with status rings, `!` badges for gaps, and grey, amber and blue links for parents, dependencies and traces. Legend entries filter the scene (phase, status, gaps, Next up, failing tests). Click selects, double-click opens, arrow keys move the selection; it follows edits live, follows the light theme, and exports with **Export screenshot**.
 
+### Feature: Finer, fresher checks
+
+- **Acceptance criteria.** Test cases can name acceptance criterion ids in `relatedRequirements`; `untested-acceptance-criterion` lists each criterion of a started story no test covers, once the project links tests to criteria.
+- **Stale results.** A passed test goes stale when the code of its story changes in git after the run (`stale-test-result`); Next Up asks to rerun it.
+- **Priority order.** Within each Next Up step the most urgent items come first, then epic order.
+- **Definition of Done.** Stories confirm the project's Definition of Done on their card page; `definition-of-done-unconfirmed` warns for stories in review or done, without blocking Done.
+- **Test files.** Imported reports record which file holds each test case's automated test, and traces show it.
+- **Multi-root workspaces.** The JUnit import tool and report watching use the folder that holds the project.
+
 ### Feature: Links and results connect by themselves
 
 - **Board cards link their code.** Code links read the main line with each merge commit's files, so a card merged as `Merge card/...: agent: ... (S-1.2)` links everything it changed.
