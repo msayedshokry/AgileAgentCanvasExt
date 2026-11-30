@@ -406,16 +406,10 @@ export async function checkForInlineStories(
 
         if (inlineCount === 0) { return false; }
 
-        const action = await vscode.window.showInformationMessage(
-            `This project has ${inlineCount} inline ${inlineCount === 1 ? 'story' : 'stories'} in epics.json. ` +
-            `Run "Migrate to Reference Architecture" to extract them to standalone files for single-source-of-truth management.`,
-            'Migrate Now',
-            'Dismiss'
-        );
-
-        if (action === 'Migrate Now') {
-            await vscode.commands.executeCommand('agileagentcanvas.migrateToRefArch');
-        }
+        // No prompt: the next save writes the per-epic layout (one file per story) and keeps
+        // the old epics.json as a .pre-migration.bak, so asking the user to migrate is noise.
+        // "Migrate to Reference Architecture" still does it at once for those who want that.
+        loadHelpersLogger.info(`[Load] ${inlineCount} inline ${inlineCount === 1 ? 'story' : 'stories'} in epics.json; the next save moves them to story files`);
         return true;
     } catch {
         // Silent — detection is best-effort, should never break load
