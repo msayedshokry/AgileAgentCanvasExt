@@ -142,7 +142,11 @@ export function registerNextUpView(context: vscode.ExtensionContext, store: Arti
     }),
     vscode.commands.registerCommand('agileagentcanvas.nextUp.start', async (node: unknown) => {
       const row = rowOf(node);
-      if (!row?.skill) return;
+      const phrase = row ? startPhrase(row) : null;
+      if (!row?.skill || !phrase) {
+        if (row) void vscode.window.showWarningMessage(`Can't start "${row.id}" automatically: it is not a plain id.`);
+        return;
+      }
       const skillPath = resolveBundledSkillPath(context.extensionPath, row.skill);
       if (!skillPath) {
         void vscode.window.showWarningMessage(`The ${row.skill} skill is not installed with this version of the extension.`);
@@ -150,7 +154,7 @@ export function registerNextUpView(context: vscode.ExtensionContext, store: Arti
       }
       // Loaded on use: the chat-launch module is large and not needed to show the view.
       const { launchBmmWorkflow } = await import('../commands/artifact-commands.js');
-      await launchBmmWorkflow(startPhrase(row), store, skillPath);
+      await launchBmmWorkflow(phrase, store, skillPath);
     }),
     vscode.commands.registerCommand('agileagentcanvas.nextUp.openOnBoard', async (node: unknown) => {
       const row = rowOf(node);

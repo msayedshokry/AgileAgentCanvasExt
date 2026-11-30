@@ -715,9 +715,15 @@ export function activate(context: vscode.ExtensionContext) {
                 && !artifactStore.hasUnsavedChanges()
                 && !artifactStore.isSyncing();
         };
+        const showReloadBadge = (filePath: string) => openCanvasPanels.forEach(panel => {
+            panel.webview.postMessage({ type: 'externalArtifactsChanged', filePath });
+        });
+        let lastExternalFile = '';
         const externalReloader = new ExternalReloader({
             reload: () => reloadArtifactsFromDisk(artifactStore),
             canReload: canAutoReload,
+            // Could not reload after all (an edit came in): never drop the change silently.
+            onSkipped: () => showReloadBadge(lastExternalFile),
             onError: (err) => logger.warn(`[FileWatcher] Automatic reload failed: ${errMsg(err)}`),
         });
         context.subscriptions.push(externalReloader);
@@ -730,11 +736,14 @@ export function activate(context: vscode.ExtensionContext) {
             }
             // The board's own state (sessions, queues, run output) is not an artifact change.
             if (isBoardStateFile(filePath)) return;
-            // Reloading by itself: no badge. Otherwise the badge asks the user to reload.
-            if (canAutoReload() && externalReloader.notify()) return;
-            openCanvasPanels.forEach(panel => {
-                panel.webview.postMessage({ type: 'externalArtifactsChanged', filePath });
-            });
+            // Reloading by itself (or the echo of our own reload): no badge.
+            // Otherwise the badge asks the user to reload.
+            if (canAutoReload()) {
+                lastExternalFile = filePath;
+                externalReloader.notify();
+                return;
+            }
+            showReloadBadge(filePath);
         });
 
         // Send detected project count to all open canvas panels (for switch button visibility)
