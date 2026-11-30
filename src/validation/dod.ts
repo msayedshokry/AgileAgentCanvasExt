@@ -23,7 +23,7 @@ export interface BoardDodItem {
   item: string;
   required: boolean;
   /** Only a person may confirm it; agents' ticks are ignored. */
-  personOnly: boolean;
+  personOnly?: boolean;
 }
 
 /** Who confirmed what, tolerant of junk. */
