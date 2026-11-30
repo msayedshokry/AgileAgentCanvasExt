@@ -68,10 +68,53 @@ describe("a chat turn's changes", () => {
     expect(read('data/export.csv')).toBe(big);
   });
 
-  it('has no snapshot outside a git repository, and says nothing when nothing changed', async () => {
+  it('works for a project in a subfolder of its repository', async () => {
+    write('app/src/main.js', 'one\n');
+    git('add', '.');
+    git('commit', '-qm', 'app');
+    const app = path.join(ws, 'app');
+    const snap = (await takeSnapshot(app))!;
+    write('app/src/main.js', 'two\n');
+    write('src/tasks.js', 'outside the project\n');
+    const changes = await changesSince(snap);
+    expect(changes).toEqual([{ file: 'src/main.js', kind: 'modified' }]);
+    expect(await snapshotContent(snap, 'src/main.js')).toBe('one\n');
+    expect(await undoChanges(snap, changes)).toEqual([]);
+    expect(read('app/src/main.js')).toBe('one\n');
+  });
+
+  it('outside git, copies the project aside and shows and undoes the same way', async () => {
     const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-plain-'));
-    try { expect(await takeSnapshot(plain)).toBeUndefined(); } finally { fs.rmSync(plain, { recursive: true, force: true }); }
+    const put = (rel: string, text: string) => { fs.mkdirSync(path.dirname(path.join(plain, rel)), { recursive: true }); fs.writeFileSync(path.join(plain, rel), text); };
+    try {
+      put('src/tasks.js', 'export const tasks = [];' + String.fromCharCode(10));
+      put('README.md', 'TaskFlow');
+      put('node_modules/lib/index.js', 'not snapshotted');
+      const snap = (await takeSnapshot(plain))!;
+      expect(snap.commit).toBeUndefined();
+      expect(snap.copied.has('node_modules/lib/index.js')).toBe(false);
+      await new Promise((r) => setTimeout(r, 20));
+      put('src/tasks.js', 'broken');
+      put('src/graph.js', 'export {};');
+      fs.rmSync(path.join(plain, 'README.md'));
+      const changes = await changesSince(snap);
+      expect(changes).toEqual([
+        { file: 'README.md', kind: 'deleted' },
+        { file: 'src/graph.js', kind: 'added' },
+        { file: 'src/tasks.js', kind: 'modified' },
+      ]);
+      expect(await snapshotContent(snap, 'src/tasks.js')).toBe('export const tasks = [];' + String.fromCharCode(10));
+      expect(await undoChanges(snap, changes)).toEqual([]);
+      expect(fs.readFileSync(path.join(plain, 'src/tasks.js'), 'utf-8')).toBe('export const tasks = [];' + String.fromCharCode(10));
+      expect(fs.readFileSync(path.join(plain, 'README.md'), 'utf-8')).toBe('TaskFlow');
+      expect(fs.existsSync(path.join(plain, 'src/graph.js'))).toBe(false);
+    } finally {
+      fs.rmSync(plain, { recursive: true, force: true });
+    }
+  });
+
+  it('says nothing when nothing changed', () => {
     expect(changesMarkdown([])).toBe('');
-    expect(changesMarkdown([{ file: 'src/a.ts', kind: 'added' }])).toContain('**The agent changed 1 file:**\n- `src/a.ts` (added)');
+    expect(changesMarkdown([{ file: 'src/a.ts', kind: 'added' }])).toContain('**The agent changed 1 file:**');
   });
 });

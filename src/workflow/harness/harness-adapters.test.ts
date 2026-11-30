@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'fs';
 import {
   HARNESS_ADAPTERS,
   buildHarnessLaunch,
   getHarnessAdapter,
   harnessForChatProvider,
   pointerPrompt,
+  setClaudeHooksOff,
   type LaunchContext,
   type PermissionPosture,
 } from './harness-adapters';
@@ -66,6 +68,19 @@ describe('per-harness flags (verified against CLI help/docs 2026-11-19)', () => 
       ['claude', '-p', '--permission-mode', 'bypassPermissions', '--dangerously-skip-permissions']);
     expect(launch('claude', 'sandboxed').args).toEqual(
       ['claude', '-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read Write Edit Glob Grep']);
+  });
+
+  it("claude skips the user's hooks only when asked, through a settings file", () => {
+    expect(launch('claude', 'sandboxed').args).not.toContain('--settings');
+    setClaudeHooksOff(() => true);
+    try {
+      const args = launch('claude', 'sandboxed').args;
+      const file = args[args.indexOf('--settings') + 1];
+      expect(JSON.parse(readFileSync(file, 'utf-8'))).toEqual({ disableAllHooks: true });
+      expect(launch('codex', 'sandboxed').args).not.toContain('--settings');
+    } finally {
+      setClaudeHooksOff(() => false);
+    }
   });
 
   it('every CLI with an event stream asks for it, before a trailing stdin `-`', () => {

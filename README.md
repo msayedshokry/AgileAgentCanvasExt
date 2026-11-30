@@ -64,6 +64,12 @@ Every artifact is a card, color-coded by lane and connected to what it depends o
 | `/dev` | Implement a story with full project context |
 | `/workflows` | List every available workflow and command |
 
+On an agent CLI, the chat works like the agent's own session:
+
+- **See and undo what it changed.** After a turn that changed files, the chat lists them with **Show changes** (a diff against how each file was) and **Undo changes**.
+- **Attach files and images.** `#file`, a selection or a pasted image reaches the agent, which reads it from your project.
+- **It remembers the conversation.** Later turns continue the agent's own conversation instead of resending the whole history, also after VS Code reloads.
+
 ### Agentic Kanban
 
 Switch the canvas header from **Plan** to **Agents** to open the board. It turns stories into work your coding agent picks up: **Backlog → Ready for Dev → In Progress → Review → Done**.
@@ -73,7 +79,7 @@ Switch the canvas header from **Plan** to **Agents** to open the board. It turns
 - **Your agent, your choice.** The board uses a coding agent you already have installed and shows whether it is signed in. You can switch agents with one click.
 - **Safe by default.** Each card runs on its own git branch. Your tests run after every step, and failures go back to the agent. Nothing merges until you approve it, and you can open a pull request instead.
 - **Spending limits.** Runs are capped at $5 per story and $25 per day by default. **Stop All Agents** stops everything at once.
-- **A page per card.** Open any card to read its brief and acceptance criteria, follow the agent's steps live, and message the agent directly. The **Inbox** collects everything that needs your decision.
+- **A page per card.** Open any card to read its brief and acceptance criteria and message the agent directly. Its **Conversation** shows every run as a chat, live: what the agent says, each step it takes, the questions it asks with an answer box right under them, what you told it, and the verdict each run ended with. You never need the terminal to follow a run, though its terminal shows the same steps as they happen. A stopped card offers **Run again**. The **Inbox** collects everything that needs your decision.
 - **Hands-off when you want it.** Turn on auto-advance to move cards through implement, review and done on their own. The board only pauses when it needs a decision from you.
 
 ![A story's card page: user story, acceptance criteria, status, epic and the agent assigned to it](images/card-page.png)
@@ -124,7 +130,7 @@ Agile Agent Canvas keeps no API keys. It uses what is already installed on your 
 
 When the agent chip is VS Code's model, `agileagentcanvas.aiProvider` picks the chat source (`auto`, `copilot`, `antigravity`, `omp`).
 
-Canvas buttons (Refine, Develop, Break down …) open the `@agileagentcanvas` chat in the editor's chat panel. The installed agent CLIs also appear there as chat models ("Installed agents"), so the chat works without Copilot.
+Canvas buttons (Refine, Develop, Break down …) open the `@agileagentcanvas` chat in the editor's chat panel. The installed agent CLIs also appear there as chat models ("Installed agents"), so the chat works without Copilot. They work in VS Code's Agent mode too: the agent does the task with its own tools in your project, and **Agile Agent Canvas: Show Agent Changes** / **Undo Agent Changes** cover what it changed.
 
 ## Project validation
 
@@ -173,6 +179,7 @@ Two gates use the same checks on the Kanban board, both on by default: `agileage
 | `agileagentcanvas.aiProvider` | `auto` | Chat source: a VS Code language model, Antigravity or OMP |
 | `agileagentcanvas.agents.harness` | `auto` | Coding agent that runs board steps |
 | `agileagentcanvas.agents.permissionPosture` | `sandboxed` | What agents may do without asking |
+| `agileagentcanvas.agents.skipClaudeHooks` | `false` | Run Claude Code without your hooks for board and chat runs (faster; guard hooks don't apply) |
 | `agileagentcanvas.budget.perStoryUsd` / `dailyUsd` | `5` / `25` | Spend caps (`0` turns a cap off) |
 | `agileagentcanvas.kanban.autoAdvance` | `false` | Move cards through implement → review → done automatically |
 | `agileagentcanvas.autoSync` | `true` | Save canvas changes to disk automatically |

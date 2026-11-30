@@ -11,9 +11,9 @@ export const UNDO_AGENT_CHANGES = 'agileagentcanvas.undoAgentChanges';
 const SCHEME = 'aac-before';
 
 let last: { snap: TurnSnapshot; changes: readonly TurnChange[] } | undefined;
-/** Said once per session: why a project outside git gets no Show/Undo. */
+/** Said once per session: why a very large project outside git gets no Show/Undo. */
 let toldNoGit = false;
-const NO_GIT_NOTE = "\n\n*The agent's changes can be shown and undone when this project is a git repository.*\n";
+const NO_GIT_NOTE = "\n\n*This project is too large to snapshot outside git, so the agent's changes cannot be shown or undone here. Putting it in git makes them available.*\n";
 
 /** Snapshot before a chat turn; the returned function reports what the turn changed (markdown, '' for nothing). */
 export async function trackTurnChanges(

@@ -12,6 +12,9 @@
 //               (for CLIs without a documented stdin prompt contract)
 //   - 'file'    the CLI takes the prompt file path as a flag value
 
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import type { LaunchSpec } from './shell-command';
 import { IN_PROCESS_NODE_TESTS } from './windows-sandbox';
 
@@ -142,6 +145,25 @@ export function pointerPrompt(promptFile: string): string {
   return `Read the file ${p} and carry out the task it describes exactly, including writing the verdict JSON file it specifies.`;
 }
 
+// ── Claude Code hooks ── Claude Code runs every hook from the user's settings
+// and plugins when a run starts and stops; with many hooks that adds 15-20 s
+// to each board run. The user may skip them for board runs only (setting
+// agents.skipClaudeHooks): a settings file passed with --settings turns hooks
+// off for that run. Claude Code's own configuration is never changed.
+let claudeHooksOff: () => boolean = () => false;
+
+/** Set once at activation: whether board runs of Claude Code skip the user's hooks. */
+export function setClaudeHooksOff(read: () => boolean): void {
+  claudeHooksOff = read;
+}
+
+/** A settings file that turns hooks off for one Claude Code run (written once). */
+export function noHooksSettingsFile(dir = os.tmpdir()): string {
+  const file = path.join(dir, 'aac-claude-no-hooks.json');
+  if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify({ disableAllHooks: true }), 'utf-8');
+  return file;
+}
+
 const claude: HarnessAdapter = {
   id: 'claude',
   label: 'Claude Code',
@@ -172,6 +194,7 @@ const claude: HarnessAdapter = {
       ...(session ? [session.resume ? '--resume' : '--session-id', session.id] : []),
       ...(model ? ['--model', model] : []),
       ...(board ? ['--mcp-config', board.configFile] : []),
+      ...(claudeHooksOff() ? ['--settings', noHooksSettingsFile()] : []),
     ],
   }),
 };

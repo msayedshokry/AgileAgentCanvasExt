@@ -7,7 +7,7 @@ import * as vscode from 'vscode';
 import { resolveCliOnPath } from '../../commands/chat-bridge';
 import { selectModel } from '../../chat/ai-provider';
 import { resolveHarness, type HarnessResolution } from './harness-resolver';
-import type { PermissionPosture } from './harness-adapters';
+import { setClaudeHooksOff, type PermissionPosture } from './harness-adapters';
 
 const CONFIG_SECTION = 'agileagentcanvas';
 const PATH_CACHE_TTL_MS = 30_000;
@@ -66,6 +66,8 @@ let extensionContext: vscode.ExtensionContext | undefined;
 /** Called once on activation so consent can be remembered per workspace. */
 export function initBoardHarness(context: vscode.ExtensionContext): void {
   extensionContext = context;
+  // Board runs of Claude Code skip the user's hooks when they chose so (see harness-adapters.ts).
+  setClaudeHooksOff(() => vscode.workspace.getConfiguration(CONFIG_SECTION).get<boolean>('agents.skipClaudeHooks', false) === true);
 }
 
 /**

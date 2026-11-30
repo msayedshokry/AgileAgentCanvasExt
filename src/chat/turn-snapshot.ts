@@ -1,31 +1,38 @@
 // ─── Undo for what a chat turn's agent changed ───────────────────────────────
 // The agent CLI edits files itself, outside VS Code's edit tracking, so the
-// chat has no Keep/Undo for them. Before a turn the project is snapshotted
-// with git (`git stash create`: a commit of the working tree that touches
-// nothing; files git does not track yet are copied to a temporary folder).
-// After the
-// turn, the changed files can be compared with the snapshot or put back.
-// Outside a git repository there is no snapshot, and the chat says so.
+// chat has no Keep/Undo for them. Before a turn the project is snapshotted:
+// in a git repository with `git stash create` (a commit of the working tree
+// that touches nothing) plus copies of the files git does not track; outside
+// git, by copying the project's files to a temporary folder. After the turn
+// the changed files can be compared with the snapshot or put back.
 
 import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-/** Untracked files larger than this are not copied (they cannot be put back). */
-const MAX_UNTRACKED_FILE = 50 * 1024 * 1024;
-const MAX_UNTRACKED_TOTAL = 200 * 1024 * 1024;
-/** Copies of untracked files live here; only the latest few turns are kept. */
+/** Files larger than this are not copied (they cannot be put back). */
+const MAX_COPY_FILE = 50 * 1024 * 1024;
+const MAX_COPY_TOTAL = 200 * 1024 * 1024;
+/** Outside git every file is copied, so smaller limits keep a turn quick. */
+const MAX_PLAIN_FILE = 1024 * 1024;
+const MAX_PLAIN_TOTAL = 100 * 1024 * 1024;
+const MAX_PLAIN_FILES = 20_000;
+/** Folders not worth snapshotting outside git: dependencies, builds, VCS data. */
+const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', 'dist', 'out', 'build', '.next', '.nuxt', 'coverage', '.venv', 'venv', '__pycache__', 'target', '.gradle', '_terminal-output']);
+/** Copies live here; only the latest few turns are kept. */
 const COPIES_ROOT = path.join(os.tmpdir(), 'aac-turn-snapshots');
 const KEEP_COPIES = 3;
 const GIT_TIMEOUT_MS = 15_000;
 
 export interface TurnSnapshot {
   readonly workspaceDir: string;
-  /** Commit holding the tracked files as they were (HEAD when nothing was modified). */
-  readonly commit: string;
-  /** Untracked files as they were: relative path → path of a copy (undefined: too large to keep). */
-  readonly untracked: ReadonlyMap<string, string | undefined>;
+  /** Git only: commit holding the tracked files as they were (HEAD when nothing was modified). */
+  readonly commit?: string;
+  /** Files kept by copy (all files outside git; untracked ones in git): relative path → copy (undefined: too large). */
+  readonly copied: ReadonlyMap<string, string | undefined>;
+  /** Outside git: each file's size and modification time, to find changes without reading every file. */
+  readonly stats?: ReadonlyMap<string, { readonly size: number; readonly mtimeMs: number }>;
 }
 
 export interface TurnChange {
@@ -43,6 +50,7 @@ function git(cwd: string, args: string[]): Promise<string> {
 }
 
 const lines = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+const slash = (p: string) => p.replace(/\\/g, '/');
 
 /** A fresh folder for this turn's copies; older turns' copies beyond the last few are removed. */
 function newCopiesDir(): string {
@@ -54,81 +62,141 @@ function newCopiesDir(): string {
   return fs.mkdtempSync(path.join(COPIES_ROOT, `${Date.now()}-`));
 }
 
-/** Snapshot the project before a turn; undefined outside a git repository (or without git). */
-export async function takeSnapshot(workspaceDir: string): Promise<TurnSnapshot | undefined> {
-  try {
-    const top = (await git(workspaceDir, ['rev-parse', '--show-toplevel'])).trim();
-    if (!top) return undefined;
-    const stash = (await git(workspaceDir, ['stash', 'create'])).trim();
-    const commit = stash || (await git(workspaceDir, ['rev-parse', 'HEAD'])).trim();
-    const untracked = new Map<string, string | undefined>();
-    const copies = newCopiesDir();
-    let total = 0;
-    for (const rel of lines(await git(workspaceDir, ['ls-files', '--others', '--exclude-standard']))) {
-      const full = path.join(workspaceDir, rel);
-      let size = Infinity;
-      try { size = fs.statSync(full).size; } catch { /* gone meanwhile */ }
-      if (size > MAX_UNTRACKED_FILE || total + size > MAX_UNTRACKED_TOTAL) { untracked.set(rel, undefined); continue; }
-      const copy = path.join(copies, rel);
-      try {
-        fs.mkdirSync(path.dirname(copy), { recursive: true });
-        fs.copyFileSync(full, copy);
-        untracked.set(rel, copy);
-        total += size;
-      } catch {
-        untracked.set(rel, undefined);
-      }
+/** Copy files aside (within the limits); returns relative path → copy, undefined for files too large. */
+function copyAside(workspaceDir: string, files: readonly string[], maxFile: number, maxTotal: number): Map<string, string | undefined> {
+  const copies = newCopiesDir();
+  const out = new Map<string, string | undefined>();
+  let total = 0;
+  for (const rel of files) {
+    const full = path.join(workspaceDir, rel);
+    let size = Infinity;
+    try { size = fs.statSync(full).size; } catch { /* gone meanwhile */ }
+    if (size > maxFile || total + size > maxTotal) { out.set(rel, undefined); continue; }
+    const copy = path.join(copies, rel);
+    try {
+      fs.mkdirSync(path.dirname(copy), { recursive: true });
+      fs.copyFileSync(full, copy);
+      out.set(rel, copy);
+      total += size;
+    } catch {
+      out.set(rel, undefined);
     }
-    return { workspaceDir, commit, untracked };
-  } catch {
-    return undefined;
   }
+  return out;
 }
 
-/** What changed since the snapshot. */
-export async function changesSince(snap: TurnSnapshot): Promise<TurnChange[]> {
+/** The project's files outside git (skipping dependencies and builds); undefined past the file limit. */
+function walkPlain(workspaceDir: string): Map<string, { size: number; mtimeMs: number }> | undefined {
+  const out = new Map<string, { size: number; mtimeMs: number }>();
+  const stack = [''];
+  while (stack.length) {
+    const rel = stack.pop()!;
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(path.join(workspaceDir, rel), { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      const child = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) stack.push(child); continue; }
+      if (!e.isFile()) continue;
+      try {
+        const st = fs.statSync(path.join(workspaceDir, child));
+        out.set(child, { size: st.size, mtimeMs: st.mtimeMs });
+      } catch { /* gone meanwhile */ }
+      if (out.size > MAX_PLAIN_FILES) return undefined;
+    }
+  }
+  return out;
+}
+
+/** Snapshot the project before a turn; undefined when it cannot be done quickly (a very large project outside git). */
+export async function takeSnapshot(workspaceDir: string): Promise<TurnSnapshot | undefined> {
+  try {
+    const stash = (await git(workspaceDir, ['stash', 'create'])).trim();
+    const commit = stash || (await git(workspaceDir, ['rev-parse', 'HEAD'])).trim();
+    if (commit) {
+      const untracked = lines(await git(workspaceDir, ['ls-files', '--others', '--exclude-standard']));
+      return { workspaceDir, commit, copied: copyAside(workspaceDir, untracked, MAX_COPY_FILE, MAX_COPY_TOTAL) };
+    }
+  } catch {
+    // Not a git repository, or one git cannot snapshot (no commit yet): copy the files instead.
+  }
+  const stats = walkPlain(workspaceDir);
+  if (!stats) return undefined;
+  return { workspaceDir, copied: copyAside(workspaceDir, [...stats.keys()], MAX_PLAIN_FILE, MAX_PLAIN_TOTAL), stats };
+}
+
+const sameBytes = (a: string, b: string): boolean => {
+  try { return fs.readFileSync(a).equals(fs.readFileSync(b)); } catch { return false; }
+};
+
+/** Outside git: what changed, by size and time, confirmed against the copy when there is one. */
+function plainChanges(snap: TurnSnapshot): Map<string, TurnChange['kind']> {
   const out = new Map<string, TurnChange['kind']>();
-  // Tracked files: the working tree against the snapshot commit.
-  for (const line of lines(await git(snap.workspaceDir, ['diff', '--name-status', '--no-renames', snap.commit]))) {
+  const now = walkPlain(snap.workspaceDir) ?? new Map();
+  for (const [rel, st] of now) {
+    const before = snap.stats!.get(rel);
+    if (!before) { out.set(rel, 'added'); continue; }
+    if (before.size === st.size && before.mtimeMs === st.mtimeMs) continue;
+    const copy = snap.copied.get(rel);
+    if (!copy || !sameBytes(copy, path.join(snap.workspaceDir, rel))) out.set(rel, 'modified');
+  }
+  for (const rel of snap.stats!.keys()) if (!now.has(rel)) out.set(rel, 'deleted');
+  return out;
+}
+
+/** In git: tracked files against the snapshot commit, untracked ones against their copies. */
+async function gitChanges(snap: TurnSnapshot): Promise<Map<string, TurnChange['kind']>> {
+  const out = new Map<string, TurnChange['kind']>();
+  // --relative: paths from the project folder, which may be a subfolder of the repository.
+  for (const line of lines(await git(snap.workspaceDir, ['diff', '--name-status', '--no-renames', '--relative', snap.commit!]))) {
     const [status, ...rest] = line.split(/\t/);
     const file = rest.join('\t');
     if (file) out.set(file, status === 'A' ? 'added' : status === 'D' ? 'deleted' : 'modified');
   }
-  // Untracked files: new ones, and ones the agent changed or removed.
   const nowUntracked = new Set(lines(await git(snap.workspaceDir, ['ls-files', '--others', '--exclude-standard'])));
   for (const rel of nowUntracked) {
-    const before = snap.untracked.get(rel);
-    if (!snap.untracked.has(rel)) { out.set(rel, 'added'); continue; }
-    if (before === undefined) continue; // too large to compare
-    try { if (!fs.readFileSync(path.join(snap.workspaceDir, rel)).equals(fs.readFileSync(before))) out.set(rel, 'modified'); } catch { /* gone */ }
+    if (!snap.copied.has(rel)) { out.set(rel, 'added'); continue; }
+    const before = snap.copied.get(rel);
+    if (before !== undefined && fs.existsSync(path.join(snap.workspaceDir, rel)) && !sameBytes(before, path.join(snap.workspaceDir, rel))) out.set(rel, 'modified');
   }
-  for (const rel of snap.untracked.keys()) if (!nowUntracked.has(rel) && !fs.existsSync(path.join(snap.workspaceDir, rel))) out.set(rel, 'deleted');
-  return [...out].map(([file, kind]) => ({ file: file.replace(/\\/g, '/'), kind })).sort((a, b) => a.file.localeCompare(b.file));
+  for (const rel of snap.copied.keys()) if (!nowUntracked.has(rel) && !fs.existsSync(path.join(snap.workspaceDir, rel))) out.set(rel, 'deleted');
+  return out;
 }
 
-/** A file's content in the snapshot ('' when it did not exist). */
+/** What changed since the snapshot. */
+export async function changesSince(snap: TurnSnapshot): Promise<TurnChange[]> {
+  const out = snap.commit ? await gitChanges(snap) : plainChanges(snap);
+  return [...out].map(([file, kind]) => ({ file: slash(file), kind })).sort((a, b) => a.file.localeCompare(b.file));
+}
+
+/** A file's content in the snapshot ('' when it did not exist or was too large to keep). */
 export async function snapshotContent(snap: TurnSnapshot, file: string): Promise<string> {
-  if (snap.untracked.has(file)) {
-    const copy = snap.untracked.get(file);
+  if (snap.copied.has(file) || !snap.commit) {
+    const copy = snap.copied.get(file);
     try { return copy ? fs.readFileSync(copy, 'utf-8') : ''; } catch { return ''; }
   }
-  try { return await git(snap.workspaceDir, ['show', `${snap.commit}:${file}`]); } catch { return ''; }
+  try { return await git(snap.workspaceDir, ['show', `${snap.commit}:./${file}`]); } catch { return ''; }
 }
 
 /** Put the changed files back as they were; returns the files that could not be restored. */
 export async function undoChanges(snap: TurnSnapshot, changes: readonly TurnChange[]): Promise<string[]> {
   const failed: string[] = [];
-  for (const { file } of changes) {
+  for (const { file, kind } of changes) {
     const full = path.join(snap.workspaceDir, file);
     try {
-      if (snap.untracked.has(file)) {
-        const copy = snap.untracked.get(file);
+      if (snap.copied.has(file)) {
+        const copy = snap.copied.get(file);
         if (copy === undefined) { failed.push(file); continue; }
         fs.mkdirSync(path.dirname(full), { recursive: true });
         fs.copyFileSync(copy, full);
         continue;
       }
-      const existed = await git(snap.workspaceDir, ['cat-file', '-e', `${snap.commit}:${file}`]).then(() => true, () => false);
+      if (!snap.commit) {
+        // Outside git, a file with no copy is one the agent added: remove it.
+        if (kind === 'added') fs.rmSync(full, { force: true });
+        else failed.push(file);
+        continue;
+      }
+      const existed = await git(snap.workspaceDir, ['cat-file', '-e', `${snap.commit}:./${file}`]).then(() => true, () => false);
       if (existed) await git(snap.workspaceDir, ['restore', `--source=${snap.commit}`, '--worktree', '--', file]);
       else fs.rmSync(full, { force: true });
     } catch {

@@ -1700,6 +1700,11 @@
             ],
             "markdownDescription": "Which coding-agent harness runs Agentic Kanban steps. An explicitly chosen harness that is not installed blocks the run with an install hint; it is never swapped for another CLI. Run **Agile Agent Canvas: Check Agent Harnesses** to see what is installed."
           },
+          "agileagentcanvas.agents.skipClaudeHooks": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "Run Claude Code without your hooks when Agile Agent Canvas starts it (card runs, chat turns, one-off answers). Claude Code runs every hook from your user settings and plugins at the start and end of each run, which can add 15-20 seconds per run. Turning this on skips them for these runs only; your Claude Code settings are not changed and your own sessions keep every hook. Hooks that guard commands do not apply to these runs while it is on."
+          },
           "agileagentcanvas.agents.permissionPosture": {
             "type": "string",
             "default": "sandboxed",
