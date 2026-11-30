@@ -373,6 +373,8 @@ export interface Story {
     definitionOfDone?: string[];
     /** Ids of the project's Definition of Done items confirmed for this story (definition-of-done.json). */
     dodConfirmed?: string[];
+    /** Who confirmed each item: "you" (the card page) or "agent:<name>" (a board run). */
+    dodConfirmedBy?: Record<string, string>;
     requirementRefs?: string[];
     uxReferences?: StoryUxReference[];
     references?: StoryReference[];

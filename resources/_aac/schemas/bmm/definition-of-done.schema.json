@@ -31,6 +31,12 @@
             "description": "Whether this item is mandatory for completion",
             "default": true
           },
+          "confirmBy": {
+            "type": "string",
+            "enum": ["anyone", "person"],
+            "description": "Who may confirm this item on a story: anyone (default), or a person only (an agent's confirmation is ignored)",
+            "default": "anyone"
+          },
           "completed": {
             "type": "boolean",
             "description": "Whether this item has been completed",

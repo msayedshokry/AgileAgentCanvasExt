@@ -523,6 +523,11 @@
           "description": "Requirement ids and story/criterion keys this story was done against, each with a hash of their text then. When the text changes, validation reports a suspect link.",
           "additionalProperties": { "type": "string" }
         },
+        "dodConfirmedBy": {
+          "type": "object",
+          "description": "Who confirmed each Definition of Done item: \"you\" (the card page) or \"agent:<name>\" (a board run)",
+          "additionalProperties": { "type": "string" }
+        },
         "dodConfirmed": {
           "type": "array",
           "description": "Ids of the project Definition of Done items (definition-of-done.json) confirmed for this story",

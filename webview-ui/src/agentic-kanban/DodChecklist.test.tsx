@@ -41,7 +41,17 @@ describe('Definition of Done checklist', () => {
   });
 
   it('reads only well-formed items and the card\'s confirmed ids', () => {
-    expect(readDod({ items: [{ id: 'X' }, null, { id: 'D', item: 'ok' }] })).toEqual([{ id: 'D', item: 'ok', required: false }]);
+    expect(readDod({ items: [{ id: 'X' }, null, { id: 'D', item: 'ok' }] })).toEqual([{ id: 'D', item: 'ok', required: false, personOnly: false }]);
     expect(cardBrief({ id: 'S-1', metadata: { dodConfirmed: ['DOD-1', 7] } } as never).dodConfirmed).toEqual(['DOD-1']);
+    expect(cardBrief({ id: 'S-1', metadata: { dodConfirmedBy: { 'DOD-1': 'agent:Dev', 'DOD-2': 3 } } } as never).dodConfirmedBy)
+      .toEqual({ 'DOD-1': 'agent:Dev' });
+  });
+
+  it('shows who confirmed each ticked item, and marks items only a person may confirm', () => {
+    render(<DodChecklist artifactId="S-1" confirmed={['DOD-1', 'DOD-2']} confirmedBy={{ 'DOD-1': 'agent:Dev', 'DOD-2': 'you' }}
+      items={[{ id: 'DOD-1', item: 'Types check', required: true }, { id: 'DOD-2', item: 'Reviewed', required: true, personOnly: true }]} />);
+    expect(screen.getByText('by Dev')).toBeTruthy();
+    expect(screen.getByText('by you')).toBeTruthy();
+    expect(screen.getByText('person')).toBeTruthy();
   });
 });

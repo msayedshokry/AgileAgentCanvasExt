@@ -358,7 +358,11 @@ const dodUnconfirmed: Rule = (index) => {
   const findings: ValidationFinding[] = [];
   for (const [storyId, { story }] of index.stories) {
     if (!REVIEW_OR_DONE.has(String(story.status ?? ''))) continue;
-    const confirmed = new Set(stringList((story as { dodConfirmed?: unknown }).dodConfirmed));
+    // An agent's tick on an item only a person may confirm doesn't count.
+    const by = (story as { dodConfirmedBy?: Record<string, unknown> }).dodConfirmedBy ?? {};
+    const byAgent = (id: string) => typeof by[id] === 'string' && String(by[id]).startsWith('agent:');
+    const confirmed = new Set(stringList((story as { dodConfirmed?: unknown }).dodConfirmed)
+      .filter(id => !(index.personOnlyDod.has(id) && byAgent(id))));
     const missing = [...required.keys()].filter(id => !confirmed.has(id));
     if (!missing.length) continue;
     findings.push({

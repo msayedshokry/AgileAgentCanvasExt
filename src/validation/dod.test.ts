@@ -22,7 +22,7 @@ function project(status: string, dodConfirmed?: string[], withDod = true): BmadA
     ...(withDod ? { definitionOfDone: { id: 'dod', items: [
       { id: 'DOD-1', item: 'Types check', required: true },
       { id: 'DOD-2', item: 'Docs updated', required: false },
-      { id: 'DOD-3', item: 'Reviewed', required: true },
+      { id: 'DOD-3', item: 'Reviewed', required: true, confirmBy: 'person' },
     ] } } : {}),
   } as unknown as BmadArtifacts;
 }
@@ -57,10 +57,25 @@ describe('saving confirmations', () => {
     expect(toggleDodConfirmed(state, ['DOD-1'], 'DOD-3', 'yes')).toBeNull();
   });
 
-  it('adds the items an agent reports, never removes any, and returns ids the project lacks', () => {
-    expect(confirmDod(project('done'), ['DOD-2'], ['DOD-1', 'DOD-2', 'nope'])).toEqual({
-      next: ['DOD-2', 'DOD-1'], added: ['DOD-1'], unknown: ['nope'],
+  it('adds the items an agent reports with who confirmed them, never removes any, and returns ids the project lacks', () => {
+    expect(confirmDod(project('done'), ['DOD-2'], ['DOD-1', 'DOD-2', 'nope'], 'agent:Dev', { 'DOD-2': 'you' })).toEqual({
+      next: ['DOD-2', 'DOD-1'], nextBy: { 'DOD-2': 'you', 'DOD-1': 'agent:Dev' }, added: ['DOD-1'], unknown: ['nope'], personOnly: [],
     });
+  });
+
+  it('leaves items only a person may confirm to a person', () => {
+    expect(confirmDod(project('done'), [], ['DOD-3'], 'agent:Dev')).toMatchObject({ next: [], added: [], personOnly: ['DOD-3'] });
+  });
+
+  it("doesn't count an agent's tick on a person-only item, but counts the user's", () => {
+    const story = (by: string) => ({ ...project('done', ['DOD-1', 'DOD-3']) });
+    const withBy = (by: string) => {
+      const s = story(by) as unknown as { epics: Array<{ stories: Array<Record<string, unknown>> }> };
+      s.epics[0].stories[0].dodConfirmedBy = { 'DOD-1': 'agent:Dev', 'DOD-3': by };
+      return s as unknown as BmadArtifacts;
+    };
+    expect(dodFindings(withBy('agent:Dev')).map(f => f.message)).toEqual(['1 required Definition of Done item not confirmed: DOD-3']);
+    expect(dodFindings(withBy('you'))).toEqual([]);
   });
 
   it('updates the story through the store, and refuses unknown items or non-story ids', async () => {
@@ -72,7 +87,7 @@ describe('saving confirmations', () => {
       updateArtifact: async (...args: unknown[]) => { updates.push(args); },
     } as unknown as ArtifactStore;
     expect(await setDodConfirmed(store, 'S-1.1', 'DOD-3', true)).toBe(true);
-    expect(updates).toEqual([['story', 'S-1.1', { dodConfirmed: ['DOD-1', 'DOD-3'] }]]);
+    expect(updates).toEqual([['story', 'S-1.1', { dodConfirmed: ['DOD-1', 'DOD-3'], dodConfirmedBy: { 'DOD-3': 'you' } }]]);
     expect(await setDodConfirmed(store, 'S-1.1', 'evil', true)).toBe(false);
     expect(await setDodConfirmed(store, 'FR-1', 'DOD-1', true)).toBe(false);
     expect(await setDodConfirmed(store, 42, 'DOD-1', true)).toBe(false);
