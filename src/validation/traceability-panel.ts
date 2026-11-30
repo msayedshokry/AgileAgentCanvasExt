@@ -15,7 +15,7 @@ import { openArtifactSource } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
 
 const REFRESH_DEBOUNCE_MS = 500;
-const ID = /^[A-Za-z0-9][\w./-]{0,119}$/;
+const ID = /^[A-Za-z0-9][\w./:-]{0,119}$/;
 
 async function readHistoryText(folder: vscode.Uri | null): Promise<string | undefined> {
   if (!folder) return undefined;

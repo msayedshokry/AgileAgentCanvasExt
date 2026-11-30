@@ -37,10 +37,13 @@ export function buildMatrix(index: ProjectIndex, config: ValidationConfig = {}):
       status: String(r.data.status ?? ''),
       epics: of('epic').map(row => row.id),
       stories: of('story').map(row => row.id),
-      tests: of('test-case').map(row => (row.status ? `${row.id} (${row.status})` : row.id)),
+      tests: of('test-case').map(row => {
+        const status = index.testCases.get(row.id)?.quarantined === true ? `${row.status || 'no result'}, quarantined` : row.status;
+        return status ? `${row.id} (${status})` : row.id;
+      }),
       decisions: of('decision').map(row => row.id),
       files: of('file').map(row => row.id),
-      proven: of('test-case').some(row => testPassed({ status: row.status } as Parameters<typeof testPassed>[0])),
+      proven: of('test-case').some(row => { const tc = index.testCases.get(row.id); return !!tc && testPassed(tc); }),
     };
   });
 }

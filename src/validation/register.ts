@@ -247,6 +247,8 @@ function recordDoneStoryHashes(store: ArtifactStore): vscode.Disposable {
     running = true;
     try {
       for (const b of storyBaselines(buildProjectIndex(store.getState()), s => DONE_STATUSES.has(s))) {
+        // Deleted or renamed meanwhile: the store would create a new story rather than skip it.
+        if (store.findArtifactById(b.storyId)?.type !== 'story') continue;
         await store.updateArtifact('story', b.storyId, { verifiedAgainst: b.verifiedAgainst } as ArtifactChanges);
       }
     } catch (err) {

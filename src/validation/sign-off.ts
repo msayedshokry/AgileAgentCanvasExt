@@ -108,7 +108,7 @@ export function sortAudit(rows: readonly AuditRow[]): AuditRow[] {
 }
 
 export function auditMarkdown(rows: readonly AuditRow[]): string {
-  const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, ' ');
   return ['# Audit trail', '', `${rows.length} entries, newest first.`, '', '| Date | Kind | Who | What | Ref |', '| --- | --- | --- | --- | --- |',
     ...rows.map(r => `| ${r.date.slice(0, 19).replace('T', ' ')} | ${r.kind} | ${esc(r.who)} | ${esc(r.what)} | \`${esc(r.ref)}\` |`), ''].join('\n');
 }

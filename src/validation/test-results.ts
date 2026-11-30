@@ -159,7 +159,9 @@ export function resultChanges(testCase: unknown, status: 'passed' | 'failed', ra
   const history = readRunHistory(tc?.runHistory).filter(r => r.at !== ranAt);
   const base = { status, lastRunAt: ranAt, runHistory: [...history, { status, at: ranAt }].slice(-RUN_HISTORY_LIMIT) };
   if (status !== 'passed' || !hashes || !Object.keys(hashes).length) return base;
-  return { ...base, verifiedAgainst: { ...readVerifiedAgainst(tc?.verifiedAgainst), ...hashes } };
+  // Only targets not yet recorded: a pass proves the test still passes, not that it still fits
+  // reworded text, so replacing a recorded hash is left to a person (suspect-link's quick fix).
+  return { ...base, verifiedAgainst: { ...hashes, ...readVerifiedAgainst(tc?.verifiedAgainst) } };
 }
 
 /** The project with these results applied to its test cases (new objects; for read-only use, e.g. the CLI). */

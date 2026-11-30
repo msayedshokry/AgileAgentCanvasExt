@@ -37,7 +37,11 @@ describe('definition-of-done-unconfirmed', () => {
   });
 
   it('is quiet once required items are confirmed, before review, and without a Definition of Done', () => {
-    expect(dodFindings(project('done', ['DOD-1', 'DOD-3']))).toEqual([]);
+    const confirmed = project('done', ['DOD-1', 'DOD-3']) as unknown as { epics: Array<{ stories: Array<Record<string, unknown>> }> };
+    confirmed.epics[0].stories[0].dodConfirmedBy = { 'DOD-3': 'you' };
+    expect(dodFindings(confirmed as unknown as BmadArtifacts)).toEqual([]);
+    // A person-only item ticked with no record of who did it doesn't count.
+    expect(dodFindings(project('done', ['DOD-1', 'DOD-3'])).map(f => f.message)).toEqual(['1 required Definition of Done item not confirmed: DOD-3']);
     expect(dodFindings(project('in-progress'))).toEqual([]);
     expect(dodFindings(project('done', [], false))).toEqual([]);
   });
