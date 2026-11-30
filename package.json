@@ -659,7 +659,8 @@
                 "done-story-without-code",
                 "missing-code-file",
                 "nfr-without-decision",
-                "untested-acceptance-criterion"
+                "untested-acceptance-criterion",
+                "stale-test-result"
               ],
               "description": "Only return findings of this rule"
             },
@@ -1711,7 +1712,8 @@
               "done-story-without-code": { "type": "string", "enum": ["error", "warning", "off"] },
               "missing-code-file": { "type": "string", "enum": ["error", "warning", "off"] },
               "nfr-without-decision": { "type": "string", "enum": ["error", "warning", "off"] },
-              "untested-acceptance-criterion": { "type": "string", "enum": ["error", "warning", "off"] }
+              "untested-acceptance-criterion": { "type": "string", "enum": ["error", "warning", "off"] },
+              "stale-test-result": { "type": "string", "enum": ["error", "warning", "off"] }
             },
             "additionalProperties": false
           },

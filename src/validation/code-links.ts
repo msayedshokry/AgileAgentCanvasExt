@@ -15,6 +15,8 @@ import type { ValidationConfig } from './config';
 
 export interface CommitInfo {
   sha: string;
+  /** Commit time (ISO 8601), when git reported it. */
+  date?: string;
   message: string;
   /** Repository-relative paths the commit changed. */
   files: readonly string[];
@@ -40,7 +42,7 @@ const FIELD_SEP = '\x1f';
 export const DEFAULT_GIT_DEPTH = 2000;
 
 export function gitLogArgs(depth: number = DEFAULT_GIT_DEPTH): { commits: string[]; merges: string[] } {
-  const common = ['-n', String(depth), '--name-only', `--format=${RECORD_SEP}%H${FIELD_SEP}%B${FIELD_SEP}`];
+  const common = ['-n', String(depth), '--name-only', `--format=${RECORD_SEP}%H${FIELD_SEP}%cI${FIELD_SEP}%B${FIELD_SEP}`];
   return {
     commits: ['-c', 'core.quotePath=false', 'log', '--no-merges', ...common],
     merges: ['-c', 'core.quotePath=false', 'log', '--merges', '-m', '--first-parent', ...common],
@@ -52,10 +54,11 @@ export const GIT_LOG_ARGS = gitLogArgs().commits;
 
 export function parseGitLog(text: string): CommitInfo[] {
   return text.split(RECORD_SEP).map(chunk => chunk.trim() ? chunk : '').filter(Boolean).flatMap(chunk => {
-    const [sha, message, rest = ''] = chunk.split(FIELD_SEP);
+    const [sha, date, message, rest = ''] = chunk.split(FIELD_SEP);
     if (!sha?.trim()) return [];
     const files = rest.split(/\r?\n/).map(f => f.trim()).filter(Boolean);
-    return [{ sha: sha.trim(), message: (message ?? '').trim(), files }];
+    const when = (date ?? '').trim();
+    return [{ sha: sha.trim(), ...(when ? { date: when } : {}), message: (message ?? '').trim(), files }];
   });
 }
 
@@ -106,6 +109,33 @@ export function storyCodeFiles(index: ProjectIndex, storyId: string, config: Val
   const seen = new Set(recorded.map(f => workspaceRelative(f.path) ?? f.path));
   const fromCommits = config.commits?.length ? commitFilesByStory(index, config.commits).get(storyId) ?? [] : [];
   return [...recorded, ...fromCommits.filter(f => !seen.has(workspaceRelative(f.path) ?? f.path))];
+}
+
+/** Path → when a commit last changed it (ms), cached per commit list. */
+let lastChangeCache: { commits: readonly CommitInfo[]; byFile: Map<string, number> } | null = null;
+
+function lastChangeByFile(commits: readonly CommitInfo[]): Map<string, number> {
+  if (lastChangeCache?.commits === commits) return lastChangeCache.byFile;
+  const byFile = new Map<string, number>();
+  for (const c of commits) {
+    const at = c.date ? Date.parse(c.date) : NaN;
+    if (Number.isNaN(at)) continue;
+    for (const f of c.files) if (at > (byFile.get(f) ?? -Infinity)) byFile.set(f, at);
+  }
+  lastChangeCache = { commits, byFile };
+  return byFile;
+}
+
+/** When any file of the story's code last changed in git (ms), or undefined when unknown. */
+export function storyLastCodeChange(index: ProjectIndex, storyId: string, config: ValidationConfig): number | undefined {
+  if (!config.commits?.length) return undefined;
+  const byFile = lastChangeByFile(config.commits);
+  let latest: number | undefined;
+  for (const f of storyCodeFiles(index, storyId, config)) {
+    const at = byFile.get(workspaceRelative(f.path) ?? f.path);
+    if (at !== undefined && (latest === undefined || at > latest)) latest = at;
+  }
+  return latest;
 }
 
 /** Stories whose code includes `filePath` (compared workspace-relative, either slash). */

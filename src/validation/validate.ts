@@ -7,11 +7,11 @@
 
 import type { BmadArtifacts } from '../types';
 import { COMMITTED_STATUSES, DONE_STATUSES, EPIC_NOT_READY_STATUSES, STARTED_STATUSES } from '../harness/relational-guards';
-import { acceptanceCriterionIds, blockerIds, buildProjectIndex, epicRequirementIds, looksLikeId, storyFiles, stringList } from './project-index';
+import { acceptanceCriterionIds, blockerIds, buildProjectIndex, epicRequirementIds, looksLikeId, storyFiles, stringList, testPassed } from './project-index';
 import type { ProjectIndex } from './project-index';
 import { failingTestCases, nfrsWithoutDecision, unimplementedRequirements, unprovenRequirements, unverifiedRequirements } from './queries';
 import { getValidationConfig, workspaceRelative } from './config';
-import { storyCodeFiles } from './code-links';
+import { storyCodeFiles, storyLastCodeChange } from './code-links';
 import type { ValidationConfig } from './config';
 import type { RuleSetting, ValidationFinding, ValidationReport, ValidationRuleId } from './types';
 
@@ -226,6 +226,43 @@ const untestedAcceptanceCriteria: Rule = (index) => {
   return findings;
 };
 
+/** The stories a test case checks: its storyId, and the stories of the criteria it names. */
+function storiesOfTest(index: ProjectIndex, tc: { storyId?: unknown; relatedRequirements?: unknown }): string[] {
+  const out = new Set<string>();
+  const direct = typeof tc.storyId === 'string' ? index.resolveStoryId(tc.storyId) : null;
+  if (direct) out.add(direct);
+  for (const id of stringList(tc.relatedRequirements)) {
+    const story = index.acceptanceCriteria.get(id);
+    if (story) out.add(story);
+  }
+  return [...out];
+}
+
+/**
+ * A passed test case whose last run (lastRunAt, set by importing results) is
+ * older than the latest git change to the code of a story it checks. Results
+ * typed in by hand carry no run time and are left alone.
+ */
+const staleTestResults: Rule = (index, config) => {
+  if (!config.commits?.length) return [];
+  const findings: ValidationFinding[] = [];
+  for (const tc of index.testCases.values()) {
+    const ranAt = typeof tc.lastRunAt === 'string' ? Date.parse(tc.lastRunAt) : NaN;
+    if (!testPassed(tc) || Number.isNaN(ranAt)) continue;
+    for (const storyId of storiesOfTest(index, tc)) {
+      const changedAt = storyLastCodeChange(index, storyId, config);
+      if (changedAt === undefined || changedAt <= ranAt) continue;
+      findings.push({
+        ruleId: 'stale-test-result', severity: 'warning', artifactId: tc.id, artifactType: 'test-case',
+        message: `Passed on ${new Date(ranAt).toISOString().slice(0, 10)}, before ${storyId}'s code last changed (${new Date(changedAt).toISOString().slice(0, 10)})`,
+        hint: `Run ${tc.id} again and import the result; the change may have broken it.`,
+      });
+      break;
+    }
+  }
+  return findings;
+};
+
 interface RuleDefinition {
   id: ValidationRuleId;
   /** Severity unless the project configures another (`off` = not reported). */
@@ -251,6 +288,7 @@ const RULES: readonly RuleDefinition[] = [
   // requirements would flag every NFR.
   { id: 'nfr-without-decision', defaultSetting: 'off', check: nfrWithoutDecision },
   { id: 'untested-acceptance-criterion', defaultSetting: 'warning', check: untestedAcceptanceCriteria },
+  { id: 'stale-test-result', defaultSetting: 'warning', check: staleTestResults },
 ];
 
 export const RULE_IDS: readonly ValidationRuleId[] = RULES.map(r => r.id);
