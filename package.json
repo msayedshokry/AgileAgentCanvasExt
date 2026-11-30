@@ -991,6 +991,16 @@
         "title": "Open Artifact"
       },
       {
+        "command": "agileagentcanvas.nextUp.start",
+        "title": "Start with Agent",
+        "icon": "$(play)"
+      },
+      {
+        "command": "agileagentcanvas.nextUp.openOnBoard",
+        "title": "Open on Board",
+        "icon": "$(layout)"
+      },
+      {
         "command": "agileagentcanvas.validation.applyFix",
         "title": "Apply Validation Fix"
       },
@@ -1275,12 +1285,32 @@
           "when": "false"
         },
         {
+          "command": "agileagentcanvas.nextUp.start",
+          "when": "false"
+        },
+        {
+          "command": "agileagentcanvas.nextUp.openOnBoard",
+          "when": "false"
+        },
+        {
           "command": "agileagentcanvas.validation.applyFix",
           "when": "false"
         },
         {
           "command": "agileagentcanvas.validation.createTestCase",
           "when": "false"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "agileagentcanvas.nextUp.start",
+          "when": "view == agileagentcanvas.nextUp && viewItem =~ /startable/",
+          "group": "inline@1"
+        },
+        {
+          "command": "agileagentcanvas.nextUp.openOnBoard",
+          "when": "view == agileagentcanvas.nextUp && viewItem =~ /story/",
+          "group": "inline@2"
         }
       ],
       "view/title": [

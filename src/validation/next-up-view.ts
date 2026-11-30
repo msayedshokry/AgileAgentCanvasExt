@@ -1,15 +1,17 @@
 // ─── Next Up view (sidebar) ─────────────────────────────────────────────────
 // What the process says to do next, grouped by step: the same answer as
 // `aac query next-up` and the agileagentcanvas_validation_query tool.
-// Click a row to open the artifact where it is defined; filter by role from
-// the view's title bar.
+// Click a row to open the artifact where it is defined; Start runs the step's
+// skill in chat for that element; Open on Board shows a story's card. Filter
+// by role from the view's title bar.
 
 import * as vscode from 'vscode';
 import type { ArtifactStore } from '../state/artifact-store';
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 import { buildProjectIndex } from './project-index';
-import { groupByStep, nextUp, PROCESS_ROLES } from './next-up';
+import { groupByStep, nextUp, PROCESS_ROLES, startPhrase } from './next-up';
+import { resolveBundledSkillPath } from '../views/skill-launch';
 import type { NextUpGroup, NextUpRow, ProcessRole } from './next-up';
 import { openArtifactSource } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
@@ -72,7 +74,8 @@ class NextUpProvider implements vscode.TreeDataProvider<Node>, vscode.Disposable
     // Plain text: titles and hints come from artifact data, which must not render links or images.
     item.tooltip = `${row.id} ${row.title}\n\n${row.role} — ${row.gap}\n\n${row.hint}`;
     item.iconPath = new vscode.ThemeIcon((row.kind && KIND_ICONS[row.kind]) || 'circle-outline');
-    item.contextValue = 'nextUpRow';
+    // Drives the row's inline buttons (package.json menus): Start runs the step's skill in chat.
+    item.contextValue = ['nextUpRow', row.skill ? 'startable' : '', row.kind === 'story' ? 'story' : ''].filter(Boolean).join(' ');
     item.command = { command: 'agileagentcanvas.nextUp.open', title: 'Open', arguments: [row.id] };
     return item;
   }
@@ -85,6 +88,12 @@ class NextUpProvider implements vscode.TreeDataProvider<Node>, vscode.Disposable
 
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The row behind a tree item a menu command was run on. */
+function rowOf(node: unknown): NextUpRow | null {
+  const n = node as Partial<Node> | undefined;
+  return n?.kind === 'row' && n.row ? n.row : null;
 }
 
 export function registerNextUpView(context: vscode.ExtensionContext, store: ArtifactStore, outputUri: OutputUriGetter): void {
@@ -130,6 +139,22 @@ export function registerNextUpView(context: vscode.ExtensionContext, store: Arti
         return false;
       });
       if (!opened) void vscode.window.showInformationMessage(`Could not find where ${id} is defined in the artifacts folder.`);
+    }),
+    vscode.commands.registerCommand('agileagentcanvas.nextUp.start', async (node: unknown) => {
+      const row = rowOf(node);
+      if (!row?.skill) return;
+      const skillPath = resolveBundledSkillPath(context.extensionPath, row.skill);
+      if (!skillPath) {
+        void vscode.window.showWarningMessage(`The ${row.skill} skill is not installed with this version of the extension.`);
+        return;
+      }
+      // Loaded on use: the chat-launch module is large and not needed to show the view.
+      const { launchBmmWorkflow } = await import('../commands/artifact-commands.js');
+      await launchBmmWorkflow(startPhrase(row), store, skillPath);
+    }),
+    vscode.commands.registerCommand('agileagentcanvas.nextUp.openOnBoard', async (node: unknown) => {
+      const row = rowOf(node);
+      if (row?.kind === 'story') await vscode.commands.executeCommand('agileagentcanvas.openStoryOnBoard', row.id);
     }),
   );
   reload();

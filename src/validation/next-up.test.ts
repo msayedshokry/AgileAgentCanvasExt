@@ -1,6 +1,8 @@
 // ─── Unit tests: next-up (what the process says to do next) ─────────────────
 
 import { describe, it, expect } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
 import type { BmadArtifacts } from '../types';
 import { buildProjectIndex } from './project-index';
 import { mayStartStory, nextUp, PROCESS_STEPS } from './next-up';
@@ -151,5 +153,15 @@ describe('mayStartStory', () => {
 
   it('leaves ids the project does not know to the caller', () => {
     expect(mayStartStory(index, 'STORY-99')).toBe(true);
+  });
+});
+
+describe('skills per step', () => {
+  it('names a bundled skill for every step an agent can do', () => {
+    for (const s of PROCESS_STEPS.filter(x => x.rank > 1)) {
+      expect(s.skill, s.gap).toMatch(/^aac-[a-z-]+$/);
+      expect(fs.existsSync(path.resolve(__dirname, '../../resources/_aac/skills', s.skill!, 'SKILL.md')), s.skill).toBe(true);
+    }
+    expect(PROCESS_STEPS[0].skill).toBeUndefined();
   });
 });

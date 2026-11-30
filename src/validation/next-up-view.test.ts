@@ -49,7 +49,7 @@ const state = {
 
 function setup() {
   const store = { getState: () => state, onDidChangeArtifacts: () => ({ dispose() {} }) } as unknown as ArtifactStore;
-  registerNextUpView({ subscriptions: [] } as never, store, () => null);
+  registerNextUpView({ subscriptions: [], extensionPath: require('path').resolve(__dirname, '../..') } as never, store, () => null);
   return h.provider!;
 }
 
@@ -91,5 +91,24 @@ describe('Next Up view', () => {
     h.quickPick.mockResolvedValue('reviewer');
     await h.commands.get('agileagentcanvas.nextUp.filterRole')!();
     expect(h.view.message).toBe('Nothing waiting on the reviewer.');
+  });
+});
+
+describe('Next Up row actions', () => {
+  it('marks rows that can be started (and stories) for the inline buttons, and starts the step in chat', async () => {
+    const launches: unknown[][] = [];
+    vi.doMock('../commands/artifact-commands.js', () => ({ launchBmmWorkflow: async (...args: unknown[]) => { launches.push(args); } }));
+    const provider = setup();
+    const [planStep, , implementStep] = provider.getChildren();
+    const planRow = provider.getChildren(planStep)[0];
+    const storyRow = provider.getChildren(implementStep)[0];
+    expect(provider.getTreeItem(planRow).contextValue).toBe('nextUpRow startable');
+    expect(provider.getTreeItem(storyRow).contextValue).toBe('nextUpRow startable story');
+
+    await h.commands.get('agileagentcanvas.nextUp.start')!(storyRow);
+    expect(launches).toHaveLength(1);
+    expect(launches[0][0]).toBe('Use the aac-dev-story skill to implement for S-1.1 ("Place order"). Implement S-1.1 against its acceptance criteria, then move it to review.');
+    expect(require('path').relative(require('path').resolve(__dirname, '../..'), String(launches[0][2])).split(/[\\/]/))
+      .toEqual(['resources', '_aac', 'skills', 'aac-dev-story', 'SKILL.md']);
   });
 });
