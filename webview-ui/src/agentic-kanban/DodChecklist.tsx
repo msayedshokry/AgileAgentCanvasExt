@@ -1,0 +1,59 @@
+// The project's Definition of Done on a story's card page: one checkbox per
+// item, required items marked. Ticking saves the story's confirmed ids
+// (`dodConfirmed`); validation warns while required items are unconfirmed.
+
+import { useEffect, useState } from 'react';
+import { vscode } from '../vscodeApi';
+
+/** As sent by the extension in `kanban:definitionOfDone`. */
+export interface DodItem {
+  id: string;
+  item: string;
+  required: boolean;
+}
+
+/** Validate the extension's message: keep well-formed items only. */
+export function readDod(message: { items?: unknown }): DodItem[] {
+  if (!Array.isArray(message.items)) return [];
+  return message.items.filter((i): i is DodItem => !!i && typeof i === 'object'
+    && typeof (i as DodItem).id === 'string' && typeof (i as DodItem).item === 'string')
+    .map(i => ({ id: i.id, item: i.item, required: i.required === true }));
+}
+
+export function DodChecklist({ artifactId, items, confirmed }: { artifactId: string; items: readonly DodItem[]; confirmed: readonly string[] }) {
+  // Shown at once; the saved list comes back with the next update.
+  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(confirmed));
+  useEffect(() => { setChecked(new Set(confirmed)); }, [confirmed]);
+  if (items.length === 0) return null;
+
+  const required = items.filter(i => i.required);
+  const missing = required.filter(i => !checked.has(i.id)).length;
+  const toggle = (id: string) => {
+    const next = new Set(checked);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setChecked(next);
+    vscode.postMessage({ type: 'kanban:setDodConfirmed', artifactId, ids: items.map(i => i.id).filter(i => next.has(i)) });
+  };
+
+  return (
+    <details className="card-side-checks card-side-dod" open={missing > 0}>
+      <summary>
+        <span className={`card-side-dot card-side-dot--${missing ? 'waiting' : 'done'}`} aria-hidden="true" />
+        {missing
+          ? `Definition of Done: ${missing} of ${required.length} required to confirm`
+          : `Definition of Done: all ${required.length} required confirmed`}
+      </summary>
+      <ul>
+        {items.map(i => (
+          <li key={i.id}>
+            <label className="card-side-dod-item">
+              <input type="checkbox" checked={checked.has(i.id)} onChange={() => toggle(i.id)} />
+              <span>{i.item}</span>
+              {i.required && <span className="card-side-tag">required</span>}
+            </label>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}

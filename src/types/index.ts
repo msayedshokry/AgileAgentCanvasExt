@@ -371,6 +371,8 @@ export interface Story {
     solutionDetails?: string[];
     implementationDetails?: string[];
     definitionOfDone?: string[];
+    /** Ids of the project's Definition of Done items confirmed for this story (definition-of-done.json). */
+    dodConfirmed?: string[];
     requirementRefs?: string[];
     uxReferences?: StoryUxReference[];
     references?: StoryReference[];

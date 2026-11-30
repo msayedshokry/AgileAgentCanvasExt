@@ -1100,6 +1100,7 @@ export function buildArtifacts(store: ArtifactStore, workspaceRoot?: string, pla
                         metadata: {
                             userStory: story.userStory,
                             acceptanceCriteria: story.acceptanceCriteria,
+                            dodConfirmed: story.dodConfirmed,
                             technicalNotes: story.technicalNotes,
                             storyPoints: story.storyPoints,
                             epicId: epicId,

@@ -37,6 +37,8 @@ export interface KanbanItem {
   description?: string;
   userStory?: { asA?: string; iWant?: string; soThat?: string };
   acceptanceCriteria?: AcceptanceCriterionView[];
+  /** Ids of the project's Definition of Done items confirmed for this story. */
+  dodConfirmed?: string[];
   /** What the running agent is doing now: its latest output line (AgenticKanban only). */
   progressLine?: string;
   /** Named agent this card is assigned to (AgenticKanban only; see agent-team-view.ts). */

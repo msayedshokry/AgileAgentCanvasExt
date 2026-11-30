@@ -72,6 +72,7 @@ describe('demo project (TaskFlow Pro)', () => {
       'unproven-requirement FR-6',
       'unproven-requirement NFR-1',
       'done-story-without-code S-1.1',
+      'definition-of-done-unconfirmed S-1.1',
     ]);
   });
 
@@ -89,6 +90,7 @@ describe('demo project (TaskFlow Pro)', () => {
       '8 tester FR-4',
       '8 tester FR-6',
       '8 tester NFR-1',
+      '11 reviewer S-1.1',
       '12 dev S-1.1',
     ]);
   });

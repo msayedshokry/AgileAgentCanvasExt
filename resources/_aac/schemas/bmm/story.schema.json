@@ -518,6 +518,13 @@
             "type": "string"
           }
         },
+        "dodConfirmed": {
+          "type": "array",
+          "description": "Ids of the project Definition of Done items (definition-of-done.json) confirmed for this story",
+          "items": {
+            "type": "string"
+          }
+        },
         "uxReferences": {
           "type": "array",
           "description": "UX design references",

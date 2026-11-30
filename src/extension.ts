@@ -14,6 +14,7 @@ import { ArtifactStore } from './state/artifact-store';
 import { WorkspaceResolver } from './state/workspace-resolver';
 import { registerValidation } from './validation/register';
 import { boardNextUp, onNextUpRows } from './validation/next-up-view';
+import { dodItemsForBoard } from './validation/dod';
 import { ExternalReloader } from './state/external-reload';
 import { changeOrigin } from './state/own-write-check';
 import { getWorkflowExecutor } from './workflow/workflow-executor';
@@ -214,7 +215,11 @@ export function activate(context: vscode.ExtensionContext) {
         (items) => agenticKanbanProvider.broadcast({ type: 'kanban:inbox', items }),
     );
     // The process's next steps, listed in the board's Inbox.
-    context.subscriptions.push(onNextUpRows((rows) => agenticKanbanProvider.broadcast({ type: 'kanban:nextUp', ...boardNextUp(rows) })));
+    context.subscriptions.push(onNextUpRows((rows) => {
+        agenticKanbanProvider.broadcast({ type: 'kanban:nextUp', ...boardNextUp(rows) });
+        // Card pages show the project's Definition of Done; it changes with the artifacts too.
+        agenticKanbanProvider.broadcast({ type: 'kanban:definitionOfDone', items: dodItemsForBoard(artifactStore.getState()) });
+    }));
     // Live "what is the agent doing" line on running cards.
     context.subscriptions.push(agentProgress.event((p) => agenticKanbanProvider.broadcast({ type: 'kanban:progress', ...p })));
     // Developer hub: project context, metrics, release notes, GitHub Issues sync, story CodeLens.
