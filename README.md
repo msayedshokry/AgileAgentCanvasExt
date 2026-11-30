@@ -86,7 +86,7 @@ Switch the canvas header from **Plan** to **Agents** to open the board. It turns
 - **A page per card.** Open any card to read its brief and acceptance criteria and message the agent directly. Its **Conversation** shows every run as a chat, live: what the agent says, each step it takes, the questions it asks with an answer box right under them, what you told it, and the verdict each run ended with. You never need the terminal to follow a run, though its terminal shows the same steps as they happen. A stopped card offers **Run again**. The **Inbox** collects everything that needs your decision.
 - **Hands-off when you want it.** Turn on auto-advance to move cards through implement, review and done on their own. The board only pauses when it needs a decision from you.
 
-![A story's card page: user story, acceptance criteria, status, epic and the agent assigned to it](images/card-page.png)
+![A story's card page: user story, acceptance criteria, the run's verdict and the start of its Conversation with the agent](images/card-page.png)
 
 ![Agent picker listing installed coding agents, their versions and sign-in status](images/agent-picker.png)
 

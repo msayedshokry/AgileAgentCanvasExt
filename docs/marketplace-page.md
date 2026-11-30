@@ -24,7 +24,7 @@ Internal refactors, test changes and fixes that don't change what users see need
 | `images/canvas-cards.png` | Canvas at 100% with the sidebar (Artifacts, Next Up) | Screenshot, crop `0,30,1640,960` |
 | `images/product-tour.png` | Tour step 1 on first open | Screenshot |
 | `images/agentic-kanban.png` | Agents board | Screenshot |
-| `images/card-page.png` | A story's card page (S-1.2) | Screenshot, crop `355,160,1551,700` |
+| `images/card-page.png` | A story's card page (S-1.2) after a run: verdict and Conversation | Screenshot, crop `704,296,720,498` |
 | `images/agent-picker.png` | Agent chip with "All agents" expanded | Screenshot, crop `362,160,598,462` |
 | `images/architecture.svg` → `.png` | How the parts connect | Diagram |
 | `images/workflow.svg` → `.png` | Idea → lanes → board | Diagram |
@@ -63,7 +63,7 @@ Screenshots come from the real extension, built from the branch you are changing
    - **Overview:** click empty canvas, press `M` (minimap off), close the key bar, click the zoom-out button until ~41%, shoot.
    - **Board:** click **Agents** in the header, wait until the agent chip stops saying "Checking agents…", shoot.
    - **Agent picker:** click the agent chip, then **All agents**, shoot.
-   - **Card page:** close the picker, click a story in In Progress, shoot.
+   - **Card page:** close the picker and open S-1.2. It needs a run first: put `"agileagentcanvas.agents.harness": "claude"`, `"agileagentcanvas.agents.isolation": "none"` and `"agileagentcanvas.kanban.autoAdvance": false` in the workspace's `.vscode/settings.json`, send the agent a small task in the card's message box (for example: add `src/board/columns.js` exporting the five columns, with a test), wait for the verdict, close the panel and shoot. Crop above the first step row that shows a file path: paths and the agent's notes can name your user folder or your tools.
 5. Look at every image before committing: no tooltips, no notifications, no sign-in prompts or error banners, nothing personal.
 6. Close the test window. Its files stay in `%TEMP%\aac-readme`.
 
