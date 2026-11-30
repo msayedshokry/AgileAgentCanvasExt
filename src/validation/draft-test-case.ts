@@ -79,3 +79,24 @@ export async function createDraftTestCase(
     creating.delete(plan.key);
   }
 }
+
+/**
+ * Draft a test case for each requirement the story traces to that nothing
+ * verifies yet: the fix for the Done gate's "has no test case" refusal.
+ * Returns the new test case ids (empty when every requirement is covered).
+ */
+export async function draftTestsForStory(
+  store: Pick<ArtifactStore, 'createTestCase' | 'updateArtifact' | 'deleteArtifact'>,
+  storyId: string, findings: readonly ValidationFinding[], ctx: Pick<FixContext, 'artifact'>,
+): Promise<string[]> {
+  const refs = ctx.artifact(storyId)?.requirementRefs;
+  const traced = new Set(Array.isArray(refs) ? refs.filter((r): r is string => typeof r === 'string') : []);
+  const ids: string[] = [];
+  for (const f of findings) {
+    if (f.ruleId !== 'unverified-requirement' || !traced.has(f.artifactId)) continue;
+    const plan = planDraftTest(f, ctx);
+    const id = plan ? await createDraftTestCase(store, plan) : null;
+    if (id) ids.push(id);
+  }
+  return ids;
+}

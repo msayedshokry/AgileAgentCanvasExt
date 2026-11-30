@@ -31,6 +31,8 @@ import { dismissNeedsYou, needsYouList } from './needs-you';
 import { boardNextUp } from '../validation/next-up-view';
 import { dodItemsForBoard } from '../validation/dod';
 import { readAgentNotes } from '../workflow/harness/agent-brief';
+import { validateProject } from '../validation/validate';
+import { draftTestsForStory } from '../validation/draft-test-case';
 
 const logger = createLogger('agent-ux-messages');
 const CONFIG = 'agileagentcanvas';
@@ -212,6 +214,22 @@ async function showOutput(artifactId: string): Promise<void> {
   await vscode.window.showTextDocument(doc, { preview: true });
 }
 
+/** Done was refused for untested requirements: draft their test cases, then offer the move again. */
+async function draftMissingTests(artifactId: string, type: string, store: ArtifactStore): Promise<void> {
+  const ctx = { artifact: (id: string) => store.findArtifactById(id)?.artifact as Record<string, unknown> | undefined };
+  const ids = await draftTestsForStory(store, artifactId, validateProject(store.getState()).findings, ctx);
+  const move = 'Move to Done';
+  const pick = ids.length
+    ? await vscode.window.showInformationMessage(`Drafted ${ids.join(', ')} for ${artifactId}. Fill in the steps; the requirements now count as covered.`, move)
+    : await vscode.window.showInformationMessage(`${artifactId}'s requirements already have test cases.`, move);
+  if (pick !== move) return;
+  try {
+    await store.updateArtifact(type, artifactId, { status: 'done' } as ArtifactChanges);
+  } catch (err) {
+    void vscode.window.showWarningMessage(`${artifactId} is still blocked: ${errMsg(err)}`);
+  }
+}
+
 async function runFixAction(action: AgentFixAction, artifactId: string, store: ArtifactStore, post: Post): Promise<void> {
   const found = store.findArtifactById(artifactId);
   const type = found?.type ?? 'story';
@@ -247,6 +265,9 @@ async function runFixAction(action: AgentFixAction, artifactId: string, store: A
       break;
     case 'move-back':
       await store.updateArtifact(type, artifactId, { status: 'ready-for-dev' } as ArtifactChanges);
+      break;
+    case 'draft-tests':
+      await draftMissingTests(artifactId, type, store);
       break;
     case 'retry': {
       const from = status === 'in-progress' || status === 'in-review' || status === 'review' ? 'ready-for-dev' : status;

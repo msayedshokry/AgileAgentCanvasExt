@@ -126,7 +126,7 @@ export function normalizeToKanbanColumn(status: string): KanbanColumnKey {
 }
 
 /** Fix actions the extension can perform for a stopped run (mirrors src/workflow/harness/agent-failure.ts). */
-export type AgentFixAction = 'sign-in' | 'set-api-key' | 'switch-agent' | 'retry' | 'install' | 'open-output' | 'move-back';
+export type AgentFixAction = 'sign-in' | 'set-api-key' | 'switch-agent' | 'retry' | 'install' | 'open-output' | 'move-back' | 'draft-tests';
 
 export interface AgentFailureInfo {
   kind: string;
@@ -143,4 +143,5 @@ export const FIX_ACTION_LABELS: Record<AgentFixAction, string> = {
   'install': 'Install / update',
   'open-output': 'Show output',
   'move-back': 'Move back',
+  'draft-tests': 'Draft missing test cases',
 };

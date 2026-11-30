@@ -29,7 +29,7 @@ export type AgentFailureKind =
   | 'unknown';
 
 /** Fix actions the board offers; the extension knows how to perform each. */
-export type AgentFixAction = 'sign-in' | 'set-api-key' | 'switch-agent' | 'retry' | 'install' | 'open-output' | 'move-back';
+export type AgentFixAction = 'sign-in' | 'set-api-key' | 'switch-agent' | 'retry' | 'install' | 'open-output' | 'move-back' | 'draft-tests';
 
 export interface AgentFailure {
   readonly kind: AgentFailureKind;
@@ -77,7 +77,10 @@ const RULES: Rule[] = [
 export function doneBlockedFailure(error: string): AgentFailure | undefined {
   const m = /^Blocked by policies: ([^—]*?)(?: — (.*))?$/s.exec(error.trim());
   if (!m) return undefined;
-  return { kind: 'done-blocked', title: 'Approved, but Done is blocked', detail: (m[2] ?? m[1]).trim().slice(0, 600), actions: ['open-output'] };
+  const detail = (m[2] ?? m[1]).trim().slice(0, 600);
+  // The gate's "Requirement X has no test case" reason has a one-click fix: draft the test cases.
+  const actions: AgentFixAction[] = /has no test case/.test(detail) ? ['draft-tests', 'open-output'] : ['open-output'];
+  return { kind: 'done-blocked', title: 'Approved, but Done is blocked', detail, actions };
 }
 
 /** First line (trimmed, bounded) of `text` that matches `pattern`. */
@@ -124,4 +127,5 @@ export const FIX_ACTION_LABELS: Readonly<Record<AgentFixAction, string>> = {
   'install': 'Install / update',
   'open-output': 'Show output',
   'move-back': 'Move back',
+  'draft-tests': 'Draft missing test cases',
 };

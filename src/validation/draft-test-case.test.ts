@@ -1,7 +1,7 @@
 // ─── Unit tests: draft test cases for untested findings ─────────────────────
 
 import { describe, it, expect, vi } from 'vitest';
-import { createDraftTestCase, planDraftTest } from './draft-test-case';
+import { createDraftTestCase, draftTestsForStory, planDraftTest } from './draft-test-case';
 import type { ValidationFinding } from './types';
 
 const story = {
@@ -66,5 +66,25 @@ describe('createDraftTestCase', () => {
     };
     await expect(createDraftTestCase(store as never, plan)).rejects.toThrow('disk full');
     expect(store.deleteArtifact).toHaveBeenCalledWith('test-case', 'TC-7');
+  });
+});
+
+describe('draftTestsForStory', () => {
+  it("drafts one test case per untested requirement the story traces to, and none for other stories' requirements", async () => {
+    let n = 0;
+    const store = { createTestCase: () => ({ id: `TC-${++n}` }), updateArtifact: vi.fn(async () => undefined), deleteArtifact: vi.fn() };
+    const findings = [
+      finding({ ruleId: 'unverified-requirement', artifactId: 'FR-1' }),
+      finding({ ruleId: 'unverified-requirement', artifactId: 'FR-7' }),
+      finding({ ruleId: 'dangling-reference', artifactId: 'FR-2' }),
+    ];
+    expect(await draftTestsForStory(store as never, 'S-1.1', findings, ctx)).toEqual(['TC-1']);
+    expect(store.updateArtifact).toHaveBeenCalledWith('test-case', 'TC-1', { title: 'Verify Order', status: 'draft', metadata: { relatedRequirements: ['FR-1'] } });
+  });
+
+  it('drafts nothing when every traced requirement is covered', async () => {
+    const store = { createTestCase: vi.fn(), updateArtifact: vi.fn(), deleteArtifact: vi.fn() };
+    expect(await draftTestsForStory(store as never, 'S-1.1', [], ctx)).toEqual([]);
+    expect(store.createTestCase).not.toHaveBeenCalled();
   });
 });
