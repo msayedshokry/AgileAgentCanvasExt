@@ -18,6 +18,7 @@ import { locateArtifactIds } from '../validation/locate';
 import type { FileText } from '../validation/locate';
 import { placeOf, toGithubAnnotations, toSarif } from '../validation/ci-formats';
 import { buildMatrix, matrixToCsv, matrixToMarkdown } from '../validation/matrix';
+import { patchTestCaseFiles } from '../validation/results-files';
 import { buildProjectIndex } from '../validation/project-index';
 import type { FindingPlace } from '../validation/ci-formats';
 import { fileExistsUnder, getValidationConfig, parseRuleSettings, setValidationConfig } from '../validation/config';
@@ -56,6 +57,8 @@ Commands:
   matrix                   Traceability matrix: each requirement's epics, stories, tests (with
                            results), decisions and files
       --format <f>         md (default), csv or json
+  import-results <file...> Record JUnit XML results in the test-case files (status, run time,
+                           run history, test files), as Import Test Results does in VS Code
 
 Options:
   --folder <path>          Artifacts folder (default: .agileagentcanvas-context found from here up)
@@ -281,6 +284,20 @@ function runTrace(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number {
   return 0;
 }
 
+/** Record a run in the artifact files: what Import Test Results does in VS Code, for CI. */
+function runImportResults(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: CommandContext): number {
+  if (!args.positional.length) { io.stderr('Name the JUnit XML reports: aac import-results reports/junit.xml\n'); return 2; }
+  const results = readReports(args.positional, ctx.cwd, io);
+  if (!results) return 2;
+  const { statuses, unmatched, files } = matchResults(state.testCases ?? [], results);
+  const patch = patchTestCaseFiles(readArtifactFiles(ctx.folder), statuses, files, new Date().toISOString(), findWorkspaceRoot(ctx.folder));
+  for (const f of patch.files) fs.writeFileSync(f.path, f.text, 'utf8');
+  const passed = [...statuses.values()].filter(s => s === 'passed').length;
+  io.stdout(`${results.length} test results → ${patch.updated.length} test cases updated (${passed} passed, ${statuses.size - passed} failed)`
+    + `${unmatched ? `; ${unmatched} named no test case` : ''}; ${patch.files.length} file${patch.files.length === 1 ? '' : 's'} written\n`);
+  return 0;
+}
+
 function runMatrix(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number {
   const format = args.flags.json ? 'json' : String(args.flags.format ?? 'md');
   if (!['md', 'csv', 'json'].includes(format)) { io.stderr('--format must be md, csv or json\n'); return 2; }
@@ -294,6 +311,7 @@ const COMMANDS: Record<string, (state: BmadArtifacts, args: ParsedArgs, io: CliI
   query: runQuery,
   trace: runTrace,
   matrix: runMatrix,
+  'import-results': runImportResults,
 };
 
 export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLoader, cwd: string = process.cwd()): Promise<number> {
@@ -324,10 +342,10 @@ export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLo
   return command(state, args, io, { folder, cwd });
 }
 
-/** The project with JUnit results counted (in memory only), or null when a report can't be read. */
-export function applyResultFiles(state: BmadArtifacts, list: string, cwd: string, io: CliIo, root: string = cwd): BmadArtifacts | null {
+/** Every result in the JUnit reports, or null (after saying which) when one can't be read. */
+function readReports(list: readonly string[], cwd: string, io: CliIo): TestRunResult[] | null {
   const results: TestRunResult[] = [];
-  for (const file of list.split(',').map(f => f.trim()).filter(Boolean)) {
+  for (const file of list) {
     try {
       results.push(...parseJUnit(fs.readFileSync(path.resolve(cwd, file), 'utf8')));
     } catch (err) {
@@ -335,6 +353,13 @@ export function applyResultFiles(state: BmadArtifacts, list: string, cwd: string
       return null;
     }
   }
+  return results;
+}
+
+/** The project with JUnit results counted (in memory only), or null when a report can't be read. */
+export function applyResultFiles(state: BmadArtifacts, list: string, cwd: string, io: CliIo, root: string = cwd): BmadArtifacts | null {
+  const results = readReports(list.split(',').map(f => f.trim()).filter(Boolean), cwd, io);
+  if (!results) return null;
   const { statuses, unmatched, files } = matchResults(state.testCases ?? [], results);
   io.stderr(`aac: ${results.length} test results → ${statuses.size} test cases updated for this run${unmatched ? `, ${unmatched} named no test case` : ''}\n`);
   return withResults(state, statuses, files, new Date().toISOString(), root);
