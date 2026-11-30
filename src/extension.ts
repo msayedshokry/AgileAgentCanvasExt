@@ -14,6 +14,7 @@ import { ArtifactStore } from './state/artifact-store';
 import { WorkspaceResolver } from './state/workspace-resolver';
 import { registerValidation } from './validation/register';
 import { ExternalReloader } from './state/external-reload';
+import { changeOrigin } from './state/own-write-check';
 import { getWorkflowExecutor } from './workflow/workflow-executor';
 import { initializeLaneTransitionEngine, laneTransitionEngine } from './workflow/lane-transitions';
 import { initializeKanbanOrchestrator } from './workflow/kanban-orchestrator';
@@ -708,12 +709,26 @@ export function activate(context: vscode.ExtensionContext) {
         }
 
         // Artifact files changed outside VS Code: reload by itself when nothing is unsaved.
-        const canAutoReload = () => {
+        // Reload only when nothing is in flight: autoSync on (edits are saved as they
+        // happen), no save or load running, and no change in memory in the last moments
+        // (an edit being made right now).
+        const QUIET_BEFORE_RELOAD_MS = 2000;
+        const autoReloadOn = () => {
             const config = vscode.workspace.getConfiguration('agileagentcanvas');
-            return config.get<boolean>('autoReloadExternalChanges', true)
-                && config.get<boolean>('autoSync', true)
-                && !artifactStore.hasUnsavedChanges()
-                && !artifactStore.isSyncing();
+            return config.get<boolean>('autoReloadExternalChanges', true) && config.get<boolean>('autoSync', true);
+        };
+        const canAutoReload = () => autoReloadOn()
+                && !artifactStore.isSyncing()
+                && !artifactStore.isLoading()
+                && Date.now() - artifactStore.lastChangeAt() > QUIET_BEFORE_RELOAD_MS;
+        /** Why canAutoReload() said no, for the output log. */
+        const autoReloadBlocker = () => {
+            const config = vscode.workspace.getConfiguration('agileagentcanvas');
+            if (!config.get<boolean>('autoReloadExternalChanges', true)) return 'auto-reload off';
+            if (!config.get<boolean>('autoSync', true)) return 'autoSync off';
+            if (artifactStore.isSyncing()) return 'a save is in flight';
+            if (artifactStore.isLoading()) return 'a load is in flight';
+            return `changed in memory ${Date.now() - artifactStore.lastChangeAt()} ms ago`;
         };
         const showReloadBadge = (filePath: string) => openCanvasPanels.forEach(panel => {
             panel.webview.postMessage({ type: 'externalArtifactsChanged', filePath });
@@ -723,14 +738,20 @@ export function activate(context: vscode.ExtensionContext) {
             reload: () => reloadArtifactsFromDisk(artifactStore),
             canReload: canAutoReload,
             // Could not reload after all (an edit came in): never drop the change silently.
-            onSkipped: () => showReloadBadge(lastExternalFile),
+            onSkipped: () => {
+                acOutput.appendLine(`[FileWatcher] Could not reload automatically (${autoReloadBlocker()}); showing the reload badge`);
+                showReloadBadge(lastExternalFile);
+            },
             onError: (err) => logger.warn(`[FileWatcher] Automatic reload failed: ${errMsg(err)}`),
         });
         context.subscriptions.push(externalReloader);
 
         // Set up the file watcher AFTER the resolver has determined the active folder
         setupFileWatcher(artifactStore, context, (filePath) => {
-            if (artifactStore.isSyncing()) {
+            // Our own save (the file is as our last write left it), or — when that can't be
+            // told (a delete) — anything while a save is in flight.
+            const origin = changeOrigin(filePath);
+            if (origin === 'own' || (origin === 'unknown' && artifactStore.isSyncing())) {
                 logger.debug(`[FileWatcher] Suppressed self-write notification: ${filePath}`);
                 return;
             }
@@ -738,11 +759,13 @@ export function activate(context: vscode.ExtensionContext) {
             if (isBoardStateFile(filePath)) return;
             // Reloading by itself (or the echo of our own reload): no badge.
             // Otherwise the badge asks the user to reload.
-            if (canAutoReload()) {
+            if (autoReloadOn()) {
                 lastExternalFile = filePath;
-                externalReloader.notify();
+                const result = externalReloader.notify();
+                acOutput.appendLine(`[FileWatcher] Outside change, ${result === 'scheduled' ? 'reloading shortly' : 'reload already running'}: ${filePath}`);
                 return;
             }
+            acOutput.appendLine(`[FileWatcher] Outside change, reload badge (automatic reload is off): ${filePath}`);
             showReloadBadge(filePath);
         });
 

@@ -22,6 +22,9 @@ export interface ExternalReloadOptions {
   debounceMs?: number;
   /** Ignore change events this long after a reload finishes. */
   cooldownMs?: number;
+  /** While canReload() says no: try again this often, this many times, before onSkipped. */
+  retryMs?: number;
+  maxRetries?: number;
   now?: () => number;
   onError?: (err: unknown) => void;
 }
@@ -33,12 +36,15 @@ const DEFAULT_DEBOUNCE_MS = 1000;
 const DEFAULT_COOLDOWN_MS = 3000;
 /** Reloads in a row, each set off during the previous one's cooldown, before giving up to the badge. */
 const MAX_CHAINED_RELOADS = 3;
+const DEFAULT_RETRY_MS = 1000;
+const DEFAULT_MAX_RETRIES = 5;
 
 export class ExternalReloader {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private reloading = false;
   private quietUntil = 0;
   private chained = 0;
+  private retries = 0;
 
   constructor(private readonly opts: ExternalReloadOptions) {}
 
@@ -54,6 +60,7 @@ export class ExternalReloader {
    */
   notify(): NotifyResult {
     if (this.reloading) return 'ignored';
+    this.retries = 0;
     const inCooldown = this.now < this.quietUntil;
     this.chained = inCooldown ? this.chained : 0;
     const delay = (inCooldown ? this.quietUntil - this.now : 0) + (this.opts.debounceMs ?? DEFAULT_DEBOUNCE_MS);
@@ -70,9 +77,17 @@ export class ExternalReloader {
       return;
     }
     if (!this.opts.canReload()) {
+      // A save, a load or an edit is in progress: wait for it, then give up to the badge.
+      if (this.retries < (this.opts.maxRetries ?? DEFAULT_MAX_RETRIES)) {
+        this.retries++;
+        this.timer = setTimeout(() => { void this.run(false); }, this.opts.retryMs ?? DEFAULT_RETRY_MS);
+        return;
+      }
+      this.retries = 0;
       this.opts.onSkipped();
       return;
     }
+    this.retries = 0;
     this.reloading = true;
     try {
       await this.opts.reload();

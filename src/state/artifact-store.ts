@@ -327,7 +327,20 @@ export class ArtifactStore {
 
     private notifyChange() {
         this._dirty = true;
+        this._lastChangeAt = Date.now();
         this._onDidChangeArtifacts.fire();
+    }
+
+    private _lastChangeAt = 0;
+
+    /**
+     * When the in-memory artifacts last changed (ms since epoch). The dirty flag
+     * is not a guide to unsaved edits — UI-only updates (the AI cursor, the
+     * wizard step) set it too — so the automatic reload waits for a quiet
+     * moment instead: with autoSync on, real edits are saved as they happen.
+     */
+    lastChangeAt(): number {
+        return this._lastChangeAt;
     }
     /**
      * Harness post-flight checks + derived state reconciliation + notification.
@@ -390,10 +403,6 @@ export class ArtifactStore {
         this._dirty = true;
     }
 
-    /** True while in-memory changes have not been written to disk yet. */
-    hasUnsavedChanges(): boolean {
-        return this._dirty;
-    }
 
     /**
      * Returns true if a fix-schemas operation is currently running.
