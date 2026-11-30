@@ -4,13 +4,11 @@
 
 ### Feature: Validation in CI, a traceability matrix, and results from every run
 
-- **CI output.** `aac validate --format github` prints findings as annotations on the artifact's line; `--format sarif` writes SARIF for code scanning. The README has an example workflow.
-- **Traceability matrix.** **Export Traceability Matrix** writes a Markdown and a CSV matrix into the artifacts folder; `aac matrix` prints it.
-- **Board runs report results.** Agents report the test cases they ran and the Definition of Done items met; the board records both.
-- **Flaky tests.** Test cases keep their last 10 runs; `flaky-test-case` flags a result that flipped twice within the last 5, and Next Up asks a developer to fix it.
-- **Draft tests for criteria.** The quick fix and `agileagentcanvas_apply_fix` create a linked draft test case for an untested acceptance criterion.
-- **Requirement-only tests go stale** when the code of the stories implementing the requirement changes.
-- Setting `untested-acceptance-criterion` in `validation.rules` turns it on at once.
+- **CI output.** `aac validate --format github` (annotations) or `--format sarif` (code scanning); the README has a workflow.
+- **Traceability matrix.** **Export Traceability Matrix** writes Markdown and CSV; `aac matrix` prints it.
+- **Board agents report** the card's test results and Definition of Done items; the board records them.
+- **Flaky tests.** Test cases keep their last 10 runs; `flaky-test-case` flags a result that flipped twice in the last 5.
+- **Draft tests for criteria** from the quick fix and `agileagentcanvas_apply_fix`.
 
 ### Feature: Mind map and 3D graph show the process
 
@@ -24,36 +22,31 @@
 
 ### Feature: Finer, fresher checks
 
-- **Acceptance criteria.** Test cases can name acceptance criterion ids in `relatedRequirements`; `untested-acceptance-criterion` lists each criterion of a started story no test covers, once the project links tests to criteria.
-- **Stale results.** A passed test goes stale when the code of its story changes in git after the run (`stale-test-result`); Next Up asks to rerun it.
-- **Priority order.** Within each Next Up step the most urgent items come first, then epic order.
-- **Definition of Done.** Stories confirm the project's Definition of Done on their card page; `definition-of-done-unconfirmed` warns for stories in review or done, without blocking Done.
-- **Test files.** Imported reports record which file holds each test case's automated test, and traces show it.
-- **Multi-root workspaces.** The JUnit import tool and report watching use the folder that holds the project.
+- **Acceptance criteria.** Test cases can name criterion ids; `untested-acceptance-criterion` lists uncovered criteria of started stories.
+- **Stale results.** A pass goes stale when its story's code (or its requirement's stories' code) changes in git (`stale-test-result`).
+- **Definition of Done** checklist on the card page; `definition-of-done-unconfirmed` warns without blocking Done.
+- Next Up orders each step by priority; imported reports record each test's file.
 
 ### Feature: Links and results connect by themselves
 
-- **Board cards link their code.** Code links read the main line with each merge commit's files, so a card merged as `Merge card/...: agent: ... (S-1.2)` links everything it changed.
-- **Skills follow the naming.** The dev-story skill starts commit messages with the story id and names tests after test case ids; the tester skill names tests after test case ids and suggests importing JUnit reports.
-- **Agents can act on findings.** New Copilot tools `agileagentcanvas_apply_fix` (the quick fixes) and `agileagentcanvas_import_test_results` (JUnit XML from inside the workspace).
-- **Start runs ready stories on the board** with the agent picked there; other Next Up steps still open chat.
-- **Next up on the board.** The Agents board's Inbox lists the next steps of the process under what needs you.
-- **Subfolder projects.** Git code links work when the project is a subfolder of the repository; `validation.gitHistoryDepth` sets how far back they read.
-- **UX journeys and wireframes** can name their requirements and stories; they are traced and their links checked.
+- **Board cards link their code** through their merge commits, also when the project is a subfolder of the repository.
+- **Skills follow the naming:** commits start with the story id; tests are named after test case ids.
+- **Agent tools** `agileagentcanvas_apply_fix` and `agileagentcanvas_import_test_results`.
+- **Next up on the board:** the Inbox lists the process's next steps, and **Start** runs ready stories on the board.
+- **UX journeys and wireframes** can name requirements and stories; their links are traced and checked.
 
 Brings the bundled BMAD content up to upstream v6.12.4 where it helps the canvas, makes sprint planning deterministic, and fixes many bundled paths that pointed at nothing. Full detail: [docs/changelog/unreleased.md](docs/changelog/unreleased.md).
 
 ### Feature: Validation reads real results and drives the work
 
-- **Real test results.** **Import Test Results** reads JUnit XML reports, and `validation.testResults` re-imports them after every run. Test cases named in a test's name or class name become passed or failed. The bundled `aac` command-line tool counts reports for one run with `--results`.
-- **Code links from git.** Commits that name a story count their files as its code (`validation.gitLinks`). Tracing a file path lists the stories and requirements it implements.
-- **Start from Next Up.** Each row can run its step's skill in chat (tester, developer, reviewer, PM, architect), and stories open on the board.
-- **Edits outside VS Code.** Artifact files changed by an agent, git or another editor reload by themselves when nothing is unsaved (`autoReloadExternalChanges`).
-- **No stale epics file.** The first save in the per-epic layout renames the old single epics file to a `.pre-migration.bak` backup, so a reload reads one copy.
-- **Kanban gates on by default.** The order guard and the Done gate now start on; turn either off in settings.
-- **More quick fixes.** Move a story back to the status it may have, remove broken references from decisions and use cases, and drop a missing file from a story.
-- **Use cases and risks** join the model: their links are traced and checked.
-- **The pre-commit hook follows user settings,** not only the workspace's.
+- **Real test results.** **Import Test Results** reads JUnit XML; `validation.testResults` re-imports after every run; `aac validate --results` counts a report for one run.
+- **Code links from git.** Commits that name a story count their files as its code (`validation.gitLinks`); tracing a file lists what it implements.
+- **Start from Next Up.** Each row runs its step's skill in chat; stories open on the board.
+- **Edits outside VS Code** reload by themselves when nothing is unsaved (`autoReloadExternalChanges`).
+- **No stale epics file.** The first per-epic save renames the old epics file to a `.pre-migration.bak` backup.
+- **Kanban gates on by default;** turn either off in settings.
+- **More quick fixes** for story status, broken references in decisions and use cases, and missing files.
+- **Use cases and risks** are traced and checked; the pre-commit hook follows user settings.
 
 ### Feature: Project validation follows the process end to end
 
