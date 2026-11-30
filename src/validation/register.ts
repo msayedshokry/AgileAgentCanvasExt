@@ -32,6 +32,7 @@ import { invalidateGitHistory } from './git-history';
 import { notifyCardSignalsChanged } from './next-up-latest';
 import { registerCardSignalActions } from './card-signal-actions';
 import { registerMatrixExport } from './matrix-export';
+import { registerTraceabilityPanel } from './traceability-panel';
 import { storyBaselines } from './suspect-links';
 import { buildProjectIndex } from './project-index';
 import type { ArtifactChanges } from '../types';
@@ -321,6 +322,7 @@ export function registerValidation(context: vscode.ExtensionContext, store: Arti
     registerCardSignalActions(context, store, outputUri);
     void watchGitRefs(context, outputUri, () => diagnostics.scheduleRefresh());
     registerMatrixExport(context, store, outputUri);
+    registerTraceabilityPanel(context, store, outputUri);
   } catch (err) {
     logger.warn(`[validation] Next Up view, scheduler gate or quick fixes unavailable: ${errMsg(err)}`);
   }
