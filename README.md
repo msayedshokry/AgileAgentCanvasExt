@@ -46,10 +46,10 @@ Not sure which command to use? Ask `@agileagentcanvas /help` and describe what y
 
 ### Visual Canvas
 
-Every artifact is a card, color-coded by lane and connected to what it depends on. Switch between three views with `L`: **Lanes**, **Mind Map** and **3D graph**. Each card has a **Refine with AI** menu with the workflows that fit it, such as Dev Story, Code Review or Sprint Planning. The **Next Up** view in the sidebar lists what the process says to do next, grouped by step and role.
+Every artifact is a card, color-coded by lane and connected to what it depends on. Switch between three views with `L`: **Lanes**, **Mind Map** and **Thread**. Each card has a **Refine with AI** menu with the workflows that fit it, such as Dev Story, Code Review or Sprint Planning. The **Next Up** view in the sidebar lists what the process says to do next, grouped by step and role.
 
 - **Mind Map** lays the project out as a tree, one column per level from brief to tasks. Fold branches or show the tree down to a level, turn on **Problems only** to see just what needs attention, and drag a story onto another epic (or an epic onto another requirement) to move it.
-- **3D graph** shows every card and link at once, left to right by level, with status rings and gap badges. It shares the mind map's folds and Problems only; click the legend to show only blocked work, gaps, failing tests or what's next.
+- **Thread** tells one card's story on a single page: where it sits (brief → requirement → epic), why it exists, what it's made of, what it depends on and blocks, proof that it works (acceptance criteria, tests, code, UX), what needs attention and its next step, with a **Start** button. Click any name to follow the thread there. With no card selected it shows the project: its epics with progress, the biggest gaps and the next steps.
 - **Status chips** on cards in every view show test results, code files, UX coverage and the card's Next Up step. Click one to list the tests, open a code file or the UX journey, or start the step.
 
 ![Canvas cards for the product brief, vision, PRD, risks and requirements, with the Next Up view in the sidebar](images/canvas-cards.png)
@@ -248,9 +248,9 @@ Run these from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
 
 | Key | Action |
 |---|---|
-| Arrow keys | Pan; in Mind Map and 3D with a card selected, move to its parent, child or neighbor |
+| Arrow keys | Pan; in Mind Map with a card selected, move to its parent, child or neighbor; in Thread, scroll |
 | `Space` | Mind Map: fold or unfold the selected card |
-| `Enter` | Mind Map and 3D: open the selected card |
+| `Enter` | Mind Map: open the selected card |
 | `R` / `E` / `D` | Mind Map: Refine with AI, Elicit or write docs for the selected card |
 | `Ctrl` / `Cmd` + click | Mind Map: pick several cards to move, fold, set status or delete together |
 | `Ctrl` / `Cmd` + `Z` | Mind Map: undo the last move |
@@ -259,9 +259,9 @@ Run these from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
 | `F` | Focus mode |
 | `M` | Minimap |
 | `T` | Type and status filters |
-| `L` | Switch view (Lanes → Mind Map → 3D) |
+| `L` | Switch view (Lanes → Mind Map → Thread) |
 | `/` | Search |
-| `Esc` | Close panel / deselect |
+| `Esc` | Close panel / deselect (in Thread, back to the project) |
 
 </details>
 
@@ -293,7 +293,6 @@ Built on and inspired by open-source work, used under each project's license (MI
 | [simple-git](https://github.com/steveukx/git-js) | Git operations | MIT |
 | [deepmerge](https://github.com/TehShrike/deepmerge) / [microdiff](https://github.com/AsyncBanana/microdiff) | Merging and diffing artifacts | MIT |
 | [React](https://react.dev) | Webview UI | MIT |
-| [Three.js](https://threejs.org) / [3d-force-graph](https://github.com/vasturiano/3d-force-graph) | 3D graph view | MIT |
 | [@xterm/xterm](https://xtermjs.org) | Live agent terminal output | MIT |
 | [marked](https://marked.js.org) | Markdown rendering | MIT |
 | [html2canvas](https://html2canvas.hertzen.com) | PNG export of the canvas | MIT |

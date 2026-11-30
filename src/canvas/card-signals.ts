@@ -1,6 +1,6 @@
 // ─── Per-card signals for the canvas views ──────────────────────────────────
 // Adds what the project model knows beyond the card itself, so the mind map
-// and 3D corpus can show it without re-deriving the model in the webview:
+// and thread view can show it without re-deriving the model in the webview:
 //   tests   — test cases that cover the card, passed / failed (JUnit imports)
 //   code    — files that implement a story (dev record + commits naming it)
 //   ux      — UX journeys / wireframes that cover a requirement or story
@@ -11,14 +11,22 @@
 import type { ProjectIndex } from '../validation/project-index';
 import { testFailed, testPassed } from '../validation/project-index';
 import type { ValidationConfig } from '../validation/config';
-import { storyCodeFiles } from '../validation/code-links';
+import { storyCodeFiles, storyCommits } from '../validation/code-links';
 
-export interface CardTests { passed: number; failed: number; total: number }
+export interface CardTests {
+  passed: number;
+  failed: number;
+  total: number;
+  /** The failing test cases (first few), for the thread view. */
+  failing?: { id: string; title: string }[];
+}
+
+const MAX_FAILING_LISTED = 5;
 export interface CardNextUp { rank: number; step: string; role: string }
 
 export interface CardSignals {
   tests?: CardTests;
-  code?: { files: number };
+  code?: { files: number; commits: number };
   ux?: string[];
   links?: string[];
   nextUp?: CardNextUp;
@@ -35,10 +43,15 @@ function testsByTarget(index: ProjectIndex): Map<string, CardTests> {
     const tc = index.testCases.get(edge.from);
     if (!tc) continue;
     const t = out.get(edge.to) ?? { passed: 0, failed: 0, total: 0 };
+    const failed = testFailed(tc);
+    const failing = failed && (t.failing?.length ?? 0) < MAX_FAILING_LISTED
+      ? [...(t.failing ?? []), { id: tc.id, title: tc.title ?? '' }]
+      : t.failing;
     out.set(edge.to, {
       passed: t.passed + (testPassed(tc) ? 1 : 0),
-      failed: t.failed + (testFailed(tc) ? 1 : 0),
+      failed: t.failed + (failed ? 1 : 0),
       total: t.total + 1,
+      ...(failing ? { failing } : {}),
     });
   }
   return out;
@@ -90,7 +103,8 @@ export function attachCardSignals<T extends CardLike>(
     if (t) signals.tests = t;
     if (card.type === 'story') {
       const files = storyCodeFiles(index, card.id, config).length;
-      if (files > 0) signals.code = { files };
+      const commits = config.commits?.length ? storyCommits(card.id, config.commits).length : 0;
+      if (files > 0 || commits > 0) signals.code = { files, commits };
     }
     const u = ux.get(card.id);
     if (u?.length) signals.ux = u;

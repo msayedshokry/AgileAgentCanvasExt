@@ -66,7 +66,7 @@ This repository compiles **two independent programs** that ship in one VSIX:
 build`). The two halves never share a module; they communicate **only** by
 `postMessage` (see §7). The webview build is a separate npm project
 (`webview-ui/package.json`) depending on `react`,
-`react-dom`, `three`, `3d-force-graph`, `marked`, `html2canvas`, and
+`react-dom`, `marked`, `html2canvas`, `@xterm/xterm`, and
 `@vscode/webview-ui-toolkit`.
 
 > See [C4 Container](c4-l2-container.md) for the two-container topology and the data stores each one owns.
@@ -276,8 +276,8 @@ availability/state.
 **The React app** (`webview-ui/src`, ~68 TS/TSX files) renders three modes driven
 by `window.__AC_MODE__` (`detail` vs panel) and message traffic: the **canvas**
 (`components/`), the **agentic kanban** (`agentic-kanban/`, `components/kanban/`),
-and a **3D corpus view** (`Corpus3DView`, lazily loading the `3d-force-graph` UMD
-bundle injected via `window.__AC_3D_GRAPH_URL__`, `extension.ts:1010-1013`). It
+and the canvas's **thread view** (`components/thread/`: one card's path, proof,
+relations and next step, or the project home). It
 renders artifact bodies with `marked` and exports images with `html2canvas`.
 
 > See [C4 Component view — webview](c4-l3-component-webview.md) for the React components in the agentic-kanban mode and their a11y contracts.

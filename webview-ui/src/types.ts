@@ -1389,9 +1389,9 @@ export interface Artifact {
   /** Project-validation findings on this artifact (set by the extension). */
   validation?: { errors: number; warnings: number; messages: string[] };
   /** Test cases covering this card, from imported results (set by the extension). */
-  tests?: { passed: number; failed: number; total: number };
+  tests?: { passed: number; failed: number; total: number; failing?: { id: string; title: string }[] };
   /** Files implementing a story: dev record + commits naming it (set by the extension). */
-  code?: { files: number };
+  code?: { files: number; commits?: number };
   /** UX journeys / wireframes covering this card (set by the extension). */
   ux?: string[];
   /** Other cards this one traces to — relation fields, not parentage (set by the extension). */

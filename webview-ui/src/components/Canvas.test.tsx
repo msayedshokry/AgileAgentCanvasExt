@@ -1113,7 +1113,7 @@ describe('Canvas', () => {
       fireEvent.keyDown(canvas, { key: 'l' });
       expect(screen.getByText('120%')).toBeInTheDocument();
 
-      // L cycles lanes → mindmap → corpus3d → lanes. The 3D corpus has its
+      // L cycles lanes → mindmap → thread → lanes. The thread view has its
       // own camera, so the 2D zoom readout is hidden there.
       fireEvent.keyDown(canvas, { key: 'l' });
       expect(screen.queryByText('120%')).toBeNull();
@@ -1128,11 +1128,11 @@ describe('Canvas', () => {
       expect(screen.getByText('120%')).toBeInTheDocument();
     });
 
-    // Lock the corpus3d reachability restored by the 3-mode cycle on the
+    // Lock the thread reachability restored by the 3-mode cycle on the
     // .mindmap-toggle button. The 'L' keyboard shortcut stays 2-mode (per
-    // the 2-press-reset contract above) so corpus3d is only reachable via
-    // the cycle button. The button cycles: lanes → mindmap → corpus3d → lanes.
-    it('should cycle to corpus3d via mindmap-toggle button — 2nd click leaves lanes/mindmap chrome', () => {
+    // the 2-press-reset contract above) so thread is only reachable via
+    // the cycle button. The button cycles: lanes → mindmap → thread → lanes.
+    it('should cycle to thread via mindmap-toggle button — 2nd click leaves lanes/mindmap chrome', () => {
       render(<Canvas {...defaultProps} />);
 
       const toggleBtn = document.querySelector('.mindmap-toggle') as HTMLElement;
@@ -1144,8 +1144,8 @@ describe('Canvas', () => {
       expect(document.querySelector('.canvas')).toHaveClass('mindmap-mode');
       expect(document.querySelector('.column-headers')).not.toBeInTheDocument();
 
-      // Click 2: mindmap → corpus3d
-      // In corpus3d mode Canvas renders <Corpus3DView> instead of
+      // Click 2: mindmap → thread
+      // In thread mode Canvas renders <ThreadView> instead of
       // <div className="canvas-content">; the mindmap-mode-indicator
       // (mindmap-only), column-headers (lanes-only), and swim-lanes
       // (lanes-only) are all gone. The button still has the class so
@@ -1155,7 +1155,7 @@ describe('Canvas', () => {
       expect(document.querySelector('.canvas-content')).not.toBeInTheDocument();
       expect(document.querySelector('.column-headers')).not.toBeInTheDocument();
 
-      // Click 3: corpus3d → lanes (back to the start, with zoom/pan reset)
+      // Click 3: thread → lanes (back to the start, with zoom/pan reset)
       fireEvent.click(toggleBtn);
       expect(document.querySelector('.column-headers')).toBeInTheDocument();
       expect(document.querySelector('.mindmap-mode-indicator')).not.toBeInTheDocument();
@@ -2026,7 +2026,7 @@ describe('Canvas', () => {
       zoomIn();
       const [, lanesZoom, lanesPan] = onCanvasViewChange.mock.lastCall!;
 
-      // Mindmap: a different view, then on through corpus3d back to lanes.
+      // Mindmap: a different view, then on through thread back to lanes.
       toggleMode();
       rerender(renderWith({ zoom: 0.5, pan: { x: 10, y: 10 } }));
       zoomIn();

@@ -1324,10 +1324,6 @@ function getDetailTabHtml(webview: vscode.Webview, extensionUri: vscode.Uri, art
     const scriptUri = webviewAssetUri(webview, vscode.Uri.joinPath(buildPath, 'assets', 'index.js'));
     const styleUri = webviewAssetUri(webview, vscode.Uri.joinPath(buildPath, 'assets', 'index.css'));
 
-    // Webview URI for the 3d-force-graph UMD bundle (loaded on-demand by Corpus3DView)
-    const forceGraphUri = webview.asWebviewUri(
-        vscode.Uri.joinPath(extensionUri, 'webview-ui', 'build', '3d-force-graph', '3d-force-graph.min.js')
-    );
 
     const cspDetail = `default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src ${webview.cspSource} 'unsafe-inline'; img-src ${webview.cspSource} data:; worker-src ${webview.cspSource}; connect-src ${webview.cspSource};`;
     acOutput.appendLine(`[DetailTab] CSP: ${cspDetail}`);
@@ -1345,7 +1341,6 @@ function getDetailTabHtml(webview: vscode.Webview, extensionUri: vscode.Uri, art
     <body>
         <script>console.log('[webview:inline:detail] readyState='+document.readyState);window.onerror=function(m,s,l,c,e){console.error('[webview:onerror]',m,'at',s+':'+l+':'+c,e&&e.stack);var el=document.getElementById('root');if(el)el.innerHTML+='<div style="padding:8px;margin:4px;background:#400;color:#faa;font-size:11px;font-family:monospace;white-space:pre-wrap">EARLY ERROR: '+m+'<br>'+s+':'+l+'</div>';return false;};</script>
         <script>window.__AC_MODE__ = 'detail'; window.__AC_DETAIL_ID__ = '${safeId}';</script>
-        <script>window.__AC_3D_GRAPH_URL__ = '${forceGraphUri}';</script>
         <div id="root"></div>
         <script src="${scriptUri}"></script>
     </body>
@@ -1365,10 +1360,6 @@ function getCanvasWebviewContent(webview: vscode.Webview, extensionUri: vscode.U
     const scriptUri = webviewAssetUri(webview, vscode.Uri.joinPath(extensionUri, 'webview-ui', 'build', 'assets', 'index.js'));
     const styleUri = webviewAssetUri(webview, vscode.Uri.joinPath(extensionUri, 'webview-ui', 'build', 'assets', 'index.css'));
 
-    // Webview URI for the 3d-force-graph UMD bundle (loaded on-demand by Corpus3DView)
-    const forceGraphUri = webview.asWebviewUri(
-        vscode.Uri.joinPath(extensionUri, 'webview-ui', 'build', '3d-force-graph', '3d-force-graph.min.js')
-    );
 
     const cspPanel = `default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src ${webview.cspSource} 'unsafe-inline'; worker-src ${webview.cspSource}; connect-src ${webview.cspSource};`;
     acOutput.appendLine(`[Panel] CSP: ${cspPanel}`);
@@ -1385,8 +1376,6 @@ function getCanvasWebviewContent(webview: vscode.Webview, extensionUri: vscode.U
     <body>
         <div id="root"></div>
         <script>console.log('[webview:inline:panel] readyState='+document.readyState+', URL='+document.URL);window.onerror=function(m,s,l,c,e){console.error('[webview:onerror]',m,'at',s+':'+l+':'+c,e&&e.stack);var el=document.getElementById('root');if(el)el.innerHTML+='<div style="padding:8px;margin:4px;background:#400;color:#faa;font-size:11px;font-family:monospace;white-space:pre-wrap">EARLY ERROR: '+m+'<br>'+s+':'+l+'</div>';return false;};</script>
-        <script>window.__AC_3D_GRAPH_URL__ = '${forceGraphUri}';</script>
-        <script defer src="${forceGraphUri}"></script>
         <script src="${scriptUri}"></script>
     </body>
     </html>`;

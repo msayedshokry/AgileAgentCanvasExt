@@ -117,6 +117,11 @@ function commitFilesByStory(index: ProjectIndex, commits: readonly CommitInfo[],
   return result;
 }
 
+/** Commits whose message names the story (same id matching as code links), newest first as given. */
+export function storyCommits(storyId: string, commits: readonly CommitInfo[]): CommitInfo[] {
+  return commits.filter(c => idTokens(c.message).has(storyId));
+}
+
 /** Every file that implements a story: its dev record first, then commits that name it. */
 export function storyCodeFiles(index: ProjectIndex, storyId: string, config: ValidationConfig): CodeFile[] {
   const entry = index.stories.get(storyId);

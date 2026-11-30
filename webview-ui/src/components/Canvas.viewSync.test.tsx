@@ -14,7 +14,6 @@ import { Canvas, type LayoutMode } from './Canvas';
 import type { Artifact } from '../types';
 
 vi.mock('html2canvas', () => ({ default: vi.fn() }));
-vi.mock('./Corpus3DView', () => ({ Corpus3DView: () => <div data-testid="corpus3d" /> }));
 
 type View = { zoom: number; pan: { x: number; y: number } };
 const DEFAULT_VIEW: View = { zoom: 1, pan: { x: 0, y: 0 } };
@@ -32,7 +31,7 @@ function Harness({ onReport }: { onReport: (mode: LayoutMode, v: View) => void }
   // Distinct objects per slot, like App's makeDefaultView(): a shared object
   // would hide restore-on-mode-switch bugs (the prop identity never changes).
   const [byMode, setByMode] = useState<Record<LayoutMode, View>>(() => ({
-    lanes: { ...DEFAULT_VIEW }, mindmap: { ...DEFAULT_VIEW }, corpus3d: { ...DEFAULT_VIEW },
+    lanes: { ...DEFAULT_VIEW }, mindmap: { ...DEFAULT_VIEW }, thread: { ...DEFAULT_VIEW },
   }));
   const handleViewChange = (m: LayoutMode, zoom: number, pan: View['pan']) => {
     onReport(m, { zoom, pan });
@@ -123,7 +122,7 @@ describe('Canvas ⇄ App view sync (flicker regression)', () => {
     expect(transform()).toBe(expected);
   });
 
-  it('cycling lanes → mindmap → corpus3d → lanes restores each mode view and settles', async () => {
+  it('cycling lanes → mindmap → thread → lanes restores each mode view and settles', async () => {
     const onReport = vi.fn();
     render(<Harness onReport={onReport} />);
     zoomIn(); panBy(30, 10);
@@ -136,9 +135,9 @@ describe('Canvas ⇄ App view sync (flicker regression)', () => {
     await expectSettled(onReport);
     const mindmapView = transform();
 
-    toggleMode(); // → corpus3d
+    toggleMode(); // → thread
     await expectSettled(onReport);
-    zoomIn(); // wheel over 3D view must not destabilise anything
+    zoomIn(); // wheel over the thread page must not destabilise anything
     await expectSettled(onReport);
 
     toggleMode(); // → lanes

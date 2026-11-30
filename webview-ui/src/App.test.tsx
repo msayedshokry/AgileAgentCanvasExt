@@ -2249,7 +2249,7 @@ describe('App - Canvas View & Last-Opened Plan Persistence', () => {
         canvasViewByMode: {
           lanes:    { zoom: SEED_ZOOM, pan: { x: SEED_X, y: SEED_Y } },
           mindmap:  { zoom: 1.0, pan: { x: 0, y: 0 } },
-          corpus3d: { zoom: 1.0, pan: { x: 0, y: 0 } },
+          thread: { zoom: 1.0, pan: { x: 0, y: 0 } },
         },
       });
       // Same React-18 act-flush as the suppress test above: ensures all
@@ -2362,7 +2362,7 @@ describe('App - Canvas View & Last-Opened Plan Persistence', () => {
 });
 
 // ============================================================================
-// NEW TESTS — Layout Mode (lanes ⇄ mindmap ⇄ 3D corpus) persistence
+// NEW TESTS — Layout Mode (lanes ⇄ mindmap ⇄ thread view) persistence
 // ============================================================================
 //
 // Mirrors the canvasView + lastOpenedPlanId persistence tests above. The
@@ -2373,14 +2373,14 @@ describe('App - Canvas View & Last-Opened Plan Persistence', () => {
 // Detection asserts we're in the right mode via stable DOM markers:
 //   - 'lanes'      → mindmap-toggle button title is "Switch to mind map (L)"
 //   - 'mindmap'    → .mindmap-mode-indicator (with "Mind Map" label) renders
-//                     AND mindmap-toggle title flips to "Switch to 3D corpus (L)"
-//   - 'corpus3d'   → mindmap-toggle title flips to "Switch to lane view (L)"
+//                     AND mindmap-toggle title flips to "Switch to thread view (L)"
+//   - 'thread'   → mindmap-toggle title flips to "Switch to lane view (L)"
 //
 // We deliberately AVOID asserting which container element renders for the
 // modes — those are deeply internal to Canvas and we have separate unit
 // tests in Canvas's own suite for visual-mode diff. The toggle-button title
 // is the canonical user-facing surface that always tracks the current mode.
-describe('App - Layout Mode (lanes ⇄ mindmap ⇄ 3D corpus) persistence', () => {
+describe('App - Layout Mode (lanes ⇄ mindmap ⇄ thread view) persistence', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     document.body.classList.remove('ac-force-light', 'ac-force-dark');
@@ -2411,21 +2411,27 @@ describe('App - Layout Mode (lanes ⇄ mindmap ⇄ 3D corpus) persistence', () =
       mockVsCodeApi.getState.mockReturnValue({ layoutMode: 'mindmap' });
       render(<App />);
       await waitFor(() => {
-        expect(getToggleTitle()).toBe('Switch to 3D corpus (L)');
+        expect(getToggleTitle()).toBe('Switch to thread view (L)');
         expect(document.querySelector('.mindmap-mode-indicator')).toBeInTheDocument();
       });
     });
 
-    it('seeds "corpus3d" from vscode.getState() on first mount', async () => {
-      // corpus3d renders through Corpus3DView which replaces canvas-content.
+    it('seeds "thread" from vscode.getState() on first mount', async () => {
+      // thread renders through ThreadView which replaces canvas-content.
       // The robust observable here is JUST the toggle-button title flipping
       // to "Switch to lane view (L)" — that path always renders regardless
-      // of whether the underlying view is Corpus3D or lane grid.
-      mockVsCodeApi.getState.mockReturnValue({ layoutMode: 'corpus3d' });
+      // of whether the underlying view is Thread or lane grid.
+      mockVsCodeApi.getState.mockReturnValue({ layoutMode: 'thread' });
       render(<App />);
       await waitFor(() => {
         expect(getToggleTitle()).toBe('Switch to lane view (L)');
       });
+    });
+
+    it('opens the thread view for a saved 3D corpus mode (the view it replaced)', async () => {
+      mockVsCodeApi.getState.mockReturnValue({ layoutMode: 'corpus3d' });
+      render(<App />);
+      await waitFor(() => expect(getToggleTitle()).toBe('Switch to lane view (L)'));
     });
 
     it('falls back to "lanes" when persisted layoutMode is an unknown string', () => {
@@ -2454,7 +2460,7 @@ describe('App - Layout Mode (lanes ⇄ mindmap ⇄ 3D corpus) persistence', () =
       fireEvent.click(toggleBtn);
 
       await waitFor(() => {
-        expect(getToggleTitle()).toBe('Switch to 3D corpus (L)');
+        expect(getToggleTitle()).toBe('Switch to thread view (L)');
       });
 
       const writesWithLayout = mockVsCodeApi.setState.mock.calls
@@ -2465,14 +2471,14 @@ describe('App - Layout Mode (lanes ⇄ mindmap ⇄ 3D corpus) persistence', () =
       expect(last.layoutMode).toBe('mindmap');
     });
 
-    it('writes the new layoutMode to setState on the second toggle (mindmap→corpus3d)', async () => {
+    it('writes the new layoutMode to setState on the second toggle (mindmap→thread)', async () => {
       mockVsCodeApi.getState.mockReturnValue({});
       render(<App />);
       const toggleBtn = document.querySelector('.mindmap-toggle') as HTMLElement;
 
-      // Cycle once → mindmap, twice → corpus3d
+      // Cycle once → mindmap, twice → thread
       fireEvent.click(toggleBtn);
-      await waitFor(() => expect(getToggleTitle()).toBe('Switch to 3D corpus (L)'));
+      await waitFor(() => expect(getToggleTitle()).toBe('Switch to thread view (L)'));
       fireEvent.click(toggleBtn);
       await waitFor(() => expect(getToggleTitle()).toBe('Switch to lane view (L)'));
 
@@ -2480,7 +2486,7 @@ describe('App - Layout Mode (lanes ⇄ mindmap ⇄ 3D corpus) persistence', () =
         .map(c => c[0] as Record<string, unknown>)
         .filter(s => s && 'layoutMode' in s);
       const last = writesWithLayout[writesWithLayout.length - 1];
-      expect(last.layoutMode).toBe('corpus3d');
+      expect(last.layoutMode).toBe('thread');
     });
 
     it('cycles back to "lanes" on the third toggle', async () => {
@@ -2489,7 +2495,7 @@ describe('App - Layout Mode (lanes ⇄ mindmap ⇄ 3D corpus) persistence', () =
       const toggleBtn = document.querySelector('.mindmap-toggle') as HTMLElement;
 
       fireEvent.click(toggleBtn);
-      await waitFor(() => expect(getToggleTitle()).toBe('Switch to 3D corpus (L)'));
+      await waitFor(() => expect(getToggleTitle()).toBe('Switch to thread view (L)'));
       fireEvent.click(toggleBtn);
       await waitFor(() => expect(getToggleTitle()).toBe('Switch to lane view (L)'));
       fireEvent.click(toggleBtn);
@@ -2609,7 +2615,7 @@ describe('App - Layout Mode (lanes ⇄ mindmap ⇄ 3D corpus) persistence', () =
         canvasViewByMode: {
           lanes: { zoom: 1.4, pan: { x: 80, y: -40 } },
           mindmap: { zoom: 0.6, pan: { x: -200, y: 120 } },
-          corpus3d: { zoom: 1, pan: { x: 0, y: 0 } },
+          thread: { zoom: 1, pan: { x: 0, y: 0 } },
         },
       });
       // Same React-18 act()-flushed mount pattern as the echo-suppress
@@ -2716,7 +2722,7 @@ describe('App - Layout Mode (lanes ⇄ mindmap ⇄ 3D corpus) persistence', () =
 //      other modes' slots (the spread path preserves all keys).
 //   3. Legacy `{canvasView: {...}}` shape hydrates all three slots equally
 //      so the upgrade preserves the user's last view at every layout.
-describe('App - Per-mode canvas view isolation (lanes+mindmap+corpus3d)', () => {
+describe('App - Per-mode canvas view isolation (lanes+mindmap+thread)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     document.body.classList.remove('ac-force-light', 'ac-force-dark');
@@ -2737,7 +2743,7 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+corpus3d)', () => 
       canvasViewByMode: {
         lanes:      { zoom: 0.5, pan: { x: -300, y: 200 } },
         mindmap:    { zoom: 1.6, pan: { x: 100, y: -150 } },
-        corpus3d:   { zoom: 1.1, pan: { x: 25, y: -75 } },
+        thread:   { zoom: 1.1, pan: { x: 25, y: -75 } },
       },
     };
     mockVsCodeApi.getState.mockReturnValue(seed);
@@ -2762,29 +2768,29 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+corpus3d)', () => 
       canvasViewByMode: {
         lanes:      { zoom: 0.5, pan: { x: -300, y: 200 } },
         mindmap:    { zoom: 1.6, pan: { x: 100, y: -150 } },
-        corpus3d:   { zoom: 1.0, pan: { x: 0, y: 0 } },
+        thread:   { zoom: 1.0, pan: { x: 0, y: 0 } },
       },
     };
     mockVsCodeApi.getState.mockReturnValue(seed);
     await act(async () => { render(<App />); });
 
-    // Step 2: cycle lanes → mindmap → corpus3d → lanes via clicks. Track
+    // Step 2: cycle lanes → mindmap → thread → lanes via clicks. Track
     // each setState mutation keyed by which slot was touched.
     const toggleBtn = document.querySelector('.mindmap-toggle') as HTMLElement;
 
     fireEvent.click(toggleBtn); // lanes → mindmap
     await waitFor(() => {
       expect(document.querySelector('.mindmap-toggle')?.getAttribute('title'))
-        .toBe('Switch to 3D corpus (L)');
+        .toBe('Switch to thread view (L)');
     });
 
-    fireEvent.click(toggleBtn); // mindmap → corpus3d
+    fireEvent.click(toggleBtn); // mindmap → thread
     await waitFor(() => {
       expect(document.querySelector('.mindmap-toggle')?.getAttribute('title'))
         .toBe('Switch to lane view (L)');
     });
 
-    fireEvent.click(toggleBtn); // corpus3d → lanes
+    fireEvent.click(toggleBtn); // thread → lanes
     await waitFor(() => {
       expect(document.querySelector('.mindmap-toggle')?.getAttribute('title'))
         .toBe('Switch to mind map (L)');
@@ -2810,15 +2816,15 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+corpus3d)', () => 
       const v = bm?.mindmap;
       return v && !(v.zoom === 1.6 && v.pan.x === 100 && v.pan.y === -150);
     }).length;
-    const corpus3dMutations = writes.filter(s => {
-      const bm = s.canvasViewByMode as { corpus3d?: { zoom: number; pan: { x: number; y: number } } };
-      const v = bm?.corpus3d;
+    const threadMutations = writes.filter(s => {
+      const bm = s.canvasViewByMode as { thread?: { zoom: number; pan: { x: number; y: number } } };
+      const v = bm?.thread;
       return v && !(v.zoom === 1.0 && v.pan.x === 0 && v.pan.y === 0);
     }).length;
 
     expect(laneMutations).toBe(0);
     expect(mindmapMutations).toBe(0);
-    expect(corpus3dMutations).toBe(0);
+    expect(threadMutations).toBe(0);
   });
 
   it('legacy `canvasView` blob hydrates ALL three modes equally on first mount (upgrades preserve users’ last view)', async () => {
@@ -2845,12 +2851,12 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+corpus3d)', () => 
     await waitFor(() => {
       expect(document.querySelector('.mindmap-mode-indicator')).toBeInTheDocument();
     });
-    fireEvent.click(toggleBtn); // mindmap → corpus3d
+    fireEvent.click(toggleBtn); // mindmap → thread
     await waitFor(() => {
       expect(document.querySelector('.mindmap-toggle')?.getAttribute('title'))
         .toBe('Switch to lane view (L)');
     });
-    fireEvent.click(toggleBtn); // corpus3d → lanes
+    fireEvent.click(toggleBtn); // thread → lanes
     await waitFor(() => {
       expect(document.querySelector('.mindmap-toggle')?.getAttribute('title'))
         .toBe('Switch to mind map (L)');
@@ -2882,13 +2888,13 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+corpus3d)', () => 
     // switching modes NEVER triggers a write to the slot of the mode
     // we're leaving. Drive a wheel-zoom inside the lanes mode (which
     // SHOULD produce a write to the lanes slot) and then switch modes
-    // (which should NOT produce a write to the mindmap/corpus3d slots).
+    // (which should NOT produce a write to the mindmap/thread slots).
     mockVsCodeApi.getState.mockReturnValue({
       layoutMode: 'lanes',
       canvasViewByMode: {
         lanes:    { zoom: 0.7, pan: { x: -100, y: 60 } },
         mindmap:  { zoom: 1.4, pan: { x: 200, y: -80 } },
-        corpus3d: { zoom: 1.0, pan: { x: 0, y: 0 } },
+        thread: { zoom: 1.0, pan: { x: 0, y: 0 } },
       },
     });
     await act(async () => { render(<App />); });
@@ -2946,13 +2952,13 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+corpus3d)', () => 
     });
     expect(mindmapMutations).toEqual([]);
 
-    // And the corpus3d slot must still be (1.0, {0, 0}) — completely
+    // And the thread slot must still be (1.0, {0, 0}) — completely
     // untouched by the lanes-side wheel-zoom or the mode flip.
-    const corpus3dMutations = writesAfterFlip.filter(s => {
-      const bm = s.canvasViewByMode as { corpus3d?: { zoom: number; pan: { x: number; y: number } } };
-      const v = bm?.corpus3d;
+    const threadMutations = writesAfterFlip.filter(s => {
+      const bm = s.canvasViewByMode as { thread?: { zoom: number; pan: { x: number; y: number } } };
+      const v = bm?.thread;
       return v && !(v.zoom === 1.0 && v.pan.x === 0 && v.pan.y === 0);
     });
-    expect(corpus3dMutations).toEqual([]);
+    expect(threadMutations).toEqual([]);
   });
 });

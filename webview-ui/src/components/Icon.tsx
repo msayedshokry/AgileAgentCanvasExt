@@ -30,7 +30,7 @@ export type IconName =
   | 'crystal-ball'    // was 🔮
   | 'split'           // was 🔀
   | 'grid'            // lanes view — 2x2 grid of lane quadrants
-  | 'mindmap'         // mindmap view — central node + branches (reused for corpus3d)
+  | 'mindmap'         // mindmap view — central node + branches
   | 'chevron-down'    // was ▼
   | 'chevron-left'    // was ◀
   | 'chevron-right'   // was ▶
@@ -257,8 +257,6 @@ const paths: Record<IconName, JSX.Element> = {
   ),
   mindmap: (
     // Mindmap view: central node with 4 branches to satellite nodes.
-    // Reused for corpus3d mode — the 3D view is conceptually the same
-    // graph laid out in 3D space, so a separate icon would be redundant.
     <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" />
       <circle cx="4" cy="5" r="2" />

@@ -4,21 +4,13 @@
  * pinned headers and the "Other artifacts" group.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, screen, within } from '@testing-library/react';
+import { render, fireEvent, screen, within, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { Canvas } from './Canvas';
 import type { Artifact } from '../types';
 
-vi.mock('html2canvas', () => ({ default: vi.fn() }));
-// The 3D view is WebGL; the mock exposes what Canvas wires into it.
-vi.mock('./Corpus3DView', () => ({
-  Corpus3DView: (p: { problemsOnly?: boolean; onToggleProblems?: () => void; problemIds?: Set<string> | null }) => (
-    <div data-testid="corpus3d" className="corpus-3d-canvas-host">
-      <canvas width={8} height={6} />
-      <button type="button" onClick={p.onToggleProblems}>corpus problems</button>
-      <span data-testid="corpus-problem-ids">{p.problemIds ? [...p.problemIds].sort().join(',') : 'off'}</span>
-    </div>
-  ),
+vi.mock('html2canvas', () => ({
+  default: vi.fn(async () => ({ toDataURL: () => 'data:image/png;base64,AAAA' })),
 }));
 
 // In-memory webview state + message spy (folds persist through vscode.setState).
@@ -64,7 +56,7 @@ interface HarnessProps {
   onUpdate?: (id: string, updates: Partial<Artifact>) => void;
   onRefineWithAI?: (a: Artifact) => void;
   onElicit?: (a: Artifact) => void;
-  mode?: 'mindmap' | 'corpus3d';
+  mode?: 'mindmap' | 'thread';
   initialSelected?: string | null;
   screenshotTrigger?: number;
   onScreenshotReady?: (dataUrl: string, format: 'png' | 'pdf') => void;
@@ -279,11 +271,11 @@ describe('Canvas mind map', () => {
     expect(card('S-1')).toBeNull();
   });
 
-  it('hides the 2D zoom controls and shows 3D key hints in the corpus', () => {
-    render(<Harness mode="corpus3d" />);
+  it('hides the 2D zoom controls and shows thread hints in the thread view', () => {
+    render(<Harness mode="thread" />);
     expect(screen.queryByText('Reset')).toBeNull();
     expect(screen.queryByText(/\d+%/)).toBeNull();
-    expect(screen.getByText('Rotate')).toBeInTheDocument();
+    expect(screen.getByText('Follow a card')).toBeInTheDocument();
   });
 
   it('shows tests, code, UX and Next Up on cards', () => {
@@ -375,27 +367,30 @@ describe('Canvas mind map', () => {
     expect(document.querySelectorAll('.dependency-arrows path[stroke-dasharray]').length).toBeGreaterThan(0);
   });
 
-  it('shares Problems only with the 3D view', () => {
-    const items = artifacts.map(a => (a.id === 'S-2' ? { ...a, status: 'blocked' as const } : a));
-    render(<Harness items={items} mode="corpus3d" />);
-    expect(screen.getByTestId('corpus-problem-ids')).toHaveTextContent('off');
-    fireEvent.click(screen.getByRole('button', { name: 'corpus problems' }));
-    expect(screen.getByTestId('corpus-problem-ids')).toHaveTextContent('E-1,FR-1,S-2,prd');
+  it('opens on the project home and follows a card into its thread', () => {
+    render(<Harness mode="thread" />);
+    expect(screen.getByRole('article', { name: 'Project overview' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /E-1/ }));
+    expect(screen.getByRole('article', { name: 'Thread for E-1' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Project' }));
+    expect(screen.getByRole('article', { name: 'Project overview' })).toBeInTheDocument();
   });
 
-  it('walks the hierarchy with arrow keys in the 3D view', () => {
+  it('re-centres the thread on a related card and opens the card', () => {
     const onOpenDetail = vi.fn();
-    render(<Harness mode="corpus3d" initialSelected="E-1" onOpenDetail={onOpenDetail} />);
-    fireEvent.keyDown(canvas(), { key: 'ArrowLeft' });
-    fireEvent.keyDown(canvas(), { key: 'Enter' });
-    expect(onOpenDetail).toHaveBeenCalledWith('FR-1');
+    render(<Harness mode="thread" initialSelected="E-1" onOpenDetail={onOpenDetail} />);
+    fireEvent.click(screen.getByRole('button', { name: /S-2/ }));
+    expect(screen.getByRole('article', { name: 'Thread for S-2' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open card' }));
+    expect(onOpenDetail).toHaveBeenCalledWith('S-2');
   });
 
-  it('exports a screenshot of the 3D view', () => {
+  it('exports a screenshot of the thread view', async () => {
+
     const onScreenshotReady = vi.fn();
-    const { rerender } = render(<Harness mode="corpus3d" screenshotTrigger={0} onScreenshotReady={onScreenshotReady} />);
-    rerender(<Harness mode="corpus3d" screenshotTrigger={1} onScreenshotReady={onScreenshotReady} />);
-    expect(onScreenshotReady).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/png/), 'png');
+    const { rerender } = render(<Harness mode="thread" screenshotTrigger={0} onScreenshotReady={onScreenshotReady} />);
+    rerender(<Harness mode="thread" screenshotTrigger={1} onScreenshotReady={onScreenshotReady} />);
+    await waitFor(() => expect(onScreenshotReady).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/png/), 'png'));
   });
 
   it('moves an epic under the requirement it is dropped on, and undoes the move', () => {
@@ -450,14 +445,6 @@ describe('Canvas mind map', () => {
     />);
     fireEvent.click(screen.getByRole('button', { name: /^Tests: 1 passed/ }));
     expect(vscodeMock.api.postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-9', signal: 'tests' });
-  });
-
-  it('hides folded cards in the 3D graph and offers the same fold controls there', () => {
-    render(<Harness mode="corpus3d" />);
-    expect(document.querySelector('.corpus-mode-indicator')).toHaveTextContent('7 cards');
-    fireEvent.click(screen.getByRole('button', { name: 'Fold all' }));
-    // Only the roots stay: the PRD and the parentless research note.
-    expect(document.querySelector('.corpus-mode-indicator')).toHaveTextContent('2 cards · 5 folded');
   });
 });
 

@@ -35,7 +35,7 @@ describe('attachCardSignals', () => {
 
   it('rolls up test results onto the cards the test cases cover', () => {
     const out = byId(attachCardSignals(cards, index, {}, []));
-    expect(out.get('S-1.1')!.tests).toEqual({ passed: 1, failed: 1, total: 2 });
+    expect(out.get('S-1.1')!.tests).toEqual({ passed: 1, failed: 1, total: 2, failing: [{ id: 'TC-2', title: 'Order bad card' }] });
     expect(out.get('FR-2')!.tests).toEqual({ passed: 0, failed: 0, total: 1 });
     expect(out.get('S-1.2')!.tests).toBeUndefined();
   });
@@ -43,8 +43,8 @@ describe('attachCardSignals', () => {
   it('counts code files from the dev record and from commits naming the story', () => {
     const commits: CommitInfo[] = [{ sha: 'a1', message: 'S-1.2: refunds', files: ['src/refund.ts'] }];
     const out = byId(attachCardSignals(cards, index, { commits }, []));
-    expect(out.get('S-1.1')!.code).toEqual({ files: 2 });
-    expect(out.get('S-1.2')!.code).toEqual({ files: 1 });
+    expect(out.get('S-1.1')!.code).toEqual({ files: 2, commits: 0 });
+    expect(out.get('S-1.2')!.code).toEqual({ files: 1, commits: 1 });
     expect(out.get('FR-1')!.code).toBeUndefined();
   });
 

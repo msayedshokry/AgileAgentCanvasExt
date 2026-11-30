@@ -10,15 +10,14 @@
 - **Flaky tests.** Test cases keep their last 10 runs; `flaky-test-case` flags a result that flipped twice in the last 5.
 - **Draft tests for criteria** from the quick fix and `agileagentcanvas_apply_fix`.
 
-### Feature: Mind map and 3D graph show the process
+### Feature: Mind map and thread view show the process
 
 - **Mind map as a hierarchy.** One column per level (brief → vision → PRD → requirements → epics → stories → tasks), parents centred on their children. Fold any branch, or use **Fold all**, **Unfold all** and **Show to** (requirements, epics or stories); folds are kept across reloads. Large projects open with epics folded.
-- **Status at a glance.** Cards show story progress, test results, code files, UX coverage, validation gaps and their **Next up** step. **Problems only** keeps blocked or failed cards, gaps and failing tests with their parents; it applies to the 3D graph too.
+- **Status at a glance.** Cards show story progress, test results, code files, UX coverage, validation gaps and their **Next up** step. **Problems only** keeps blocked or failed cards, gaps and failing tests with their parents.
 - **Chips you can click, on every card.** Lane cards now show the same chips. **Next** starts the Next Up step, tests list the covering test cases (failing first), code opens one of the story's files, and UX opens the journey or wireframe. Code links refresh as soon as you commit or switch branches.
 - **Work from the map.** Hover a card for details, docs, Refine with AI and Elicit, or press `R`, `E`, `D`. Click a selected card's title to rename it. Drag a story onto another epic, or an epic onto another requirement, to move it; **Undo move** (`Ctrl`/`Cmd`+`Z`) puts it back. `Ctrl`/`Cmd`+click picks several cards to move, fold, set the status of, or delete together (deleting asks first).
-- **One set of view controls.** The 3D graph hides folded cards and has the same **Fold all**, **Show to** and **Problems only** bar; its legend filter and camera are kept when you switch views and come back.
 - **Keyboard and screen readers.** With a card selected, arrow keys walk the tree, `Space` folds and `Enter` opens; the map is announced as a tree.
-- **3D graph that reads.** Nodes run left to right by level, with status rings, `!` badges for gaps, and grey, amber and blue links for parents, dependencies and traces. Legend entries filter the scene (phase, status, gaps, Next up, failing tests). Click selects, double-click opens, arrow keys move the selection; it follows edits live, follows the light theme, and exports with **Export screenshot**.
+- **Thread view replaces the 3D graph.** The third view (`L`) tells one card's story on a page: its path from the brief, why it exists, what it's made of, what it depends on and blocks, what it traces to, proof (acceptance criteria, progress, tests with failing ones named, code and commits, UX), what needs attention, and its Next Up step with **Start**. Every name re-centres the thread; tiles open the tests, code, UX or the card's file. With nothing selected it shows the project: epics with progress, the biggest gaps and the next steps. The 3D graph, and the three.js and 3d-force-graph libraries it needed, are gone; a saved 3D view opens as the thread view.
 
 ### Feature: Finer, fresher checks
 

@@ -8,16 +8,13 @@ import type { MindmapColumn, MindmapGroup } from './mindmap-layout';
 import { MindmapHeaders, PinnedMindmapHeaders, headersArePinned } from './MindmapHeaders';
 import { useMindmapInteraction } from './useMindmapInteraction';
 import { fitMindmapView } from './mindmap-fit';
-import { computeMindmap } from './mindmap-layout';
-import { problemBranches, treeMove, type TreeKey } from './mindmap-nav';
 import { MindmapToolbar, PickedActions } from './MindmapToolbar';
 import { MindmapCard, mindmapNodeDomId } from './MindmapCard';
-import { Corpus3DView, type CorpusCamera } from './Corpus3DView';
-import { EMPTY_LEGEND_FILTER, type LegendFilter } from './corpus-graph';
+import { ThreadView } from './thread/ThreadView';
 import html2canvas from 'html2canvas';
 import { useEvent } from '../agentic-kanban/useEvent';
 
-export type LayoutMode = 'lanes' | 'mindmap' | 'corpus3d';
+export type LayoutMode = 'lanes' | 'mindmap' | 'thread';
 
 
 interface CanvasProps {
@@ -56,7 +53,7 @@ interface CanvasProps {
    * Initial zoom + pan restored from persistent storage (vscode.setState).
    * Used as the seed for the first render only; subsequent pan/zoom changes
    * are reported back via {@link onCanvasViewChange} so they survive
-   * layout-mode switches (lanes ↔ mindmap ↔ 3D corpus).
+   * layout-mode switches (lanes ↔ mindmap ↔ thread).
    */
   initialCanvasView?: { zoom: number; pan: { x: number; y: number } };
   /**
@@ -78,7 +75,7 @@ interface CanvasProps {
   /**
    * Initial layout mode restored from persistent storage (vscode.setState).
    * Used as the seed for first render only; subsequent layout-mode toggles
-   * (lanes ↔ mindmap ↔ 3D corpus) are reported back via {@link onLayoutModeChange}
+   * (lanes ↔ mindmap ↔ thread) are reported back via {@link onLayoutModeChange}
    * so the user's last layout choice survives reload and tab-switch.
    */
   initialLayoutMode?: LayoutMode;
@@ -217,8 +214,8 @@ const EMPTY_COLUMNS: MindmapColumn[] = [];
 const EMPTY_GROUPS: MindmapGroup[] = [];
 /** "1 node", "3 nodes". */
 const countOf = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-/** 2D-only keys that do nothing useful in the 3D corpus. */
-const CORPUS_IGNORED_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '=', '-', '0', 'm', 'M']);
+/** Canvas pan/zoom/minimap keys: the thread page scrolls natively instead. */
+const THREAD_IGNORED_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '=', '-', '0', 'm', 'M']);
 /** Below this zoom, mind-map cards drop detail and enlarge their titles. */
 const MINDMAP_FAR_ZOOM = 0.6;
 const viewKey = (zoom: number, pan: { x: number; y: number }): string =>
@@ -343,25 +340,14 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     if (trigger === prevTriggerRef.current) return;
     prevTriggerRef.current = trigger;
 
-    // 3D corpus: the scene is one WebGL canvas (kept readable with
-    // preserveDrawingBuffer); flatten it onto the editor background.
-    if (layoutMode === 'corpus3d') {
-      if (!onScreenshotReady) return;
-      const gl = canvasRef.current?.querySelector('.corpus-3d-canvas-host canvas') as HTMLCanvasElement | null;
-      try {
-        if (!gl) throw new Error('The 3D view is still loading.');
-        const out = document.createElement('canvas');
-        out.width = gl.width;
-        out.height = gl.height;
-        const ctx = out.getContext('2d');
-        if (!ctx) throw new Error('Canvas 2D context unavailable.');
-        ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--vscode-editor-background').trim() || '#1e1e1e';
-        ctx.fillRect(0, 0, out.width, out.height);
-        ctx.drawImage(gl, 0, 0);
-        onScreenshotReady(out.toDataURL('image/png', 1.0), screenshotFormat ?? 'png');
-      } catch (err) {
-        onScreenshotError?.(`Could not capture the 3D view: ${err instanceof Error ? err.message : String(err)}`);
-      }
+    // Thread view: an HTML page, captured as it is.
+    if (layoutMode === 'thread') {
+      const page = canvasRef.current?.querySelector('.thread-page') as HTMLElement | null;
+      if (!page || !onScreenshotReady) return;
+      const bg = getComputedStyle(document.body).getPropertyValue('--vscode-editor-background').trim() || '#1e1e1e';
+      html2canvas(page, { backgroundColor: bg, scale: 2, logging: false })
+        .then(c => onScreenshotReady(c.toDataURL('image/png', 1.0), screenshotFormat ?? 'png'))
+        .catch(err => onScreenshotError?.(`Could not capture the thread view: ${err instanceof Error ? err.message : String(err)}`));
       return;
     }
 
@@ -1390,8 +1376,8 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
 
   // Handle mouse wheel for zooming
   const handleWheel = useCallback((e: React.WheelEvent) => {
-    // The 3D corpus owns its own camera; don't move the hidden 2D canvas.
-    if (layoutMode === 'corpus3d') return;
+    // The thread page scrolls natively; don't pan the hidden 2D canvas.
+    if (layoutMode === 'thread') return;
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       
@@ -1481,24 +1467,8 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     // Mind map: arrows walk the tree while a card is selected.
     if (layoutMode === 'mindmap' && mindmapUi.handleKey(e)) return;
-    // 3D corpus owns its camera: 2D pan/zoom/minimap keys would only move the hidden canvas.
-    if (layoutMode === 'corpus3d') {
-      // Arrow keys walk the hierarchy here too (no folds); Enter opens.
-      if (selectedId && corpusTree?.info.has(selectedId)) {
-        if (e.key.startsWith('Arrow')) {
-          e.preventDefault();
-          const next = treeMove(selectedId, e.key as TreeKey, corpusTree).select;
-          if (next) onSelect(next);
-          return;
-        }
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          onOpenDetail(selectedId);
-          return;
-        }
-      }
-      if (CORPUS_IGNORED_KEYS.has(e.key)) return;
-    }
+    // Thread page: arrows and +/- scroll the page natively; don't move the hidden canvas.
+    if (layoutMode === 'thread' && THREAD_IGNORED_KEYS.has(e.key)) return;
 
     const PAN_STEP = 60;
     switch (e.key) {
@@ -1552,13 +1522,13 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
       case 'l':
       case 'L':
         e.preventDefault();
-        // Cycle: lanes → mindmap → corpus3d → lanes.
+        // Cycle: lanes → mindmap → thread → lanes.
         // Pan + zoom are deliberately preserved across the swap (canvas
         // view is persisted via vscode.setState) so the user returns to
         // the same board position after toggling. To reset, press `0`.
         setLayoutMode(m => {
           if (m === 'lanes') return 'mindmap';
-          if (m === 'mindmap') return 'corpus3d';
+          if (m === 'mindmap') return 'thread';
           return 'lanes';
         });
         break;
@@ -1776,7 +1746,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
 
   // When in mindmap mode, recompute positions using the tree layout engine.
   // In lanes mode, pass through displayArtifacts unchanged.
-  // The mind map and 3D corpus show every artifact (the lanes' expand/collapse
+  // The mind map and thread view show every artifact (the lanes' expand/collapse
   // and lane hiding don't apply there), but honour focus mode and filters.
   const mindmapSource = useMemo(() => {
     if (layoutMode === 'lanes') return displayArtifacts;
@@ -1799,27 +1769,6 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     setPan,
     viewport: viewportSize,
   });
-  // "Problems only" is shared: the mind map prunes to problem paths, the
-  // 3D corpus fades everything else.
-  const problemIds = useMemo(
-    () => (mindmapUi.problemsOnly && layoutMode === 'corpus3d'
-      ? new Set(problemBranches(mindmapSource).map(a => a.id))
-      : null),
-    [mindmapUi.problemsOnly, layoutMode, mindmapSource],
-  );
-  // The 3D graph follows the mind map's folds: folded-away cards are hidden
-  // there too, and keyboard moves walk the same (folded) tree.
-  const corpusTree = useMemo(
-    () => (layoutMode === 'corpus3d' ? computeMindmap(mindmapSource, { collapsed: mindmapUi.folds }) : null),
-    [layoutMode, mindmapSource, mindmapUi.folds],
-  );
-  const corpusArtifacts = useMemo(
-    () => (corpusTree ? mindmapSource.filter(a => corpusTree.info.get(a.id)?.visible !== false) : mindmapSource),
-    [corpusTree, mindmapSource],
-  );
-  // Kept here (Canvas stays mounted) so they survive switching views.
-  const [corpusLegend, setCorpusLegend] = useState<LegendFilter>(EMPTY_LEGEND_FILTER);
-  const corpusCameraRef = useRef<CorpusCamera | null>(null);
   const mindmap = mindmapUi.layout;
   const finalArtifacts = mindmap ? mindmap.nodes : displayArtifacts;
   const mindmapColumns = mindmap?.columns ?? EMPTY_COLUMNS;
@@ -1966,21 +1915,12 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
       onDoubleClick={handleCanvasDoubleClick}
       onContextMenu={handleContextMenu}
     >
-      {layoutMode === 'corpus3d' ? (
-        <Corpus3DView
-          artifacts={corpusArtifacts}
+      {layoutMode === 'thread' ? (
+        <ThreadView
+          artifacts={mindmapSource}
+          selectedId={selectedId}
           onSelect={onSelect}
           onOpenDetail={onOpenDetail}
-          selectedId={selectedId}
-          searchMatchIds={effectiveSearchMatchIds}
-          centerOnId={centerOnId}
-          problemIds={problemIds}
-          problemsOnly={mindmapUi.problemsOnly}
-          onToggleProblems={() => mindmapUi.setProblemsOnly(!mindmapUi.problemsOnly)}
-          legend={corpusLegend}
-          onLegendChange={setCorpusLegend}
-          initialCamera={corpusCameraRef.current}
-          onCameraChange={camera => { corpusCameraRef.current = camera; }}
         />
       ) : (
       <div
@@ -2245,7 +2185,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
       {/* ── End canvas content ── */}
       
       {/* Interactive minimap for spatial navigation */}
-      {showMinimap && layoutMode !== 'corpus3d' && (
+      {showMinimap && layoutMode !== 'thread' && (
         <Minimap
           artifacts={layoutMode === 'mindmap' ? finalArtifacts : artifacts}
           visibleArtifacts={layoutMode === 'mindmap' ? finalArtifacts : visibleArtifacts}
@@ -2274,17 +2214,6 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
 
       {/* Actions for the mind map's Ctrl/Cmd-click selection */}
       {layoutMode === 'mindmap' && <PickedActions ui={mindmapUi} />}
-
-      {/* 3D mode bar: the same fold / level / problems controls as the mind map */}
-      {layoutMode === 'corpus3d' && (
-        <div className="corpus-mode-indicator">
-          <span className="mindmap-mode-label">3D Graph</span>
-          <span className="mindmap-mode-count" role="status">
-            {countOf(corpusArtifacts.length, 'card')}{mindmapSource.length > corpusArtifacts.length ? ` · ${mindmapSource.length - corpusArtifacts.length} folded` : ''}
-          </span>
-          <MindmapToolbar ui={mindmapUi} />
-        </div>
-      )}
 
       {/* Mind-map mode indicator */}
       {layoutMode === 'mindmap' && (
@@ -2380,7 +2309,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
 
       {/* Zoom controls */}
       <div className="zoom-controls">
-        {layoutMode !== 'corpus3d' && (<>
+        {layoutMode !== 'thread' && (<>
         <button onClick={() => setZoom(z => Math.min(2, z * 1.2))}>+</button>
         <span>{Math.round(zoom * 100)}%</span>
         <button onClick={() => setZoom(z => Math.max(0.25, z * 0.8))}>−</button>
@@ -2389,26 +2318,26 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
           className={`mindmap-toggle ${layoutMode !== 'lanes' ? 'active' : ''}`}
           title={
             layoutMode === 'lanes' ? 'Switch to mind map (L)' :
-            layoutMode === 'mindmap' ? 'Switch to 3D corpus (L)' :
+            layoutMode === 'mindmap' ? 'Switch to thread view (L)' :
             'Switch to lane view (L)'
           }
           onClick={() => {
             // Persist (zoom, pan) across layout-mode switches:
-            // cycling into another view (mindmap / corpus3d / lanes) deliberately
+            // cycling into another view (mindmap / thread / lanes) deliberately
             // keeps the user's position on the board.  The seeded initial state
             // recomputes from `vscode.getState` whenever Canvas remounts, so a
             // navigation remount (e.g. from another webview surface) restores
             // the same view.  Press `0` to reset view explicitly.
             setLayoutMode(m => {
               if (m === 'lanes') return 'mindmap';
-              if (m === 'mindmap') return 'corpus3d';
+              if (m === 'mindmap') return 'thread';
               return 'lanes';
             });
           }}
         >
           <Icon name="split" size={14} />
         </button>
-        {layoutMode !== 'corpus3d' && (<>
+        {layoutMode !== 'thread' && (<>
         <button
           className="minimap-toggle"
           title={showMinimap ? 'Hide minimap' : 'Show minimap'}
@@ -2432,20 +2361,15 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
           <span className="canvas-hint-icon">&#9000;</span>
           {!showHint && <span className="canvas-hint-label">Keys</span>}
         </button>
-        {showHint && layoutMode === 'corpus3d' && (
+        {showHint && layoutMode === 'thread' && (
           <div className="canvas-hint-items">
-            <span className="canvas-hint-item"><kbd>Drag</kbd> Rotate</span>
-            <span className="canvas-hint-item"><kbd>Right-drag</kbd> Pan</span>
-            <span className="canvas-hint-item"><kbd>Scroll</kbd> Zoom</span>
-            <span className="canvas-hint-item"><kbd>Click</kbd> Select</span>
-            <span className="canvas-hint-item"><kbd>Double-click</kbd> Open</span>
-            <span className="canvas-hint-item"><kbd>Arrows</kbd> Move selection</span>
+            <span className="canvas-hint-item"><kbd>Click</kbd> Follow a card</span>
+            <span className="canvas-hint-item"><kbd>Esc</kbd> Project overview</span>
             <span className="canvas-hint-item"><kbd>L</kbd> Lanes</span>
             <span className="canvas-hint-item"><kbd>/</kbd> Search</span>
-            <span className="canvas-hint-item"><kbd>Esc</kbd> Deselect</span>
           </div>
         )}
-        {showHint && layoutMode !== 'corpus3d' && (
+        {showHint && layoutMode !== 'thread' && (
           <div className="canvas-hint-items">
             <span className="canvas-hint-item"><kbd>Drag</kbd> Pan</span>
             <span className="canvas-hint-item"><kbd>Scroll</kbd> Pan</span>
@@ -2461,7 +2385,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
             <span className="canvas-hint-item"><kbd>M</kbd> Minimap</span>
             <span className="canvas-hint-item"><kbd>F</kbd> Focus</span>
             <span className="canvas-hint-item"><kbd>T</kbd> Filters</span>
-            <span className="canvas-hint-item"><kbd>L</kbd> {layoutMode === 'lanes' ? 'Mind Map' : layoutMode === 'mindmap' ? '3D Corpus' : 'Lanes'}</span>
+            <span className="canvas-hint-item"><kbd>L</kbd> {layoutMode === 'lanes' ? 'Mind Map' : layoutMode === 'mindmap' ? 'Thread' : 'Lanes'}</span>
             <span className="canvas-hint-item"><kbd>/</kbd> Search</span>
             <span className="canvas-hint-item"><kbd>Esc</kbd> {focusMode ? 'Exit focus' : showFilterBar ? 'Close filters' : 'Deselect'}</span>
           </div>

@@ -19,7 +19,7 @@ import type { OutputUriGetter } from './artifact-files';
 import { localProjectFolder } from './vscode-config';
 import { latestNextUpRows } from './next-up-latest';
 
-export type CardSignal = 'tests' | 'code' | 'ux' | 'next-up';
+export type CardSignal = 'tests' | 'code' | 'ux' | 'next-up' | 'source';
 export const CARD_SIGNAL_COMMAND = 'agileagentcanvas.cardSignal';
 
 export interface SignalItem { label: string; description: string; target: string }
@@ -89,6 +89,9 @@ export function registerCardSignalActions(context: vscode.ExtensionContext, stor
           }
         });
       }
+      case 'source':
+        // Open the card's own JSON at its id (thread view: a gap or a test case).
+        return reveal(id);
       case 'next-up': {
         const row = [...latestNextUpRows()].sort((a, b) => a.rank - b.rank).find(r => r.id === id);
         if (!row) {

@@ -226,7 +226,7 @@ function App() {
   });
 
   // ── Canvas view (zoom + pan) persistence — PER LAYOUT MODE ───────────────
-  // Each of `lanes | mindmap | corpus3d` remembers its own view so panning
+  // Each of `lanes | mindmap | thread` remembers its own view so panning
   // the mindmap doesn't clobber the lanes view (and vice versa). Storage
   // shape is `canvasViewByMode: Record<LayoutMode, {zoom, pan}>`.
   //
@@ -261,13 +261,13 @@ function App() {
       return {
         lanes: slot('lanes'),
         mindmap: slot('mindmap'),
-        corpus3d: slot('corpus3d'),
+        thread: slot('thread'),
       };
     } catch (_) { /* ignore */ }
     return {
       lanes: makeDefaultView(),
       mindmap: makeDefaultView(),
-      corpus3d: makeDefaultView(),
+      thread: makeDefaultView(),
     };
   });
 
@@ -333,7 +333,7 @@ function App() {
     }, 150);
   });
 
-  // ── Layout mode (lanes ⇄ mindmap ⇄ 3D corpus) persistence ────────────────
+  // ── Layout mode (lanes ⇄ mindmap ⇄ thread) persistence ────────────────
   // Mirrors the canvasView pattern above: lazy-seed from vscode.getState on
   // first mount, then write back on every user toggle. Layout flips are
   // discrete user actions (keyboard 'L' or the canvas toggle button), not
@@ -341,10 +341,12 @@ function App() {
   // warranted and would only complicate the "last choice wins" contract.
   // Validation guards against stale / corrupted persisted values being
   // promoted to an unknown LayoutMode.
-  const VALID_LAYOUT_MODES: ReadonlyArray<LayoutMode> = ['lanes', 'mindmap', 'corpus3d'];
+  const VALID_LAYOUT_MODES: ReadonlyArray<LayoutMode> = ['lanes', 'mindmap', 'thread'];
   const [layoutMode, setLayoutMode] = useState<LayoutMode>(() => {
     try {
       const saved = (vscode.getState() as Record<string, unknown> | undefined)?.layoutMode;
+      // The 3D corpus view became the thread view.
+      if (saved === 'corpus3d') return 'thread';
       if (typeof saved === 'string' && (VALID_LAYOUT_MODES as readonly string[]).includes(saved)) {
         return saved as LayoutMode;
       }

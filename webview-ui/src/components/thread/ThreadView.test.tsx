@@ -1,0 +1,99 @@
+/**
+ * ThreadView: the project home, a card's thread, and the actions it sends.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { ThreadView } from './ThreadView';
+import type { Artifact } from '../../types';
+
+const postMessage = vi.hoisted(() => vi.fn());
+vi.mock('../../vscodeApi', () => ({ vscode: { postMessage, getState: () => ({}), setState: () => undefined } }));
+
+function art(id: string, type: Artifact['type'], parentId?: string, extra: Partial<Artifact> = {}): Artifact {
+  return {
+    id, type, title: `Title ${id}`, parentId, description: '', status: 'draft',
+    position: { x: 0, y: 0 }, size: { width: 0, height: 0 }, dependencies: [], metadata: {},
+    ...extra,
+  };
+}
+
+const items: Artifact[] = [
+  art('vision', 'vision', undefined, { title: 'TaskFlow', description: 'Help teams stay in flow.' }),
+  art('E-1', 'epic', 'vision', { status: 'in-progress' }),
+  art('S-1', 'story', 'E-1', { status: 'done' }),
+  art('S-2', 'story', 'E-1', {
+    status: 'in-progress',
+    dependencies: ['S-1'],
+    tests: { passed: 2, failed: 1, total: 3, failing: [{ id: 'TC-7', title: 'Drag reorders' }] },
+    code: { files: 4, commits: 2 },
+    validation: { errors: 0, warnings: 1, messages: ['AC-3 has no test case'] },
+    nextUp: { rank: 1, step: 'fix', role: 'developer' },
+  }),
+];
+
+beforeEach(() => postMessage.mockClear());
+
+describe('ThreadView — project home', () => {
+  it('introduces the project and lists next steps, gaps and epics', () => {
+    render(<ThreadView artifacts={items} selectedId={null} onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    const home = screen.getByRole('article', { name: 'Project overview' });
+    expect(within(home).getByRole('heading', { name: 'TaskFlow' })).toBeInTheDocument();
+    expect(within(home).getByText('Help teams stay in flow.')).toBeInTheDocument();
+    expect(within(home).getByText('AC-3 has no test case')).toBeInTheDocument();
+    expect(within(home).getByRole('button', { name: /E-1/ })).toBeInTheDocument();
+  });
+
+  it('starts a next step through the extension', () => {
+    render(<ThreadView artifacts={items} selectedId={null} onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'next-up' });
+  });
+
+  it('shows the home for an unknown selection', () => {
+    render(<ThreadView artifacts={items} selectedId="gone" onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    expect(screen.getByRole('article', { name: 'Project overview' })).toBeInTheDocument();
+  });
+});
+
+describe('ThreadView — a card', () => {
+  const renderS2 = (onSelect = vi.fn(), onOpenDetail = vi.fn()) =>
+    render(<ThreadView artifacts={items} selectedId="S-2" onSelect={onSelect} onOpenDetail={onOpenDetail} />);
+
+  it('shows where the card sits and walks back up the path', () => {
+    const onSelect = vi.fn();
+    renderS2(onSelect);
+    const path = screen.getByRole('navigation', { name: 'Where this card sits' });
+    fireEvent.click(within(path).getByRole('button', { name: 'E-1' }));
+    expect(onSelect).toHaveBeenCalledWith('E-1');
+    fireEvent.click(within(path).getByRole('button', { name: 'Project' }));
+    expect(onSelect).toHaveBeenCalledWith(null);
+  });
+
+  it('shows proof tiles that act on the card', () => {
+    renderS2();
+    fireEvent.click(screen.getByRole('button', { name: /Tests\s*1 failing/ }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'tests' });
+    fireEvent.click(screen.getByRole('button', { name: /Code\s*4 files/ }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'code' });
+  });
+
+  it('lists failing tests and gaps under Needs attention', () => {
+    renderS2();
+    fireEvent.click(screen.getByRole('button', { name: /TC-7 fails: Drag reorders/ }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'tests' });
+    fireEvent.click(screen.getByRole('button', { name: /AC-3 has no test case/ }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'source' });
+  });
+
+  it('follows a dependency, opens the card and starts its next step', () => {
+    const onSelect = vi.fn();
+    const onOpenDetail = vi.fn();
+    renderS2(onSelect, onOpenDetail);
+    fireEvent.click(screen.getByRole('button', { name: /S-1/ }));
+    expect(onSelect).toHaveBeenCalledWith('S-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Open card' }));
+    expect(onOpenDetail).toHaveBeenCalledWith('S-2');
+    fireEvent.click(screen.getByRole('button', { name: 'Start fix' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'next-up' });
+  });
+});
