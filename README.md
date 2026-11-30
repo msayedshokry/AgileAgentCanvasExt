@@ -130,7 +130,9 @@ Canvas buttons (Refine, Develop, Break down …) open the `@agileagentcanvas` ch
 
 A deterministic check of the whole artifact graph (requirements, epics, stories, test cases, architecture decisions, use cases, risks), with no LLM involved. **Errors** mean the model is inconsistent: two epics or stories share an id, a reference points to something that does not exist, or a status is impossible (a committed story under a draft epic, a started story whose blocker is not done). **Warnings** are gaps to fill: requirements no test case verifies, requirements whose tests have not passed yet, failing test cases, requirements no epic or story implements, epics without stories, stories without acceptance criteria, test cases linked to nothing, done stories that list no changed files, and listed files that are not in the workspace. Every finding comes with a hint saying how to fix it.
 
-Stories link to code through the files their dev record lists (`devAgentRecord.filesModified`), so a trace runs from a requirement down to the files that implement it. Architecture decisions link to the requirements they address through `relatedRequirements`; turn on `nfr-without-decision` to flag non-functional requirements no decision addresses.
+Stories link to code through the files their dev record lists (`devAgentRecord.filesModified`) and the files changed by git commits whose message names the story (`S-1.2: add refunds`; `agileagentcanvas.validation.gitLinks`). A trace runs from a requirement down to those files, and `aac trace src/order.ts` goes the other way: the stories and requirements a file implements.
+
+Test results come from real runs: **Import Test Results** reads JUnit XML (vitest, jest, pytest, JUnit and most other runners write it), and `agileagentcanvas.validation.testResults` names reports to re-import after every run. A test case is matched when its id appears in a test's name or class name. In CI, `aac validate --results junit.xml` counts a report for that run without changing any files. Architecture decisions link to the requirements they address through `relatedRequirements`; turn on `nfr-without-decision` to flag non-functional requirements no decision addresses.
 
 Each rule's severity is a setting, `agileagentcanvas.validation.rules`: for example `{ "unverified-requirement": "error" }` makes an untested requirement block commits, and `"off"` silences a rule. The git hook uses exactly the severities VS Code does, user settings included. The CLI run by hand reads the workspace's `.vscode/settings.json`.
 
@@ -138,8 +140,8 @@ The same engine runs everywhere:
 
 | Where | How |
 |---|---|
-| **Problems panel** | Findings on the artifact's line, refreshed as artifacts change. Quick fixes remove a broken reference or create a draft test case for an untested requirement |
-| **Next Up view** | The sidebar's queue of what the process says to do next, grouped by step; filter by role, click to open the artifact |
+| **Problems panel** | Findings on the artifact's line, refreshed as artifacts change. Quick fixes remove a broken reference, drop a missing file from a story, move a story back to a status it may have, or create a draft test case for an untested requirement |
+| **Next Up view** | The sidebar's queue of what the process says to do next, grouped by step; filter by role, click to open the artifact, **Start** to run the step's skill in chat, **Open on Board** for stories |
 | **Canvas** | An error/warning badge on each affected card (hover for details) |
 | **Copilot Chat agents** | `agileagentcanvas_validate`, `agileagentcanvas_trace`, `agileagentcanvas_validation_query` |
 | **Other harnesses and scripts** | The bundled CLI: `node <extension>/dist/aac.js validate \| query <name> \| trace <id> [--json]` |
@@ -177,6 +179,9 @@ Two gates use the same checks on the Kanban board, both on by default: `agileage
 | `agileagentcanvas.graphify.pythonPath` | `python` | Python to use if it isn't on PATH |
 | `agileagentcanvas.validation.showInProblems` | `true` | Show project-validation findings in the Problems panel |
 | `agileagentcanvas.validation.rules` | `{}` | Severity per validation rule: `error`, `warning` or `off` |
+| `agileagentcanvas.validation.testResults` | `[]` | JUnit XML reports to import after each test run |
+| `agileagentcanvas.validation.gitLinks` | `true` | Count files from commits that name a story as its code |
+| `agileagentcanvas.autoReloadExternalChanges` | `true` | Reload artifacts changed outside VS Code |
 | `agileagentcanvas.harness.relationalGuards` | `true` | Block story moves that break epic/blocker order |
 | `agileagentcanvas.harness.schedulerFollowsProcess` | `true` | Auto scheduler skips stories whose epic is draft or blocker unfinished |
 | `agileagentcanvas.harness.doneRequiresValidation` | `true` | Block Done while a story has errors, untested requirements or failing tests |
