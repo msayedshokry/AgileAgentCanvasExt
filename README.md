@@ -142,7 +142,7 @@ A deterministic check of the whole artifact graph (requirements, epics, stories,
 
 Stories link to code through the files their dev record lists (`devAgentRecord.filesModified`) and the files changed by git commits whose message names the story (`S-1.2: add refunds`; `agileagentcanvas.validation.gitLinks`). A board card's merge commit names its story, so everything the card changed is linked; the bundled skills name story ids in commits and test case ids in test names, so links and results connect without extra work. A trace runs from a requirement down to those files, and `aac trace src/order.ts` goes the other way: the stories and requirements a file implements.
 
-Test results come from real runs: **Import Test Results** reads JUnit XML (vitest, jest, pytest, JUnit and most other runners write it), and `agileagentcanvas.validation.testResults` names reports to re-import after every run. A test case is matched when its id appears in a test's name or class name. In CI, `aac validate --results junit.xml` counts a report for that run without changing any files. A report also says which file each test lives in, so a test case remembers its automated test files (`automatedIn`) and a trace runs from a requirement to them. A passed result goes stale when the code of the story it checks changes in git afterwards (`stale-test-result`). Test cases can name acceptance criteria (`AC-2.1.2`) in `relatedRequirements`; once a project does, `untested-acceptance-criterion` lists each criterion of a started story that no test covers. Stories confirm the project's Definition of Done (`definition-of-done.json`) with the checklist on their card page; `definition-of-done-unconfirmed` warns while required items of a story in review or done are unconfirmed, without blocking Done. Architecture decisions link to the requirements they address through `relatedRequirements`; turn on `nfr-without-decision` to flag non-functional requirements no decision addresses.
+Test results come from real runs: **Import Test Results** reads JUnit XML (vitest, jest, pytest, JUnit and most other runners write it), and `agileagentcanvas.validation.testResults` names reports to re-import after every run. A test case is matched when its id appears in a test's name or class name. In CI, `aac validate --results junit.xml` counts a report for that run without changing any files. A report also says which file each test lives in, so a test case remembers its automated test files (`automatedIn`) and a trace runs from a requirement to them. A passed result goes stale when the code of the story it checks (or, for a test linked only to a requirement, of the stories implementing it) changes in git afterwards (`stale-test-result`). Each test case keeps its last 10 runs; one that passed and failed within its last 5 is flaky (`flaky-test-case`), and Next Up asks a developer to fix it. Board agents report the test cases they ran and the Definition of Done items a story now meets in their verdict, and the board records both. Test cases can name acceptance criteria (`AC-2.1.2`) in `relatedRequirements`; once a project does (or once you set the rule in `validation.rules`), `untested-acceptance-criterion` lists each criterion of a started story that no test covers. Stories confirm the project's Definition of Done (`definition-of-done.json`) with the checklist on their card page; `definition-of-done-unconfirmed` warns while required items of a story in review or done are unconfirmed, without blocking Done. Architecture decisions link to the requirements they address through `relatedRequirements`; turn on `nfr-without-decision` to flag non-functional requirements no decision addresses.
 
 Each rule's severity is a setting, `agileagentcanvas.validation.rules`: for example `{ "unverified-requirement": "error" }` makes an untested requirement block commits, and `"off"` silences a rule. The git hook uses exactly the severities VS Code does, user settings included. The CLI run by hand reads the workspace's `.vscode/settings.json`.
 
@@ -150,17 +150,41 @@ The same engine runs everywhere:
 
 | Where | How |
 |---|---|
-| **Problems panel** | Findings on the artifact's line, refreshed as artifacts change. Quick fixes remove a broken reference, drop a missing file from a story, move a story back to a status it may have, or create a draft test case for an untested requirement |
+| **Problems panel** | Findings on the artifact's line, refreshed as artifacts change. Quick fixes remove a broken reference, drop a missing file from a story, move a story back to a status it may have, or create a draft test case for an untested requirement or acceptance criterion |
 | **Next Up view** | The sidebar's queue of what the process says to do next, grouped by step; filter by role, click to open the artifact, **Start** to run the step (a ready story runs on the board, other steps open chat with their skill), **Open on Board** for stories |
 | **Agents board** | The Inbox lists the next steps of the process under what needs you, with **Run** or **Start** |
 | **Canvas** | An error/warning badge on each affected card (hover for details) |
 | **Copilot Chat agents** | `agileagentcanvas_validate`, `agileagentcanvas_trace`, `agileagentcanvas_validation_query`, and to act on findings `agileagentcanvas_apply_fix` and `agileagentcanvas_import_test_results` |
-| **Other harnesses and scripts** | The bundled CLI: `node <extension>/dist/aac.js validate \| query <name> \| trace <id> [--json]` |
+| **Other harnesses and scripts** | The bundled CLI: `node <extension>/dist/aac.js validate \| query <name> \| trace <id> \| matrix [--json]` |
+| **Traceability matrix** | **Export Traceability Matrix** writes `traceability-matrix.md` and `.csv` into the artifacts folder: each requirement with its epics, stories, test cases (and their results), decisions and files. `aac matrix --format md\|csv\|json` prints the same |
+| **CI** | `aac validate --format github` writes findings as annotations on the artifact's line; `--format sarif` writes SARIF for code scanning (see below) |
 | **Git** | **Install Validation Pre-commit Hook**: commits with errors are blocked, warnings are printed |
+
+In CI, validation runs read-only on the committed artifacts. The CLI is one file with no dependencies: copy `dist/aac.js` from the installed extension into the repository (for example `tools/aac.js`), then:
+
+```yaml
+name: Validate artifacts
+on: [push, pull_request]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, security-events: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # code links and stale results read git history
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node tools/aac.js validate --format sarif --fail-on never > aac.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        with: { sarif_file: aac.sarif, category: aac }
+      - run: node tools/aac.js validate --format github   # annotations; fails the job on errors
+```
+
+Add `--results reports/junit.xml` after a test step to count that run's results.
 
 Inside VS Code the Problems panel and badges follow the loaded project. When artifact files change outside VS Code and nothing in the canvas is unsaved, the project reloads by itself (`agileagentcanvas.autoReloadExternalChanges`), so VS Code, the CLI and the hook see the same files.
 
-Because the process is fixed, "what should happen next?" is a query too: `aac query next-up` lists every element waiting on a step, ranked by the step's place in the process (fix the model → fix the failure → plan the delivery → decide the architecture → split into stories → write acceptance criteria → design the tests → run the tests → link the test → implement → review → record the code), with the role that does it. Within a step, the most urgent items come first (P0-P3, must/should/could-have), then epic order. `--role tester` (or `analyst`, `pm`, `architect`, `dev`, `reviewer`) shows one role's queue. A step whose rule is turned off drops out of the queue.
+Because the process is fixed, "what should happen next?" is a query too: `aac query next-up` lists every element waiting on a step, ranked by the step's place in the process (fix the model → fix the failure or the flaky test → plan the delivery → decide the architecture → split into stories → write acceptance criteria → design the tests → run the tests → link the test → implement → review → record the code), with the role that does it. Within a step, the most urgent items come first (P0-P3, must/should/could-have), then epic order. `--role tester` (or `analyst`, `pm`, `architect`, `dev`, `reviewer`) shows one role's queue. A step whose rule is turned off drops out of the queue.
 
 The **aac-tester** skill closes the loop: it runs validation, writes the missing test cases (expected behaviour plus each boundary or failure the requirement names), and repeats until no requirement is left untested.
 
