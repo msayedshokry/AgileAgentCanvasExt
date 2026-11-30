@@ -226,3 +226,25 @@ describe('runCli --results', () => {
     }
   });
 });
+
+describe('runCli --format', () => {
+  it('prints GitHub annotations on the line where the artifact is written, relative to the working directory', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-format-'));
+    try {
+      const folder = path.join(dir, '.ctx');
+      fs.mkdirSync(path.join(folder, 'planning'), { recursive: true });
+      fs.writeFileSync(path.join(folder, 'planning', 'reqs.json'), '{\n  "items": [\n    { "id": "FR-2", "title": "Refund" }\n  ]\n}\n');
+      const c = capture();
+      const code = await runCli(['validate', '--folder', folder, '--format', 'github'], c.io, loader(state), dir);
+      expect(code).toBe(0);
+      expect(c.out.join('')).toContain('::warning file=.ctx/planning/reqs.json,line=3,title=unverified-requirement FR-2::');
+      const s = capture();
+      await runCli(['validate', '--folder', folder, '--format', 'sarif'], s.io, loader(state), dir);
+      expect(JSON.parse(s.out.join('')).runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri).toBe('.ctx/planning/reqs.json');
+      const bad = capture();
+      expect(await runCli(['validate', '--folder', folder, '--format', 'xml'], bad.io, loader(state), dir)).toBe(2);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
