@@ -47,6 +47,7 @@ public static class AacWin {
   [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool r);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -80,11 +81,30 @@ Start-Sleep -Milliseconds 300
 $r = New-Object AacWin+RECT
 [AacWin]::DwmGetWindowAttribute($h, 9, [ref]$r, 16) | Out-Null   # 9 = DWMWA_EXTENDED_FRAME_BOUNDS
 
+# Keystrokes and clicks go to whatever has focus. Windows may refuse
+# SetForegroundWindow (focus-steal rules), and the user may switch windows
+# mid-run, so check right before every input and stop rather than type or
+# click into another app.
+function Assert-Foreground {
+  if ([AacWin]::GetForegroundWindow() -ne $h) {
+    [AacWin]::SetForegroundWindow($h) | Out-Null
+    Start-Sleep -Milliseconds 300
+    if ([AacWin]::GetForegroundWindow() -ne $h) {
+      throw "VS Code ('$Title') is not the foreground window; stopping so no input goes to another app."
+    }
+  }
+}
+
+function Send-Keys([string]$keys) {
+  Assert-Foreground
+  [System.Windows.Forms.SendKeys]::SendWait($keys)
+}
+
 function Send-Text([string]$text) {
   foreach ($ch in $text.ToCharArray()) {
     $s = "$ch"
     if ('+^%~(){}[]'.Contains($s)) { $s = "{$s}" }
-    [System.Windows.Forms.SendKeys]::SendWait($s)
+    Send-Keys $s
   }
 }
 
@@ -97,20 +117,23 @@ switch ($Action) {
   }
   'command' {
     # Escape first so a focused input (chat box, quick pick) can't swallow the text.
-    [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 200
-    [System.Windows.Forms.SendKeys]::SendWait('^+p'); Start-Sleep -Milliseconds 700
+    Send-Keys '{ESC}'; Start-Sleep -Milliseconds 200
+    Send-Keys '^+p'; Start-Sleep -Milliseconds 700
     Send-Text $Arg; Start-Sleep -Milliseconds 800
-    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 1000
+    Send-Keys '{ENTER}'; Start-Sleep -Milliseconds 1000
     "ran $Arg"
   }
-  'keys' { [System.Windows.Forms.SendKeys]::SendWait($Arg); 'sent' }
+  'keys' { Send-Keys $Arg; 'sent' }
   'type' { Send-Text $Arg; 'typed' }
   'click' {
+    Assert-Foreground
     [AacWin]::SetCursorPos($r.L + $X, $r.T + $Y) | Out-Null
     [AacWin]::mouse_event(2, 0, 0, 0, 0); [AacWin]::mouse_event(4, 0, 0, 0, 0)
     'clicked'
   }
   'shot' {
+    # Capture reads the screen, so another window on top would be captured instead.
+    Assert-Foreground
     # Park the cursor outside the window so no tooltip or hover state shows.
     [AacWin]::SetCursorPos($r.R + 50, $r.B + 50) | Out-Null; Start-Sleep -Milliseconds 600
     $w = $r.R - $r.L; $hh = $r.B - $r.T
