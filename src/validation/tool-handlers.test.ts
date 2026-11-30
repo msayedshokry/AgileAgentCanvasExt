@@ -50,7 +50,7 @@ describe('runTraceTool', () => {
   });
 
   it('reports an unknown id', () => {
-    expect(runTraceTool(state, { id: 'NOPE' })).toEqual({ ok: false, reason: 'not_found', message: 'No requirement, epic, story, test case or decision has id "NOPE"' });
+    expect(runTraceTool(state, { id: 'NOPE' })).toEqual({ ok: false, reason: 'not_found', message: `Nothing has id "NOPE", and no story's code includes a file by that path` });
   });
 
   it('requires an id', () => {

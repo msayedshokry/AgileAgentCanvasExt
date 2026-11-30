@@ -11,6 +11,7 @@ import { blockerIds, buildProjectIndex, epicRequirementIds, looksLikeId, storyFi
 import type { ProjectIndex } from './project-index';
 import { failingTestCases, nfrsWithoutDecision, unimplementedRequirements, unprovenRequirements, unverifiedRequirements } from './queries';
 import { getValidationConfig, workspaceRelative } from './config';
+import { storyCodeFiles } from './code-links';
 import type { ValidationConfig } from './config';
 import type { RuleSetting, ValidationFinding, ValidationReport, ValidationRuleId } from './types';
 
@@ -157,13 +158,13 @@ const unproven: Rule = (index) =>
     hint: `Run the test cases for ${r.id} and record the result (status passed or failed).`,
   }));
 
-const doneWithoutCode: Rule = (index) =>
+const doneWithoutCode: Rule = (index, config) =>
   [...index.stories.entries()]
-    .filter(([, { story }]) => DONE_STATUSES.has(String(story.status ?? '')) && storyFiles(story).length === 0)
+    .filter(([id, { story }]) => DONE_STATUSES.has(String(story.status ?? '')) && storyCodeFiles(index, id, config).length === 0)
     .map(([id, { story }]) => ({
       ruleId: 'done-story-without-code', severity: 'warning', artifactId: id, artifactType: 'story',
       message: `Story "${story.title ?? id}" is done but lists no changed files`,
-      hint: `List the files that implement ${id} in devAgentRecord.filesModified, or move it back if nothing was built.`,
+      hint: `Name ${id} in the commit messages that implement it, or list the files in devAgentRecord.filesModified; move it back if nothing was built.`,
     }));
 
 /** Only runs when the caller can check the workspace (config.fileExists). */

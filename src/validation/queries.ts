@@ -3,7 +3,10 @@
 
 import type { TestCase } from '../types';
 import type { ProjectIndex, RequirementEntry } from './project-index';
-import { epicRequirementIds, storyFiles, stringList, testFailed, testPassed } from './project-index';
+import { epicRequirementIds, stringList, testFailed, testPassed } from './project-index';
+import { storiesForFile, storyCodeFiles } from './code-links';
+import { getValidationConfig } from './config';
+import type { ValidationConfig } from './config';
 import type { RequirementSummary, TraceRow } from './types';
 
 const INACTIVE_REQUIREMENT_STATUSES = new Set(['draft', 'deprecated', 'retired']);
@@ -150,24 +153,41 @@ function walk(index: ProjectIndex, start: string, direction: TraceRow['direction
  * Everything an element traces to (upstream) and everything that traces to
  * it (downstream), transitively. Returns null when the id is unknown.
  */
-export function traceElement(index: ProjectIndex, rawId: string): TraceRow[] | null {
+export function traceElement(index: ProjectIndex, rawId: string, config: ValidationConfig = getValidationConfig()): TraceRow[] | null {
   const kind = index.kindOf(rawId);
-  if (!kind) return null;
+  if (!kind) return traceFile(index, rawId, config);
   const id = kind === 'story' ? index.resolveStoryId(rawId)! : kind === 'epic' ? index.resolveEpicId(rawId)! : rawId;
   const rows = (direction: TraceRow['direction']): TraceRow[] =>
     walk(index, id, direction).map(other => ({ direction, id: other, ...describe(index, other) }));
   const downstream = rows('downstream');
-  return [...rows('upstream'), ...downstream, ...fileRows(index, [id, ...downstream.map(r => r.id)])];
+  return [...rows('upstream'), ...downstream, ...fileRows(index, [id, ...downstream.map(r => r.id)], config)];
 }
 
-/** Files changed by the stories among `ids` — the code that implements them. */
-function fileRows(index: ProjectIndex, ids: readonly string[]): TraceRow[] {
+/**
+ * A file's trace: the stories whose code includes it, and everything those
+ * stories trace to (epics, requirements, decisions…). Null when no story
+ * claims the file.
+ */
+function traceFile(index: ProjectIndex, filePath: string, config: ValidationConfig): TraceRow[] | null {
+  const stories = storiesForFile(index, filePath, config);
+  if (!stories.length) return null;
+  const seen = new Set<string>();
+  const out: TraceRow[] = [];
+  for (const id of stories.flatMap(s => [s, ...walk(index, s, 'upstream')])) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ direction: 'upstream', id, ...describe(index, id) });
+  }
+  return out;
+}
+
+/** Files that implement the stories among `ids`: dev records and commits naming them. */
+function fileRows(index: ProjectIndex, ids: readonly string[], config: ValidationConfig): TraceRow[] {
   const seen = new Set<string>();
   const out: TraceRow[] = [];
   for (const id of ids) {
-    const entry = index.stories.get(id);
-    if (!entry) continue;
-    for (const file of storyFiles(entry.story)) {
+    if (!index.stories.has(id)) continue;
+    for (const file of storyCodeFiles(index, id, config)) {
       if (seen.has(file.path)) continue;
       seen.add(file.path);
       out.push({ direction: 'downstream', id: file.path, type: 'file', status: file.action, title: file.description || `changed by ${id}` });
