@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+// Runs scripts/smoke/run-smoke.js inside a real VS Code (the installed one),
+// with this checkout as the extension and a fresh copy of the sample project,
+// in its own profile, so your VS Code is not touched. Needs `npm run bundle`
+// first. Exit code 1 when a step fails. Usage: node scripts/smoke/smoke.mjs
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-smoke-run-'));
+const ws = path.join(root, 'taskflow-pro');
+fs.cpSync(path.join(repo, 'resources', 'sample-project'), path.join(ws, '.agileagentcanvas-context'), { recursive: true });
+fs.mkdirSync(path.join(root, 'user', 'User'), { recursive: true });
+fs.writeFileSync(path.join(root, 'user', 'User', 'settings.json'), JSON.stringify({
+  'security.workspace.trust.enabled': false, 'workbench.startupEditor': 'none', 'update.mode': 'none',
+  'telemetry.telemetryLevel': 'off', 'chat.disableAIFeatures': true, 'extensions.ignoreRecommendations': true,
+}, null, 2));
+const outFile = path.join(root, 'result.json');
+
+const code = process.platform === 'win32' ? 'code.cmd' : 'code';
+const res = spawnSync(code, [
+  ws, '--wait', '--new-window', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes',
+  `--user-data-dir=${path.join(root, 'user')}`, `--extensions-dir=${path.join(root, 'ext')}`,
+  `--extensionDevelopmentPath=${repo}`, `--extensionTestsPath=${path.join(repo, 'scripts', 'smoke', 'run-smoke.js')}`,
+], { env: { ...process.env, AAC_SMOKE_OUT: outFile }, stdio: 'inherit', shell: process.platform === 'win32', timeout: 300_000 });
+
+if (!fs.existsSync(outFile)) {
+  console.error(`No result (VS Code exit ${res.status}${res.error ? `, ${res.error.message}` : ''}). Workspace: ${ws}`);
+  process.exit(2);
+}
+const out = JSON.parse(fs.readFileSync(outFile, 'utf8'));
+for (const s of out.steps) console.log(`${s.ok ? 'PASS' : 'FAIL'}  ${s.name}${s.detail ? `  — ${s.detail}` : ''}${s.error ? `\n      ${s.error.split('\n').slice(0, 3).join('\n      ')}` : ''}`);
+if (out.errors.length) console.log(`\nError messages shown:\n  ${out.errors.join('\n  ')}`);
+if (out.warnings.length) console.log(`\nOther messages shown:\n  ${out.warnings.join('\n  ')}`);
+console.log(`\nWorkspace kept at ${ws}`);
+process.exit(out.steps.every(s => s.ok) && !out.errors.length ? 0 : 1);

@@ -11,6 +11,7 @@ const STATE_FILES = new Set([
   'agent-team.json',
   'autopilots.json',
   'concurrency-queue-state.json',
+  'coverage-history.json', // validation's daily coverage numbers
   'cost-tracking.jsonl',
   'harness-findings.json',
   'queue-state.json',
@@ -18,7 +19,7 @@ const STATE_FILES = new Set([
   'terminal-sessions.json',
 ]);
 
-const STATE_DIRS = ['_terminal-output', 'traces', '.autopilot-claims', 'plans'];
+const STATE_DIRS = ['_terminal-output', 'traces', '.autopilot-claims', 'plans', 'baselines'];
 
 /** True for a folder (by name) that holds only the board's own state. */
 export function isBoardStateDir(name: string): boolean {

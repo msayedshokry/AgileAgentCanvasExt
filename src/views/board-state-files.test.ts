@@ -10,6 +10,9 @@ describe('isBoardStateFile', () => {
     // The board's run log and cost log are not an agent's work either.
     expect(isBoardStateFile('/p/.agileagentcanvas-context/agent-run-history.jsonl')).toBe(true);
     expect(isBoardStateFile('/p/.agileagentcanvas-context/cost-tracking.jsonl')).toBe(true);
+    // Validation's coverage history and release baselines are not artifacts either (no reload, not loaded).
+    expect(isBoardStateFile('/p/.agileagentcanvas-context/coverage-history.json')).toBe(true);
+    expect(isBoardStateFile('/p/.agileagentcanvas-context/baselines/v1.2.json')).toBe(true);
   });
 
   it('still reports changes to artifacts', () => {
