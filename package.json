@@ -2087,6 +2087,7 @@
     "compile-webview": "cd webview-ui && npm run build",
     "watch": "node esbuild.mjs --watch",
     "lint": "eslint src features --ext ts --rulesdir eslint-rules --max-warnings 514",
+    "smoke:vscode": "npm run bundle && node scripts/smoke/smoke.mjs",
     "lint:changelog": "node scripts/lint-changelog.mjs",
     "lint:mapping-doc": "node scripts/lint-mapping-doc.mjs",
     "lint:mapping-doc:smoke": "node scripts/lint-mapping-doc.smoke.mjs",

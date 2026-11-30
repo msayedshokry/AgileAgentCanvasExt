@@ -11,6 +11,7 @@ import { buildMatrix, matrixToCsv, matrixToMarkdown } from './matrix';
 import type { OutputUriGetter } from './artifact-files';
 import { COVERAGE_HISTORY_FILE, coverageOf, historyText, readCoverageHistory, recordCoverage } from './coverage';
 import type { Coverage } from './coverage';
+import { markOwnWrite } from '../state/own-writes';
 
 export const MATRIX_FILES = { markdown: 'traceability-matrix.md', csv: 'traceability-matrix.csv' } as const;
 
@@ -35,6 +36,7 @@ export async function recordCoverageIn(folder: vscode.Uri, c: Coverage, now: Dat
   try { text = Buffer.from(await vscode.workspace.fs.readFile(file)).toString('utf8'); } catch { /* first snapshot */ }
   const entries = recordCoverage(readCoverageHistory(text), c, now.toISOString().slice(0, 10));
   await vscode.workspace.fs.writeFile(file, Buffer.from(historyText(entries), 'utf8'));
+  if (file.scheme === 'file') markOwnWrite(file.fsPath); // not an outside change: no project reload
 }
 
 const DAILY_DEBOUNCE_MS = 10_000;

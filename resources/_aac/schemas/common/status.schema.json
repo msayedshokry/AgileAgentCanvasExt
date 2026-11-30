@@ -43,8 +43,8 @@
     },
     "testCaseStatus": {
       "type": "string",
-      "description": "Status of a test case.",
-      "enum": ["draft", "ready", "in-progress", "pass", "fail", "blocked", "skipped", "done"],
+      "description": "Status of a test case. Test result imports and manual runs write passed / failed; pass / fail mean the same.",
+      "enum": ["draft", "ready", "in-progress", "pass", "fail", "passed", "failed", "blocked", "skipped", "done"],
       "x-aliases": {
         "done": "pass",
         "passed": "pass",

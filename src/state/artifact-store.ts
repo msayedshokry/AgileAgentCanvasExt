@@ -20,6 +20,7 @@ import { mapSchemaEpicToInternal, mergeEpicDuplicate, mapSchemaStoryToInternal, 
 import { generateAllArtifactsMarkdown } from './artifact-markdown-generator';
 import { writeMarkdownCompanion, normalizeLegacyArtifact, writeTextIfChanged, sameContentOnDisk } from './artifact-file-io';
 import { schemaValidator } from './schema-validator';
+import { markOwnWrite } from './own-writes';
 import { harnessEngine, type EvaluationResult } from '../harness/policy-engine';
 import { describeBlockingFailures } from '../harness/blocking-reasons';
 import {
@@ -1476,6 +1477,7 @@ export class ArtifactStore {
                         if (reqOutputFormat === 'json' || reqOutputFormat === 'dual') {
                             const reqBytes = Buffer.from(JSON.stringify(reqContent, null, 2), 'utf-8');
                             await vscode.workspace.fs.writeFile(reqFileUri, reqBytes);
+                    if (reqFileUri.scheme === 'file') markOwnWrite(reqFileUri.fsPath); // our save: no outside-change reload
                         }
                         if (reqOutputFormat === 'markdown' || reqOutputFormat === 'dual') {
                             let reqMd = `# Requirements\n\n`;
@@ -2048,6 +2050,7 @@ export class ArtifactStore {
                 if ((reqSyncFormat === 'json' || reqSyncFormat === 'dual') && !(await sameContentOnDisk(reqFileUri, reqContent.content))) {
                     const reqBytes = Buffer.from(JSON.stringify(reqContent, null, 2), 'utf-8');
                     await vscode.workspace.fs.writeFile(reqFileUri, reqBytes);
+                    if (reqFileUri.scheme === 'file') markOwnWrite(reqFileUri.fsPath); // our save: no outside-change reload
                 }
                 if (reqSyncFormat === 'markdown' || reqSyncFormat === 'dual') {
                     let reqMd = `# Requirements\n\n`;

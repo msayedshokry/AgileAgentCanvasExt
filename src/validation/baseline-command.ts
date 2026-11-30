@@ -10,6 +10,7 @@ import { getValidationConfig } from './config';
 import { BASELINE_DIR, BASELINE_NAME, diffBaselines, diffMarkdown, readBaseline, takeBaseline } from './baseline';
 import type { Baseline } from './baseline';
 import type { OutputUriGetter } from './artifact-files';
+import { markOwnWrite } from '../state/own-writes';
 
 const NOW = '(now)';
 
@@ -42,6 +43,7 @@ async function createBaseline(store: ArtifactStore, outputUri: OutputUriGetter):
   const baseline = takeBaseline(buildProjectIndex(store.getState()), name.trim(), new Date(), getValidationConfig());
   await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(folder, BASELINE_DIR));
   await vscode.workspace.fs.writeFile(file, Buffer.from(JSON.stringify(baseline, null, 2) + '\n', 'utf8'));
+  if (file.scheme === 'file') markOwnWrite(file.fsPath); // not an outside change: no project reload
   void vscode.window.showInformationMessage(`Baseline ${name} saved: ${Object.keys(baseline.snapshot.requirements).length} requirements, ${Object.keys(baseline.snapshot.tests).length} test cases.`);
 }
 
