@@ -62,9 +62,12 @@ Screenshots come from the real extension, built from the branch you are changing
    - **Cards:** click **End Tour**, shoot at 100%.
    - **Overview:** click empty canvas, press `M` (minimap off), close the key bar, click the zoom-out button until ~41%, shoot.
    - **Board:** click **Agents** in the header, wait until the agent chip stops saying "Checking agents…", shoot.
+   - **Thread:** open S-1.2 in the **Thread** tab (**Agile Agent Canvas: Show Thread**, then `S-1.2`), crop to the editor area (`images/thread.png`).
    - **Agent picker:** click the agent chip, then **All agents**, shoot.
    - **Card page:** close the picker and open S-1.2. It needs a run first: put `"agileagentcanvas.agents.harness": "claude"`, `"agileagentcanvas.agents.isolation": "none"` and `"agileagentcanvas.kanban.autoAdvance": false` in the workspace's `.vscode/settings.json`, send the agent a small task in the card's message box (for example: add `src/board/columns.js` exporting the five columns, with a test), wait for the verdict, close the panel and shoot. Crop above the first step row that shows a file path: paths and the agent's notes can name your user folder or your tools.
-5. Look at every image before committing: no tooltips, no notifications, no sign-in prompts or error banners, nothing personal.
+5. Look at every image before committing: no tooltips, no notifications, no sign-in prompts or error banners, nothing personal. The **Codeburn** status bar item shows your real AI spend: hide it (right-click the status bar and untick it) before shooting.
+
+   If clicks or keys don't reach the canvas, or Windows won't bring the window to the front while you work, drive it over DevTools instead: start the test profile's `Code.exe` with `--remote-debugging-port=9333` (the `code` launcher drops the flag), then send keys and clicks and take captures through the DevTools protocol. If the canvas stays blank with `ERR_NAME_NOT_RESOLVED` on its assets, close VS Code, delete `vsc-user\Service Worker` and start it again.
 6. Close the test window. Its files stay in `%TEMP%\aac-readme\<id>`, which setup-vscode.ps1 prints. Each checkout (each worktree) gets its own folder and window, so two sessions taking screenshots at once neither wipe nor drive each other's window.
 
 ## Text

@@ -63,6 +63,8 @@ The **Thread** tab (next to Plan and Agents) tells one card's story on a single 
 
 Open it from the tab, with **Show Thread** in the sidebar tree, Next Up and a card's page (it uses the sidebar canvas when that is open), from any card's hover actions, or press `G` with a card selected.
 
+![The Thread tab on a story: its path from the brief, the user story, acceptance, tests and Definition of Done tiles, checklists to tick, and the stories and requirements it depends on, blocks and traces to](images/thread.png)
+
 ![Canvas cards for the product brief, vision, PRD, risks and requirements, with the Next Up view in the sidebar](images/canvas-cards.png)
 
 ### AI chat in VS Code
