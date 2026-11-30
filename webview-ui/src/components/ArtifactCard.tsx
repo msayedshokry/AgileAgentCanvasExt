@@ -3,6 +3,7 @@ import type { Artifact, ArtifactStatus, StoryMetadata, EpicMetadata, TestCoverag
 import { Icon, ARTIFACT_TYPE_ICON } from './Icon';
 import { vscode } from '../vscodeApi';
 import { useEvent } from '../agentic-kanban/useEvent';
+import { CardSignalChips, hasCardSignals } from './CardSignalChips';
 
 interface ArtifactCardProps {
   artifact: Artifact;
@@ -568,6 +569,13 @@ export const ArtifactCard = React.memo(
           </div>
         );
       })()}
+
+      {/* Tests, code, UX and Next Up — same chips as the mind map */}
+      {hasCardSignals(artifact) && (
+        <div className="artifact-signals">
+          <CardSignalChips artifact={artifact} />
+        </div>
+      )}
 
       {/* Project-validation badge — errors break the model, warnings are gaps to fill */}
       {artifact.validation && (artifact.validation.errors > 0 || artifact.validation.warnings > 0) && (() => {

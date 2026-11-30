@@ -1062,7 +1062,7 @@ describe('Canvas', () => {
       expect(screen.getByText('Mind Map')).toBeInTheDocument();
       const countEl = document.querySelector('.mindmap-mode-count');
       expect(countEl).toBeInTheDocument();
-      expect(countEl?.textContent).toMatch(/\d+ nodes/);
+      expect(countEl?.textContent).toBe('1 node'); // singular for one card
     });
 
     it('should have exit button that returns to lanes mode', () => {

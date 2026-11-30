@@ -58,6 +58,11 @@ export async function refreshGitHistory(root: string, depth: number = DEFAULT_GI
   return commits;
 }
 
+/** Forget the cached history so the next refresh re-reads it (new commit, checkout). */
+export function invalidateGitHistory(): void {
+  cache = null;
+}
+
 /** For the CLI: read the history once, synchronously. */
 export function readGitHistorySync(root: string, depth: number = DEFAULT_GIT_DEPTH): readonly CommitInfo[] {
   const opts = { timeout: GIT_TIMEOUT_MS, maxBuffer: MAX_BUFFER, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] as ['ignore', 'pipe', 'ignore'] };

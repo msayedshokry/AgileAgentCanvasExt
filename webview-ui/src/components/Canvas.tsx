@@ -9,9 +9,10 @@ import { MindmapHeaders, PinnedMindmapHeaders, headersArePinned } from './Mindma
 import { useMindmapInteraction } from './useMindmapInteraction';
 import { computeMindmap } from './mindmap-layout';
 import { problemBranches, treeMove, type TreeKey } from './mindmap-nav';
-import { MindmapToolbar } from './MindmapToolbar';
+import { MindmapToolbar, PickedActions } from './MindmapToolbar';
 import { MindmapCard, mindmapNodeDomId } from './MindmapCard';
-import { Corpus3DView } from './Corpus3DView';
+import { Corpus3DView, type CorpusCamera } from './Corpus3DView';
+import { EMPTY_LEGEND_FILTER, type LegendFilter } from './corpus-graph';
 import html2canvas from 'html2canvas';
 import { useEvent } from '../agentic-kanban/useEvent';
 
@@ -213,6 +214,8 @@ const BAND_V_INSET          = 6;   // vertical inset for epic row band (matched 
 const MAX_REPORTED_VIEW_KEYS = 200;
 const EMPTY_COLUMNS: MindmapColumn[] = [];
 const EMPTY_GROUPS: MindmapGroup[] = [];
+/** "1 node", "3 nodes". */
+const countOf = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 /** 2D-only keys that do nothing useful in the 3D corpus. */
 const CORPUS_IGNORED_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '=', '-', '0', 'm', 'M']);
 /** Below this zoom, mind-map cards drop detail and enlarge their titles. */
@@ -1803,11 +1806,19 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
       : null),
     [mindmapUi.problemsOnly, layoutMode, mindmapSource],
   );
-  // Tree structure for keyboard moves in the 3D view (no folds).
+  // The 3D graph follows the mind map's folds: folded-away cards are hidden
+  // there too, and keyboard moves walk the same (folded) tree.
   const corpusTree = useMemo(
-    () => (layoutMode === 'corpus3d' ? computeMindmap(mindmapSource) : null),
-    [layoutMode, mindmapSource],
+    () => (layoutMode === 'corpus3d' ? computeMindmap(mindmapSource, { collapsed: mindmapUi.folds }) : null),
+    [layoutMode, mindmapSource, mindmapUi.folds],
   );
+  const corpusArtifacts = useMemo(
+    () => (corpusTree ? mindmapSource.filter(a => corpusTree.info.get(a.id)?.visible !== false) : mindmapSource),
+    [corpusTree, mindmapSource],
+  );
+  // Kept here (Canvas stays mounted) so they survive switching views.
+  const [corpusLegend, setCorpusLegend] = useState<LegendFilter>(EMPTY_LEGEND_FILTER);
+  const corpusCameraRef = useRef<CorpusCamera | null>(null);
   const mindmap = mindmapUi.layout;
   const finalArtifacts = mindmap ? mindmap.nodes : displayArtifacts;
   const mindmapColumns = mindmap?.columns ?? EMPTY_COLUMNS;
@@ -1974,7 +1985,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     >
       {layoutMode === 'corpus3d' ? (
         <Corpus3DView
-          artifacts={mindmapSource}
+          artifacts={corpusArtifacts}
           onSelect={onSelect}
           onOpenDetail={onOpenDetail}
           selectedId={selectedId}
@@ -1983,6 +1994,10 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
           problemIds={problemIds}
           problemsOnly={mindmapUi.problemsOnly}
           onToggleProblems={() => mindmapUi.setProblemsOnly(!mindmapUi.problemsOnly)}
+          legend={corpusLegend}
+          onLegendChange={setCorpusLegend}
+          initialCamera={corpusCameraRef.current}
+          onCameraChange={camera => { corpusCameraRef.current = camera; }}
         />
       ) : (
       <div
@@ -2026,7 +2041,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
             onHover={mindmapUi.setHovered}
             isPicked={mindmapUi.picked.has(artifact.id)}
             onTogglePick={mindmapUi.togglePick}
-            onDropStory={mindmapUi.dropStory}
+            onDropCard={mindmapUi.dropCard}
           />
         ))}
         {!mindmap && finalArtifacts.map(artifact => (
@@ -2274,14 +2289,28 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
       {/* Mind-map column headers pinned below the toolbar once scrolled away */}
       {mindmapPinned && <PinnedMindmapHeaders columns={mindmapColumns} pan={pan} zoom={zoom} />}
 
+      {/* Actions for the mind map's Ctrl/Cmd-click selection */}
+      {layoutMode === 'mindmap' && <PickedActions ui={mindmapUi} />}
+
+      {/* 3D mode bar: the same fold / level / problems controls as the mind map */}
+      {layoutMode === 'corpus3d' && (
+        <div className="corpus-mode-indicator">
+          <span className="mindmap-mode-label">3D Graph</span>
+          <span className="mindmap-mode-count" role="status">
+            {countOf(corpusArtifacts.length, 'card')}{mindmapSource.length > corpusArtifacts.length ? ` · ${mindmapSource.length - corpusArtifacts.length} folded` : ''}
+          </span>
+          <MindmapToolbar ui={mindmapUi} />
+        </div>
+      )}
+
       {/* Mind-map mode indicator */}
       {layoutMode === 'mindmap' && (
         <div className="mindmap-mode-indicator">
           <span className="mindmap-mode-label">Mind Map</span>
           <span className="mindmap-mode-count" role="status">
             {mindmapUi.problemsOnly
-              ? (mindmapUi.problemCount > 0 ? `${finalArtifacts.length} nodes on problem paths` : 'No problems found')
-              : `${finalArtifacts.length} nodes${mindmapUi.hiddenCount > 0 ? ` · ${mindmapUi.hiddenCount} folded` : ''}`}
+              ? (mindmapUi.problemCount > 0 ? `${countOf(finalArtifacts.length, 'node')} on problem paths` : 'No problems found')
+              : `${countOf(finalArtifacts.length, 'node')}${mindmapUi.hiddenCount > 0 ? ` · ${mindmapUi.hiddenCount} folded` : ''}`}
           </span>
           <MindmapToolbar ui={mindmapUi} />
           <button className="mindmap-mode-exit" onClick={handleExitMindmapMode}>

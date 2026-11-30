@@ -130,3 +130,39 @@ export function treeMove(id: string, key: TreeKey, layout: Pick<MindmapLayout, '
     }
   }
 }
+
+/** One card move: a story to another epic, or an epic under another requirement. */
+export interface CardMove {
+  kind: 'story' | 'epic';
+  id: string;
+  /** Where it goes (epic id for a story, requirement id for an epic). */
+  to: string;
+  /** Where it was — used to undo. */
+  from: string;
+}
+
+const MOVE_TARGET: Record<CardMove['kind'], Artifact['type']> = { story: 'epic', epic: 'requirement' };
+
+/**
+ * Moves for dropping `draggedId` on `targetId`: the dragged card, plus every
+ * picked card of the same type, minus cards already there. Empty when the
+ * drop makes no sense (wrong target type, unknown ids).
+ */
+export function planMoves(artifacts: readonly Artifact[], picked: ReadonlySet<string>, targetId: string, draggedId: string): CardMove[] {
+  const byId = new Map(artifacts.map(a => [a.id, a]));
+  const dragged = byId.get(draggedId);
+  const target = byId.get(targetId);
+  if (!dragged || !target || (dragged.type !== 'story' && dragged.type !== 'epic')) return [];
+  const kind = dragged.type;
+  if (target.type !== MOVE_TARGET[kind]) return [];
+  const ids = picked.has(draggedId) ? [...picked].filter(id => byId.get(id)?.type === kind) : [draggedId];
+  return ids
+    .map(id => byId.get(id)!)
+    .filter(a => a.parentId !== targetId)
+    .map(a => ({ kind, id: a.id, to: targetId, from: a.parentId ?? '' }));
+}
+
+/** The moves that put things back (cards whose old place is known). */
+export function undoMoves(moves: readonly CardMove[]): CardMove[] {
+  return moves.filter(m => m.from).map(m => ({ ...m, to: m.from, from: m.to }));
+}

@@ -48,8 +48,9 @@ Not sure which command to use? Ask `@agileagentcanvas /help` and describe what y
 
 Every artifact is a card, color-coded by lane and connected to what it depends on. Switch between three views with `L`: **Lanes**, **Mind Map** and **3D graph**. Each card has a **Refine with AI** menu with the workflows that fit it, such as Dev Story, Code Review or Sprint Planning. The **Next Up** view in the sidebar lists what the process says to do next, grouped by step and role.
 
-- **Mind Map** lays the project out as a tree, one column per level from brief to tasks. Cards show progress, test results, code files, UX coverage, validation gaps and their Next Up step. Fold branches or show the tree down to a level, turn on **Problems only** to see just what needs attention, and drag a story onto another epic to move it.
-- **3D graph** shows every card and link at once, left to right by level, with status rings and gap badges. Click the legend to show only blocked work, gaps, failing tests or what's next.
+- **Mind Map** lays the project out as a tree, one column per level from brief to tasks. Fold branches or show the tree down to a level, turn on **Problems only** to see just what needs attention, and drag a story onto another epic (or an epic onto another requirement) to move it.
+- **3D graph** shows every card and link at once, left to right by level, with status rings and gap badges. It shares the mind map's folds and Problems only; click the legend to show only blocked work, gaps, failing tests or what's next.
+- **Status chips** on cards in every view show test results, code files, UX coverage and the card's Next Up step. Click one to list the tests, open a code file or the UX journey, or start the step.
 
 ![Canvas cards for the product brief, vision, PRD, risks and requirements, with the Next Up view in the sidebar](images/canvas-cards.png)
 
@@ -227,7 +228,8 @@ Run these from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
 | `Space` | Mind Map: fold or unfold the selected card |
 | `Enter` | Mind Map and 3D: open the selected card |
 | `R` / `E` / `D` | Mind Map: Refine with AI, Elicit or write docs for the selected card |
-| `Ctrl` / `Cmd` + click | Mind Map: pick several stories (drag one onto an epic to move them all) |
+| `Ctrl` / `Cmd` + click | Mind Map: pick several cards to move, fold, set status or delete together |
+| `Ctrl` / `Cmd` + `Z` | Mind Map: undo the last move |
 | `+` / `-` | Zoom in / out |
 | `0` | Reset zoom and pan |
 | `F` | Focus mode |

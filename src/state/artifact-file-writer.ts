@@ -314,7 +314,20 @@ export class ArtifactFileWriter {
               }
 
 
-              this.sourceFiles.set(ArtifactFileWriter.perIdKey('story', story.id), storyFileUri);
+              // A story moved to another epic now lives in that epic's folder:
+              // trash its old file. (The orphan sweep below skips epics with no
+              // stories on purpose, so it can't clean up after the last one.)
+              const storyKey = ArtifactFileWriter.perIdKey('story', story.id);
+              const previousUri = this.sourceFiles.get(storyKey);
+              if (previousUri && isStoryMovedBetweenEpics(previousUri.path, storyFileUri.path)) {
+                  try {
+                      await vscode.workspace.fs.delete(previousUri, { useTrash: true });
+                      logDebug(`Moved story ${story.id}: removed old file ${previousUri.fsPath}`);
+                  } catch {
+                      // Already gone (or never written in this layout).
+                  }
+              }
+              this.sourceFiles.set(storyKey, storyFileUri);
 
           }
 
@@ -1364,4 +1377,21 @@ export class ArtifactFileWriter {
 
   }
 
+}
+
+/**
+ * True when `previous` and `next` are the same story file name inside two
+ * different epics' `stories/` folders (…/<epic>/stories/<id>.json) — i.e. the
+ * story was moved. Any other path change (older layouts, migrations) is left
+ * to the existing sweeps, so a first save never deletes a legacy file.
+ */
+export function isStoryMovedBetweenEpics(previous: string, next: string): boolean {
+  const parts = (p: string) => p.split(/[\\/]/);
+  const a = parts(previous);
+  const b = parts(next);
+  if (a.length < 3 || b.length < 3) return false;
+  const [aFile, aDir, aEpic] = [a[a.length - 1], a[a.length - 2], a[a.length - 3]];
+  const [bFile, bDir, bEpic] = [b[b.length - 1], b[b.length - 2], b[b.length - 3]];
+  return aDir === 'stories' && bDir === 'stories' && aFile === bFile && aEpic !== bEpic
+    && a.slice(0, -3).join('/') === b.slice(0, -3).join('/');
 }

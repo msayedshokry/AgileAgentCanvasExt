@@ -7,6 +7,7 @@
 import type { Artifact, EpicMetadata } from '../types';
 import type { MindmapNodeInfo } from './mindmap-layout';
 import { Icon } from './Icon';
+import { CardSignalChips, hasCardSignals } from './CardSignalChips';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -17,25 +18,17 @@ export function otherTracedRequirements(artifact: Artifact): string[] {
   return reqs.filter(r => r && r !== artifact.parentId);
 }
 
-function Chip({ className, label, children }: { className: string; label: string; children: React.ReactNode }) {
-  return <span className={`mindmap-chip ${className}`} title={label} aria-label={label}>{children}</span>;
-}
-
 export function MindmapCardFooter({ artifact, info }: { artifact: Artifact; info?: MindmapNodeInfo }) {
   const traced = otherTracedRequirements(artifact);
   const progress = info?.progress;
-  const { validation, tests, code, ux, nextUp } = artifact;
+  const { validation } = artifact;
   const hasGap = !!validation && (validation.errors > 0 || validation.warnings > 0);
-  if (!progress && traced.length === 0 && !hasGap && !tests && !code && !ux?.length && !nextUp) return null;
+  if (!progress && traced.length === 0 && !hasGap && !hasCardSignals(artifact)) return null;
   const progressText = progress ? `${progress.done} of ${progress.total} ${progress.unit} done` : '';
 
   return (
     <div className="mindmap-card-footer">
-      {nextUp && (
-        <Chip className="mindmap-nextup-chip" label={`Next up #${nextUp.rank}: ${nextUp.step} (${nextUp.role})`}>
-          Next: {nextUp.step}
-        </Chip>
-      )}
+      <CardSignalChips artifact={artifact} />
       {progress && (
         <span className="mindmap-progress" title={progressText} aria-label={progressText}>
           <span className="mindmap-progress-track">
@@ -46,22 +39,6 @@ export function MindmapCardFooter({ artifact, info }: { artifact: Artifact; info
           </span>
           <span className="mindmap-progress-label">{progress.done}/{progress.total}</span>
         </span>
-      )}
-      {tests && (
-        <Chip
-          className={`mindmap-tests-chip${tests.failed > 0 ? ' has-failures' : tests.passed === tests.total ? ' all-passed' : ''}`}
-          label={`Tests: ${tests.passed} passed, ${tests.failed} failed, ${tests.total - tests.passed - tests.failed} not run`}
-        >
-          {tests.failed > 0 ? `✗${tests.failed}` : `✓${tests.passed}`}/{tests.total}
-        </Chip>
-      )}
-      {code && (
-        <Chip className="mindmap-code-chip" label={`Code: ${plural(code.files, 'file')} implement this story`}>
-          {'</>'}{code.files}
-        </Chip>
-      )}
-      {ux && ux.length > 0 && (
-        <Chip className="mindmap-ux-chip" label={`UX: covered by ${ux.join(', ')}`}>UX {ux.length}</Chip>
       )}
       {traced.length > 0 && (
         <span className="mindmap-trace-chip" title={`Also traces to ${traced.join(', ')}`}>+{traced.length} FR</span>

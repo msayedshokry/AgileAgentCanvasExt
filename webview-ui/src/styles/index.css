@@ -1903,7 +1903,8 @@ body.ac-force-dark {
 }
 
 /* Indicator bar (modeled after focus-mode-indicator) */
-.mindmap-mode-indicator {
+.mindmap-mode-indicator,
+.corpus-mode-indicator {
   position: absolute;
   top: 12px;
   left: 50%;
@@ -1976,7 +1977,9 @@ body.ac-force-dark {
 
 /* Keep the mode bar on one line so it never grows into the pinned headers. */
 .mindmap-mode-indicator,
+.corpus-mode-indicator,
 .mindmap-mode-indicator button,
+.corpus-mode-indicator button,
 .mindmap-mode-label,
 .mindmap-mode-count {
   white-space: nowrap;
@@ -2005,6 +2008,40 @@ body.ac-force-dark {
   border-radius: 4px;
   background: var(--vscode-dropdown-background, var(--paper));
   color: var(--vscode-dropdown-foreground, var(--ink));
+}
+/* Visually hidden, still read by screen readers. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.mindmap-picked-bar {
+  position: absolute;
+  bottom: 64px;
+  left: 50%;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.mindmap-picked-count {
+  font-size: 11px;
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.mindmap-tool-btn.mindmap-danger-btn {
+  color: var(--danger);
 }
 .mindmap-problems-toggle.is-on {
   border-color: var(--danger);
@@ -2199,6 +2236,31 @@ body.ac-force-dark {
   font-size: 8px;
   color: var(--ink-2);
   white-space: nowrap;
+}
+.mindmap-chip {
+  background: none;
+  line-height: 1.4;
+  cursor: pointer;
+  pointer-events: all;
+}
+.mindmap-chip:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.mindmap-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* Lane cards: same chips, a row of their own, a size up. */
+.artifact-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: 6px;
+}
+.artifact-signals .mindmap-chip {
+  font-size: 10px;
+  padding: 1px 6px;
 }
 .mindmap-tests-chip.has-failures {
   border-color: var(--danger);

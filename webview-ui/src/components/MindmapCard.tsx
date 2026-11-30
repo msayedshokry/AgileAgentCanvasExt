@@ -35,12 +35,19 @@ export interface MindmapCardProps {
   isPicked?: boolean;
   /** Ctrl/Cmd-click: add to or remove from the multi-selection. */
   onTogglePick?: (id: string) => void;
-  /** Story dragged onto an epic: move it (and any picked stories) there. */
-  onDropStory?: (epicId: string, storyId: string) => void;
+  /** A story dropped on an epic, or an epic on a requirement: move it (and any picked cards of its type). */
+  onDropCard?: (targetId: string, draggedId: string) => void;
 }
 
-/** Drag payload type for moving stories between epics. */
-const STORY_DRAG_TYPE = 'application/x-aac-story';
+/** Drag payload types: which card types can be moved, and what each can be dropped on. */
+const DRAG_TYPE: Partial<Record<Artifact['type'], string>> = {
+  story: 'application/x-aac-story',
+  epic: 'application/x-aac-epic',
+};
+const ACCEPTS: Partial<Record<Artifact['type'], string>> = {
+  epic: DRAG_TYPE.story,
+  requirement: DRAG_TYPE.epic,
+};
 
 /** Ask the extension to write documentation for a card (same payload as lane cards). */
 export function startDocumentation(artifact: Artifact): void {
@@ -149,11 +156,11 @@ export const MindmapCard = React.memo(function MindmapCard(props: MindmapCardPro
   const {
     artifact, info, isSelected, isDimmed, isSearchMatch, isFlashing, inBranch, childPlanId,
     onSelect, onOpenDetail, onUpdate, onShowPlan, onRefineWithAI, onElicit, onToggleFold, onHover,
-    isPicked, onTogglePick, onDropStory,
+    isPicked, onTogglePick, onDropCard,
   } = props;
   const [dropReady, setDropReady] = useState(false);
-  const isStory = artifact.type === 'story';
-  const acceptsStories = artifact.type === 'epic' && !!onDropStory;
+  const dragType = onDropCard ? DRAG_TYPE[artifact.type] : undefined;
+  const acceptType = onDropCard ? ACCEPTS[artifact.type] : undefined;
   const status = STATUS_BADGES[artifact.status] ?? { label: artifact.status || 'Unknown', className: 'status-draft' };
   const hasChildren = !!info && info.childIds.length > 0;
 
@@ -174,16 +181,16 @@ export const MindmapCard = React.memo(function MindmapCard(props: MindmapCardPro
     isSearchMatch && 'search-match', inBranch && 'in-branch', isPicked && 'picked', dropReady && 'drop-ready',
   ].filter(Boolean).join(' ');
 
-  const dragProps = isStory && onDropStory ? {
+  const dragProps = dragType ? {
     draggable: true,
     onDragStart: (e: React.DragEvent) => {
-      e.dataTransfer.setData(STORY_DRAG_TYPE, artifact.id);
+      e.dataTransfer.setData(dragType, artifact.id);
       e.dataTransfer.effectAllowed = 'move';
     },
   } : {};
-  const dropProps = acceptsStories ? {
+  const dropProps = acceptType ? {
     onDragOver: (e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes(STORY_DRAG_TYPE)) return;
+      if (!e.dataTransfer.types.includes(acceptType)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
       setDropReady(true);
@@ -191,10 +198,10 @@ export const MindmapCard = React.memo(function MindmapCard(props: MindmapCardPro
     onDragLeave: () => setDropReady(false),
     onDrop: (e: React.DragEvent) => {
       setDropReady(false);
-      const storyId = e.dataTransfer.getData(STORY_DRAG_TYPE);
-      if (!storyId) return;
+      const draggedId = e.dataTransfer.getData(acceptType);
+      if (!draggedId) return;
       e.preventDefault();
-      onDropStory!(artifact.id, storyId);
+      onDropCard!(artifact.id, draggedId);
     },
   } : {};
 

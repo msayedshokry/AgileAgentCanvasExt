@@ -145,16 +145,12 @@ const reduceEpic: ArtifactReducerFn<'epic'> = (ctx, artifactId, changes) => {
 
 /**
  * Move a story from `source` to the epic `targetEpicId`, appending it there.
- * Refuses to empty the source epic: the file writer deliberately leaves an
- * epic with no stories untouched on disk (so a failed load can't wipe files),
- * which would leave the moved story's old file behind and load it twice.
+ * The file writer then writes it into the target epic's folder and trashes
+ * the old file (even when the source epic is left with no stories).
  */
 export function moveStoryToEpic(epics: Epic[], source: Epic, index: number, story: Story, targetEpicId: string): void {
     const target = epics.find(e => e.id === targetEpicId);
     if (!target) throw new Error(`Cannot move ${story.id}: epic ${targetEpicId} does not exist.`);
-    if ((source.stories?.length ?? 0) <= 1) {
-        throw new Error(`Cannot move ${story.id}: it is the last story in ${source.id}. Add another story to ${source.id} first, or delete the epic.`);
-    }
     source.stories = source.stories!.filter((_s, i) => i !== index);
     target.stories = [...(target.stories ?? []), story];
 }

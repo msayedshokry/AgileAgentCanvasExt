@@ -295,10 +295,18 @@ describe('Canvas mind map', () => {
       : a));
     render(<Harness items={items} />);
     const s2 = within(card('S-2')!);
-    expect(s2.getByLabelText('Tests: 2 passed, 1 failed, 1 not run')).toHaveTextContent('✗1/4');
-    expect(s2.getByLabelText('Code: 3 files implement this story')).toBeInTheDocument();
-    expect(s2.getByLabelText('UX: covered by UJ-1')).toHaveTextContent('UX 1');
-    expect(s2.getByLabelText('Next up #1: implement (developer)')).toHaveTextContent('Next: implement');
+    expect(s2.getByRole('button', { name: /^Tests: 2 passed, 1 failed, 1 not run/ })).toHaveTextContent('✗1/4');
+    expect(s2.getByRole('button', { name: /^Code: 3 files implement this story/ })).toBeInTheDocument();
+    expect(s2.getByRole('button', { name: /^UX: covered by UJ-1/ })).toHaveTextContent('UX 1');
+    const next = s2.getByRole('button', { name: /^Next up #1: implement \(developer\)/ });
+    expect(next).toHaveTextContent('Next: implement');
+
+    // Each chip asks the extension to act on it (pick list, or start the step).
+    fireEvent.click(next);
+    expect(vscodeMock.api.postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'next-up' });
+    fireEvent.click(s2.getByRole('button', { name: /^Tests:/ }));
+    expect(vscodeMock.api.postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'tests' });
+    expect(card('S-2')).not.toHaveClass('selected'); // chip clicks don't select the card
   });
 
   it('counts failing tests as a problem', () => {
@@ -388,5 +396,67 @@ describe('Canvas mind map', () => {
     const { rerender } = render(<Harness mode="corpus3d" screenshotTrigger={0} onScreenshotReady={onScreenshotReady} />);
     rerender(<Harness mode="corpus3d" screenshotTrigger={1} onScreenshotReady={onScreenshotReady} />);
     expect(onScreenshotReady).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/png/), 'png');
+  });
+
+  it('moves an epic under the requirement it is dropped on, and undoes the move', () => {
+    render(<Harness />);
+    const data = new Map<string, string>();
+    const dataTransfer = {
+      setData: (t: string, v: string) => data.set(t, v),
+      getData: (t: string) => data.get(t) ?? '',
+      get types() { return [...data.keys()]; },
+      effectAllowed: '', dropEffect: '',
+    };
+    fireEvent.dragStart(card('E-1')!, { dataTransfer });
+    // An epic can't be dropped on a story or another epic.
+    fireEvent.dragOver(card('S-2')!, { dataTransfer });
+    expect(card('S-2')).not.toHaveClass('drop-ready');
+    fireEvent.dragOver(card('FR-2')!, { dataTransfer });
+    expect(card('FR-2')).toHaveClass('drop-ready');
+    fireEvent.drop(card('FR-2')!, { dataTransfer });
+    expect(vscodeMock.api.postMessage).toHaveBeenCalledWith({ type: 'moveEpic', id: 'E-1', requirementId: 'FR-2' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo move' }));
+    expect(vscodeMock.api.postMessage).toHaveBeenLastCalledWith({ type: 'moveEpic', id: 'E-1', requirementId: 'FR-1' });
+    expect(screen.queryByRole('button', { name: 'Undo move' })).toBeNull();
+  });
+
+  it('changes status, folds or deletes the picked cards together', () => {
+    render(<Harness />);
+    fireEvent.click(card('S-1')!, { ctrlKey: true });
+    fireEvent.click(card('E-1')!, { ctrlKey: true });
+    expect(screen.getByText('2 picked')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Set status of picked cards'), { target: { value: 'done' } });
+    expect(vscodeMock.api.postMessage).toHaveBeenCalledWith({
+      type: 'setStatus', status: 'done',
+      items: expect.arrayContaining([{ id: 'S-1', type: 'story' }, { id: 'E-1', type: 'epic' }]),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete…' }));
+    expect(vscodeMock.api.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'deleteArtifacts' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fold' }));
+    expect(card('S-1')).toBeNull(); // E-1 folded away its stories
+    expect(screen.queryByText(/picked/)).toBeNull();
+  });
+
+  it('shows the same chips on lane cards', () => {
+    const items = [art('S-9', 'story', undefined, { tests: { passed: 1, failed: 0, total: 1 } })];
+    render(<Canvas
+      artifacts={items} selectedId={null} onSelect={vi.fn()} onOpenDetail={vi.fn()} onUpdate={vi.fn()}
+      onToggleExpand={vi.fn()} expandedIds={new Set()} expandedCategories={new Map()} onToggleCategoryExpand={vi.fn()}
+      onRefineWithAI={vi.fn()} onExpandLane={vi.fn()} onCollapseLane={vi.fn()} initialLayoutMode="lanes"
+    />);
+    fireEvent.click(screen.getByRole('button', { name: /^Tests: 1 passed/ }));
+    expect(vscodeMock.api.postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-9', signal: 'tests' });
+  });
+
+  it('hides folded cards in the 3D graph and offers the same fold controls there', () => {
+    render(<Harness mode="corpus3d" />);
+    expect(document.querySelector('.corpus-mode-indicator')).toHaveTextContent('7 cards');
+    fireEvent.click(screen.getByRole('button', { name: 'Fold all' }));
+    // Only the roots stay: the PRD and the parentless research note.
+    expect(document.querySelector('.corpus-mode-indicator')).toHaveTextContent('2 cards · 5 folded');
   });
 });

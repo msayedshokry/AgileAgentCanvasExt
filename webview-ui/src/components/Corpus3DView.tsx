@@ -28,7 +28,17 @@ interface Corpus3DViewProps {
   problemIds?: ReadonlySet<string> | null;
   problemsOnly?: boolean;
   onToggleProblems?: () => void;
+  /** Legend filter owned by the canvas, so it survives switching views. */
+  legend?: LegendFilter;
+  onLegendChange?: (legend: LegendFilter) => void;
+  /** Camera to restore instead of fitting (the view the user left). */
+  initialCamera?: CorpusCamera | null;
+  /** Called with the camera when the view closes. */
+  onCameraChange?: (camera: CorpusCamera) => void;
 }
+
+type Vec3 = { x: number; y: number; z: number };
+export interface CorpusCamera { position: Vec3; lookAt: Vec3 }
 
 /** Node as stored inside the force graph (the library adds coordinates). */
 type GraphNode = CorpusNode & { x?: number; y?: number; z?: number; vx?: number; vy?: number; vz?: number; __threeObj?: Group };
@@ -105,6 +115,7 @@ function bandForce(strength = 0.15) {
 
 export function Corpus3DView({
   artifacts, onSelect, onOpenDetail, selectedId, searchMatchIds, centerOnId, problemIds = null, problemsOnly = false, onToggleProblems,
+  legend: legendProp, onLegendChange, initialCamera = null, onCameraChange,
 }: Corpus3DViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const graphRef = useRef<ForceGraph | null>(null);
@@ -116,7 +127,14 @@ export function Corpus3DView({
   const [loadError, setLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [dataVersion, setDataVersion] = useState(0);
-  const [legend, setLegend] = useState<LegendFilter>(EMPTY_LEGEND_FILTER);
+  const [localLegend, setLocalLegend] = useState<LegendFilter>(EMPTY_LEGEND_FILTER);
+  const legend = legendProp ?? localLegend;
+  const setLegend = (update: LegendFilter | ((prev: LegendFilter) => LegendFilter)) => {
+    const next = typeof update === 'function' ? update(legend) : update;
+    if (onLegendChange) onLegendChange(next); else setLocalLegend(next);
+  };
+  const cameraRef = useRef({ initialCamera, onCameraChange });
+  cameraRef.current = { initialCamera, onCameraChange };
   const light = useLightTheme();
   const lastClickRef = useRef<{ id: string; at: number } | null>(null);
 
@@ -222,7 +240,10 @@ export function Corpus3DView({
           .onEngineStop(() => {
             if (cancelled || fittedRef.current) return;
             fittedRef.current = true;
-            fitCamera(graph, 600);
+            // Back in the 3D view: return to where the user left the camera.
+            const saved = cameraRef.current.initialCamera;
+            if (saved) graph.cameraPosition(saved.position, saved.lookAt, 0);
+            else fitCamera(graph, 600);
           });
         // Size the renderer to its host, not the window (which clipped the bottom).
         const resize = () => graph.width(container.clientWidth).height(container.clientHeight);
@@ -246,6 +267,18 @@ export function Corpus3DView({
       resizeObserver?.disconnect();
       const graph = graphRef.current;
       graphRef.current = null;
+      if (graph && fittedRef.current) {
+        try {
+          const pos = graph.cameraPosition?.();
+          const target = graph.controls?.()?.target;
+          if (pos && target) {
+            cameraRef.current.onCameraChange?.({
+              position: { x: pos.x, y: pos.y, z: pos.z },
+              lookAt: { x: target.x, y: target.y, z: target.z },
+            });
+          }
+        } catch { /* camera unavailable */ }
+      }
       fittedRef.current = false;
       if (graph) {
         try { graph.pauseAnimation?.(); graph._destructor?.(); } catch { /* already gone */ }

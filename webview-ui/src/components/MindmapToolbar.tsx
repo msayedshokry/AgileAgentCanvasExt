@@ -11,7 +11,35 @@ const LEVELS = [
   { level: 5, label: 'Stories' },
 ] as const;
 
-type ToolbarUi = Pick<MindmapInteraction, 'foldAll' | 'unfoldAll' | 'showToLevel' | 'problemsOnly' | 'setProblemsOnly'>;
+/** Statuses offered for picked cards (the store and harness still check each change). */
+const STATUSES = ['draft', 'ready', 'in-progress', 'review', 'done', 'blocked'] as const;
+
+type ToolbarUi = Pick<MindmapInteraction,
+  'foldAll' | 'unfoldAll' | 'showToLevel' | 'problemsOnly' | 'setProblemsOnly'
+> & Partial<Pick<MindmapInteraction,
+  'picked' | 'setPickedStatus' | 'deletePicked' | 'foldPicked' | 'clearPicks' | 'lastMoves' | 'undoLastMove'
+>>;
+
+/** Actions for the Ctrl/Cmd-click selection, shown in their own bar at the bottom. */
+export function PickedActions({ ui }: { ui: ToolbarUi }) {
+  const count = ui.picked?.size ?? 0;
+  if (count === 0) return null;
+  return (
+    <div className="mindmap-picked-bar" role="group" aria-label={`${count} picked cards`}>
+      <span className="mindmap-picked-count">{count} picked</span>
+      <label className="mindmap-toolbar-select">
+        <span className="sr-only">Set status of picked cards</span>
+        <select value="" onChange={e => { if (e.target.value) ui.setPickedStatus?.(e.target.value); }}>
+          <option value="" disabled>Set status…</option>
+          {STATUSES.map(st => <option key={st} value={st}>{st}</option>)}
+        </select>
+      </label>
+      <button type="button" className="mindmap-tool-btn" onClick={ui.foldPicked}>Fold</button>
+      <button type="button" className="mindmap-tool-btn mindmap-danger-btn" onClick={ui.deletePicked}>Delete…</button>
+      <button type="button" className="mindmap-tool-btn" onClick={ui.clearPicks}>Clear</button>
+    </div>
+  );
+}
 
 export function MindmapToolbar({ ui }: { ui: ToolbarUi }) {
   return (
@@ -42,6 +70,11 @@ export function MindmapToolbar({ ui }: { ui: ToolbarUi }) {
       >
         Problems only
       </button>
+      {(ui.lastMoves?.length ?? 0) > 0 && (
+        <button type="button" className="mindmap-tool-btn" title="Put the last moved cards back (Ctrl+Z)" onClick={ui.undoLastMove}>
+          Undo move
+        </button>
+      )}
     </span>
   );
 }

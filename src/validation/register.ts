@@ -28,6 +28,9 @@ import { registerNextUpView } from './next-up-view';
 import { registerSchedulerGate } from './scheduler-gate';
 import { diagnosticMessage, registerQuickFixes } from './quick-fixes';
 import { registerTestResultsImport } from './test-results-import';
+import { invalidateGitHistory } from './git-history';
+import { notifyCardSignalsChanged } from './next-up-latest';
+import { registerCardSignalActions } from './card-signal-actions';
 
 const logger = createLogger('validation');
 const REFRESH_DEBOUNCE_MS = 1000;
@@ -52,8 +55,9 @@ class ValidationDiagnostics implements vscode.Disposable {
   async refresh(): Promise<ValidationReport | null> {
     let report: ValidationReport;
     try {
-      await refreshCodeLinks(this.outputUri()); // git history, at most every 30 s
+      const commitsChanged = await refreshCodeLinks(this.outputUri()); // git history, at most every 30 s
       applyValidationSettings(this.outputUri()); // settings or output folder may have changed
+      if (commitsChanged) notifyCardSignalsChanged(); // canvas code-link chips
       report = validateProject(this.store.getState());
     } catch (err) {
       logger.warn(`[validation] Validation failed: ${errMsg(err)}`);
@@ -103,6 +107,33 @@ function projectDir(outputUri: OutputUriGetter): string | null {
   const out = outputUri();
   if (out) return path.dirname(out.fsPath);
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null;
+}
+
+/**
+ * A commit, checkout or merge changes HEAD or a branch ref: drop the cached
+ * history so code links (Problems, canvas chips) pick it up right away
+ * instead of on the next project edit. Handles worktrees (HEAD in the
+ * worktree's git dir, branch refs in the common dir).
+ */
+async function watchGitRefs(context: vscode.ExtensionContext, outputUri: OutputUriGetter, refresh: () => void): Promise<void> {
+  const dir = projectDir(outputUri);
+  if (!dir) return;
+  const [gitDir, commonDir] = await Promise.all([
+    git(dir, ['rev-parse', '--absolute-git-dir']),
+    git(dir, ['rev-parse', '--path-format=absolute', '--git-common-dir']),
+  ]);
+  if (!gitDir) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const changed = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { invalidateGitHistory(); refresh(); }, REFRESH_DEBOUNCE_MS);
+  };
+  const patterns: [string, string][] = [[gitDir.trim(), '{HEAD,logs/HEAD}'], [(commonDir ?? gitDir).trim(), '{refs/heads/**,packed-refs}']];
+  for (const [base, glob] of patterns) {
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(base), glob));
+    context.subscriptions.push(watcher, watcher.onDidChange(changed), watcher.onDidCreate(changed), watcher.onDidDelete(changed));
+  }
+  context.subscriptions.push({ dispose: () => { if (timer) clearTimeout(timer); } });
 }
 
 const repoRootCache = new Map<string, string | null>();
@@ -250,6 +281,8 @@ export function registerValidation(context: vscode.ExtensionContext, store: Arti
     registerSchedulerGate(context, store);
     registerQuickFixes(context, store, outputUri, () => diagnostics.shownFindings);
     registerTestResultsImport(context, store);
+    registerCardSignalActions(context, store, outputUri);
+    void watchGitRefs(context, outputUri, () => diagnostics.scheduleRefresh());
   } catch (err) {
     logger.warn(`[validation] Next Up view, scheduler gate or quick fixes unavailable: ${errMsg(err)}`);
   }

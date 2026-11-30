@@ -127,6 +127,60 @@ export async function handleCommonWebviewMessage(
             return true;
         }
 
+        case 'moveEpic': {
+            // Mind map drag: an epic sits under its first functional requirement,
+            // so moving it puts the target requirement first (keeping the others).
+            if (typeof message.id !== 'string' || typeof message.requirementId !== 'string') return true;
+            const epic = store.findArtifactById(message.id)?.artifact as { functionalRequirements?: unknown } | undefined;
+            const current = Array.isArray(epic?.functionalRequirements) ? epic!.functionalRequirements.filter((r): r is string => typeof r === 'string') : [];
+            const functionalRequirements = [message.requirementId, ...current.filter(r => r !== message.requirementId)];
+            try {
+                await store.updateArtifact('epic', message.id, { metadata: { functionalRequirements } } as ArtifactChanges);
+            } catch (err: unknown) {
+                void vscode.window.showWarningMessage(errMsg(err));
+            }
+            return true;
+        }
+
+        case 'cardSignal':
+            // Status chip click (tests / code / UX / Next up) on a canvas card.
+            await vscode.commands.executeCommand('agileagentcanvas.cardSignal', message.id, message.signal);
+            return true;
+
+        case 'setStatus': {
+            // Bulk status change for the mind map's picked cards. Each card
+            // goes through the normal update (and its harness checks);
+            // refusals are collected and shown once.
+            const items = Array.isArray(message.items) ? message.items as { id?: unknown; type?: unknown }[] : [];
+            if (typeof message.status !== 'string') return true;
+            const refused: string[] = [];
+            for (const item of items) {
+                if (typeof item.id !== 'string' || typeof item.type !== 'string') continue;
+                try {
+                    await store.updateArtifact(item.type, item.id, { status: message.status } as ArtifactChanges);
+                } catch (err: unknown) {
+                    refused.push(`${item.id}: ${errMsg(err)}`);
+                }
+            }
+            if (refused.length) void vscode.window.showWarningMessage(`Status not changed for ${refused.length} card(s). ${refused.join(' · ')}`);
+            return true;
+        }
+
+        case 'deleteArtifacts': {
+            // Bulk delete for picked cards: always confirmed here, never in the webview.
+            const items = (Array.isArray(message.items) ? message.items as { id?: unknown; type?: unknown }[] : [])
+                .filter((i): i is { id: string; type: string } => typeof i.id === 'string' && typeof i.type === 'string');
+            if (items.length === 0) return true;
+            const answer = await vscode.window.showWarningMessage(
+                `Delete ${items.length} card${items.length === 1 ? '' : 's'}: ${items.map(i => i.id).join(', ')}?`,
+                { modal: true, detail: 'Their files are deleted permanently (not moved to the trash). This cannot be undone from the canvas; if the project is in git, you can restore them from there.' },
+                'Delete',
+            );
+            if (answer !== 'Delete') return true;
+            for (const item of items) await store.deleteArtifact(item.type, item.id);
+            return true;
+        }
+
         case 'updateArtifact': {
             const artType = message.artifactType || 'epic';
 

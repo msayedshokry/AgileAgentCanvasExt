@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { Corpus3DView } from './Corpus3DView';
+import { EMPTY_LEGEND_FILTER } from './corpus-graph';
 import type { Artifact } from '../types';
 
 function art(id: string, type: Artifact['type'], extra: Partial<Artifact> = {}): Artifact {
@@ -255,5 +256,35 @@ describe('Corpus3DView — shared filters, signals and accessibility', () => {
     (window as any).ForceGraph3D = (c: unknown) => { config = c; return () => graph; };
     await renderView();
     expect(config).toMatchObject({ rendererConfig: { preserveDrawingBuffer: true } });
+  });
+});
+
+describe('Corpus3DView — state kept across view switches', () => {
+  it('uses a legend filter owned by the caller', async () => {
+    const onLegendChange = vi.fn();
+    await renderView({ legend: { ...EMPTY_LEGEND_FILTER, statuses: new Set(['done']) }, onLegendChange });
+    expect(screen.getByRole('button', { name: 'Done' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Blocked / failed' }));
+    expect(onLegendChange).toHaveBeenCalledWith(expect.objectContaining({ statuses: new Set(['done', 'blocked']) }));
+  });
+
+  it('reports the camera when it closes and restores it instead of fitting', async () => {
+    const onCameraChange = vi.fn();
+    const { unmount } = await renderView({ onCameraChange });
+    graph.state.getGraphBbox = { x: [-1, 1], y: [-1, 1], z: [-1, 1] };
+    graph.state.camera = { fov: 40 };
+    act(() => graph.state.onEngineStop()); // first fit
+    // The user then moves the camera.
+    graph.state.cameraPosition = { x: 1, y: 2, z: 3 };
+    graph.state.controls = { target: { x: 4, y: 5, z: 6 } };
+    unmount();
+    expect(onCameraChange).toHaveBeenCalledWith({ position: { x: 1, y: 2, z: 3 }, lookAt: { x: 4, y: 5, z: 6 } });
+
+    graph = makeFakeGraph();
+    (window as any).ForceGraph3D = () => () => graph;
+    const camera = { position: { x: 9, y: 8, z: 7 }, lookAt: { x: 0, y: 0, z: 0 } };
+    await renderView({ initialCamera: camera });
+    act(() => graph.state.onEngineStop());
+    expect(graph.calls.cameraPosition.at(-1)).toEqual([camera.position, camera.lookAt, 0]);
   });
 });

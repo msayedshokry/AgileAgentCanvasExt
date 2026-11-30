@@ -15,7 +15,8 @@ import type { Artifact } from '../types';
 import { useEvent } from '../agentic-kanban/useEvent';
 import { computeMindmap, hierarchyLevel, type MindmapLayout } from './mindmap-layout';
 import {
-  allFoldable, branchOf, defaultFolds, foldedAncestors, foldsAtLevel, problemBranches, treeMove, type TreeKey,
+  allFoldable, branchOf, defaultFolds, foldedAncestors, foldsAtLevel, planMoves, problemBranches, treeMove, undoMoves,
+  type CardMove, type TreeKey,
 } from './mindmap-nav';
 import { vscode } from '../vscodeApi';
 import { startDocumentation } from './MindmapCard';
@@ -76,9 +77,27 @@ export interface MindmapInteraction {
   /** Ctrl/Cmd-click multi-selection. */
   picked: ReadonlySet<string>;
   togglePick: (id: string) => void;
-  /** Move a dropped story — and every picked story with it — into an epic. */
-  dropStory: (epicId: string, storyId: string) => void;
+  /** Move a dropped story (to an epic) or epic (to a requirement), with picked cards of its type. */
+  dropCard: (targetId: string, draggedId: string) => void;
+  /** The last drop, until undone or replaced. */
+  lastMoves: readonly CardMove[];
+  undoLastMove: () => void;
+  /** Bulk actions on the picked cards. */
+  setPickedStatus: (status: string) => void;
+  deletePicked: () => void;
+  foldPicked: () => void;
+  clearPicks: () => void;
+  /** Current folds (shared with the 3D graph). */
+  folds: ReadonlySet<string>;
 }
+
+const postMoves = (moves: readonly CardMove[]) => {
+  for (const m of moves) {
+    vscode.postMessage(m.kind === 'story'
+      ? { type: 'moveStory', id: m.id, epicId: m.to }
+      : { type: 'moveEpic', id: m.id, requirementId: m.to });
+  }
+};
 
 export function useMindmapInteraction(o: Options): MindmapInteraction {
   // null = still on the defaults; a Set once the user has folded/unfolded.
@@ -88,15 +107,27 @@ export function useMindmapInteraction(o: Options): MindmapInteraction {
   const togglePick = useEvent((id: string) => {
     setPicked(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   });
-  const dropStory = useEvent((epicId: string, storyId: string) => {
-    const isStory = (id: string) => o.artifacts.some(a => a.id === id && a.type === 'story');
-    const ids = picked.has(storyId) ? [...picked].filter(isStory) : [storyId];
-    for (const id of ids) {
-      if (o.artifacts.find(a => a.id === id)?.parentId === epicId) continue;
-      vscode.postMessage({ type: 'moveStory', id, epicId });
-    }
+  const [lastMoves, setLastMoves] = useState<CardMove[]>([]);
+  const dropCard = useEvent((targetId: string, draggedId: string) => {
+    const moves = planMoves(o.artifacts, picked, targetId, draggedId);
+    if (moves.length === 0) return;
+    postMoves(moves);
+    setLastMoves(moves);
     setPicked(new Set());
   });
+  const undoLastMove = useEvent(() => {
+    postMoves(undoMoves(lastMoves));
+    setLastMoves([]);
+  });
+  const pickedItems = () => o.artifacts.filter(a => picked.has(a.id)).map(a => ({ id: a.id, type: a.type }));
+  const setPickedStatus = useEvent((status: string) => {
+    if (picked.size) vscode.postMessage({ type: 'setStatus', status, items: pickedItems() });
+  });
+  // The extension asks for confirmation; picks stay until the cards are gone.
+  const deletePicked = useEvent(() => {
+    if (picked.size) vscode.postMessage({ type: 'deleteArtifacts', items: pickedItems() });
+  });
+  const clearPicks = useEvent(() => setPicked(new Set()));
   const [problemsOnly, setProblemsOnlyState] = useState(false);
   // Problem view starts fully open and keeps its own folds (not persisted).
   const [problemFolds, setProblemFolds] = useState<Set<string>>(() => new Set());
@@ -129,6 +160,11 @@ export function useMindmapInteraction(o: Options): MindmapInteraction {
       return next;
     });
   };
+
+  const foldPicked = useEvent(() => {
+    updateFolds(next => picked.forEach(id => next.add(id)));
+    setPicked(new Set());
+  });
 
   const toggleFold = useEvent((id: string) => {
     const flip = (next: Set<string>) => { if (next.has(id)) next.delete(id); else next.add(id); };
@@ -184,6 +220,11 @@ export function useMindmapInteraction(o: Options): MindmapInteraction {
   };
 
   const handleKey = useEvent((e: React.KeyboardEvent): boolean => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && lastMoves.length > 0) {
+      e.preventDefault();
+      undoLastMove();
+      return true;
+    }
     if (e.key === 'Escape' && picked.size > 0) {
       e.preventDefault();
       setPicked(new Set());
@@ -226,6 +267,7 @@ export function useMindmapInteraction(o: Options): MindmapInteraction {
   return {
     layout, branchIds, hiddenCount, toggleFold, foldAll, unfoldAll, showToLevel,
     problemsOnly, setProblemsOnly, problemCount: problemSource?.length ?? 0,
-    setHovered: setHoveredId, handleKey, picked, togglePick, dropStory,
+    setHovered: setHoveredId, handleKey, picked, togglePick, dropCard,
+    lastMoves, undoLastMove, setPickedStatus, deletePicked, foldPicked, clearPicks, folds,
   };
 }

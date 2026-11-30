@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { computeMindmap, hierarchyLevel } from './mindmap-layout';
 import {
   AUTO_FOLD_THRESHOLD, allFoldable, ancestorsOf, branchOf, defaultFolds, foldedAncestors, foldsAtLevel, isProblem,
-  problemBranches, treeMove,
+  planMoves, problemBranches, treeMove, undoMoves,
 } from './mindmap-nav';
 import type { Artifact } from '../types';
 
@@ -123,5 +123,32 @@ describe('problem filter — failing tests', () => {
   it('counts a card with failing tests as a problem', () => {
     expect(isProblem({ ...art('a', 'story'), tests: { passed: 2, failed: 1, total: 3 } })).toBe(true);
     expect(isProblem({ ...art('a', 'story'), tests: { passed: 3, failed: 0, total: 3 } })).toBe(false);
+  });
+});
+
+describe('planMoves / undoMoves', () => {
+  const items = [...tree(), art('S-4', 'story', 'E-2')];
+
+  it('moves a story to an epic and an epic to a requirement', () => {
+    expect(planMoves(items, new Set(), 'E-2', 'S-1')).toEqual([{ kind: 'story', id: 'S-1', to: 'E-2', from: 'E-1' }]);
+    expect(planMoves(items, new Set(), 'FR-2', 'E-1')).toEqual([{ kind: 'epic', id: 'E-1', to: 'FR-2', from: 'FR-1' }]);
+  });
+
+  it('takes the other picked cards of the same type along, skipping ones already there', () => {
+    const picked = new Set(['S-1', 'S-2', 'S-3', 'E-1']);
+    expect(planMoves(items, picked, 'E-2', 'S-1').map(m => m.id)).toEqual(['S-1', 'S-2']); // S-3 is already in E-2
+  });
+
+  it('ignores drops on the wrong kind of card', () => {
+    expect(planMoves(items, new Set(), 'S-2', 'S-1')).toEqual([]);
+    expect(planMoves(items, new Set(), 'E-2', 'E-1')).toEqual([]);
+    expect(planMoves(items, new Set(), 'E-2', 'prd')).toEqual([]);
+    expect(planMoves(items, new Set(), 'E-2', 'missing')).toEqual([]);
+  });
+
+  it('reverses moves whose old place is known', () => {
+    const moves = planMoves(items, new Set(), 'E-2', 'S-1');
+    expect(undoMoves(moves)).toEqual([{ kind: 'story', id: 'S-1', to: 'E-1', from: 'E-2' }]);
+    expect(undoMoves([{ kind: 'story', id: 'X', to: 'E-2', from: '' }])).toEqual([]);
   });
 });

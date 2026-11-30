@@ -20,6 +20,14 @@ export function setLatestNextUpRows(rows: readonly LatestNextUpRow[]): void {
   });
 }
 
+/**
+ * Something else behind the canvas's card signals changed (e.g. new commits
+ * for code links): tell the same listeners to re-render.
+ */
+export function notifyCardSignalsChanged(): void {
+  setLatestNextUpRows(latest);
+}
+
 /** Called after every Next Up recompute; returns an unsubscribe function. */
 export function onLatestNextUpRows(fn: () => void): () => void {
   listeners.add(fn);

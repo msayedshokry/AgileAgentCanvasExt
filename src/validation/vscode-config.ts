@@ -27,11 +27,17 @@ export function localProjectFolder(outputUri: vscode.Uri | null): string | null 
 
 const gitLinksOn = () => vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('validation.gitLinks', true);
 
-/** Re-read git history for code links when it is stale (call before validating). */
-export async function refreshCodeLinks(outputUri: vscode.Uri | null): Promise<void> {
+/**
+ * Re-read git history for code links when it is stale (call before validating).
+ * Returns true when the commits differ from the ones cached before.
+ */
+export async function refreshCodeLinks(outputUri: vscode.Uri | null): Promise<boolean> {
   const folder = localProjectFolder(outputUri);
   const depth = clampDepth(vscode.workspace.getConfiguration('agileagentcanvas').get<number>('validation.gitHistoryDepth'));
-  if (folder && gitLinksOn()) await refreshGitHistory(folder, depth);
+  if (!folder || !gitLinksOn()) return false;
+  const before = cachedCommits(folder).map(c => c.sha).join();
+  const after = (await refreshGitHistory(folder, depth)).map(c => c.sha).join();
+  return before !== after;
 }
 
 export function applyValidationSettings(outputUri: vscode.Uri | null): void {
