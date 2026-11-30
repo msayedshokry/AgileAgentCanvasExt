@@ -182,3 +182,29 @@ describe('startPhrase', () => {
     expect(startPhrase({ ...row, skill: undefined })).toBeNull();
   });
 });
+
+describe('order within a step', () => {
+  it('puts the most urgent first, then follows epic order, and keeps the found order otherwise', () => {
+    const state = project({
+      functional: [
+        { id: 'FR-1', title: 'A', priority: 'could-have' },
+        { id: 'FR-2', title: 'B' },
+        { id: 'FR-3', title: 'C', priority: 'P0' },
+        { id: 'FR-4', title: 'D', priority: 'High' },
+      ],
+      epics: [
+        { id: 'EPIC-1', title: 'First', status: 'in-progress', functionalRequirements: ['FR-1', 'FR-2', 'FR-3', 'FR-4'], stories: [] },
+        { id: 'EPIC-2', title: 'Second', status: 'in-progress', stories: [
+          { id: 'S-2.1', title: 'Later epic', status: 'ready-for-dev', acceptanceCriteria: ac, priority: 'P1' },
+        ] },
+        { id: 'EPIC-3', title: 'Third', status: 'in-progress', stories: [
+          { id: 'S-3.1', title: 'Low', status: 'ready-for-dev', acceptanceCriteria: ac, priority: 'P3' },
+          { id: 'S-3.2', title: 'Urgent', status: 'ready-for-dev', acceptanceCriteria: ac, priority: 'P0' },
+        ] },
+      ],
+    });
+    const byGap = (gap: string) => nextUp(buildProjectIndex(state)).filter(r => r.gap === gap).map(r => r.id);
+    expect(byGap('design the tests')).toEqual(['FR-3', 'FR-4', 'FR-1', 'FR-2']);
+    expect(byGap('implement')).toEqual(['S-3.2', 'S-2.1', 'S-3.1']);
+  });
+});

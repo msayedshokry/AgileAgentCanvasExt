@@ -162,20 +162,54 @@ function titleOf(index: ProjectIndex, id: string): string {
 export function nextUp(index: ProjectIndex, opts: { role?: string; config?: ValidationConfig } = {}): NextUpRow[] {
   const ctx: StepContext = { index, report: validateIndex(index, opts.config) };
   const rows: NextUpRow[] = [];
+  const order = workOrder(index);
   for (const s of PROCESS_STEPS) {
     const seen = new Set<string>();
+    const stepRows: NextUpRow[] = [];
     for (const c of s.waiting(ctx)) {
       if (seen.has(c.id)) continue; // one row per element per step
       seen.add(c.id);
       const role = s.role === 'per-artifact' ? (c.role ?? 'pm') : s.role;
       if (opts.role && role !== opts.role) continue;
-      rows.push({
+      stepRows.push({
         rank: s.rank, role, gap: s.gap, id: c.id, kind: index.kindOf(c.id), title: titleOf(index, c.id), hint: c.hint,
         ...(s.skill ? { skill: s.skill } : {}),
       });
     }
+    // Within a step: highest priority first, then epic order; otherwise as found (stable sort).
+    rows.push(...stepRows.sort((a, b) => order(a.id) - order(b.id)));
   }
   return rows;
+}
+
+/** Priority words and codes, most urgent first (P0–P3, MoSCoW, critical…low). */
+const PRIORITY_RANK: Record<string, number> = {
+  p0: 0, 'must-have': 0, must: 0, critical: 0,
+  p1: 1, 'should-have': 1, should: 1, high: 1,
+  p2: 2, 'could-have': 2, could: 2, medium: 2,
+  p3: 3, "won't-have": 3, 'wont-have': 3, low: 3,
+};
+const NO_PRIORITY = 4;
+const NO_EPIC = 1e6;
+
+/**
+ * A sort key per element: its priority (0 = most urgent) weighted above its
+ * epic's place in the plan. Elements without either keep the order found.
+ */
+function workOrder(index: ProjectIndex): (id: string) => number {
+  const epicPos = new Map([...index.epics.keys()].map((id, i) => [id, i] as const));
+  const cache = new Map<string, number>();
+  return (id) => {
+    let key = cache.get(id);
+    if (key !== undefined) return key;
+    const data = (index.lookup(id)?.artifact ?? {}) as { priority?: unknown; epicId?: unknown };
+    const priority = PRIORITY_RANK[String(data.priority ?? '').trim().toLowerCase()] ?? NO_PRIORITY;
+    const storyId = index.resolveStoryId(id);
+    const epicId = storyId ? index.stories.get(storyId)!.epicId : (index.resolveEpicId(id) ?? (typeof data.epicId === 'string' ? index.resolveEpicId(data.epicId) : null));
+    key = priority * (NO_EPIC + 1) + (epicId !== null && epicPos.has(epicId) ? epicPos.get(epicId)! : NO_EPIC);
+    cache.set(id, key);
+    return key;
+  };
 }
 
 export interface NextUpGroup {
