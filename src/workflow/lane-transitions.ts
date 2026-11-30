@@ -27,7 +27,7 @@ import type { KanbanVerdict } from './kanban-verdict';
 import { getA2AOutboundClient } from '../acp/agent-bus/a2a-outbound-client';
 import { isKanbanAutoAdvanceEnabled } from './kanban-settings';
 import { kanbanOrchestrator, kanbanProgress } from './kanban-orchestrator';
-import { classifyAgentFailure } from './harness/agent-failure';
+import { verdictFailure } from './harness/agent-failure';
 
 import { errMsg } from '../utils/error';
 
@@ -351,7 +351,7 @@ export class LaneTransitionEngine {
       }
 
       const summary = verdictReason(verdict, this.store.findArtifactById(artifactId)?.artifact);
-      const failure = classifyAgentFailure(summary);
+      const failure = verdictFailure(verdict.verdict, summary);
       try {
         kanbanProgress.fire({
           artifactId,

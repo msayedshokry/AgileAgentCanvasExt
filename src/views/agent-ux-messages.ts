@@ -18,7 +18,7 @@ import {
 } from '../workflow/harness/board-harness';
 import { buildCommandLine, detectShellKind } from '../workflow/harness/shell-command';
 import { readRunHistory } from '../workflow/harness/run-history';
-import { classifyAgentFailure, type AgentFixAction } from '../workflow/harness/agent-failure';
+import { verdictFailure, type AgentFixAction } from '../workflow/harness/agent-failure';
 import { buildTerminalPrompt, terminalExecutor } from '../workflow/terminal-executor';
 import { getOutputFolder, resultFilePath } from '../workflow/kanban-verdict';
 import { laneTransitionEngine } from '../workflow/lane-transitions';
@@ -313,7 +313,7 @@ function gitCommitsFor(artifactId: string, cwd: string): Promise<AgentCommit[]> 
 async function postTimeline(artifactId: string, post: Post, store?: ArtifactStore): Promise<void> {
   const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   const runs = readRunHistory(getOutputFolder(), 500).filter((e) => e.artifactId === artifactId).slice(0, 30)
-    .map((e) => ({ ...e, failure: e.verdict === 'COMPLETED' || e.verdict === 'APPROVED' ? undefined : classifyAgentFailure(e.summary) }));
+    .map((e) => ({ ...e, failure: verdictFailure(e.verdict, e.summary) }));
   const commits = cwd ? await gitCommitsFor(artifactId, cwd) : [];
   // Story → code: the files each agent commit touched.
   await Promise.all(commits.slice(0, 10).map(async (c) => {

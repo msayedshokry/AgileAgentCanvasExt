@@ -88,6 +88,21 @@ export function classifyAgentFailure(text: string | undefined): AgentFailure | u
   return { kind: 'unknown', title: 'The agent run did not finish', detail: text.trim().slice(0, 300), actions: ['open-output', 'retry', 'move-back'] };
 }
 
+/** Verdicts an agent reaches on purpose: the run finished and said why it stopped. */
+const DELIBERATE_VERDICTS = new Set(['BLOCKED', 'NEEDS_FIXES']);
+
+/**
+ * What went wrong with a run, given its verdict. A finished run (COMPLETED,
+ * APPROVED) has no failure. A run that reached a verdict on purpose (BLOCKED,
+ * NEEDS_FIXES) did finish: it gets a failure only when the text names a known
+ * cause (an expired sign-in, a rate limit, …), never "did not finish".
+ */
+export function verdictFailure(verdict: string | undefined, text: string | undefined): AgentFailure | undefined {
+  if (verdict === 'COMPLETED' || verdict === 'APPROVED') return undefined;
+  const failure = classifyAgentFailure(text);
+  return verdict && DELIBERATE_VERDICTS.has(verdict) && failure?.kind === 'unknown' ? undefined : failure;
+}
+
 /** Human labels for fix actions (shared with the webview through messages). */
 export const FIX_ACTION_LABELS: Readonly<Record<AgentFixAction, string>> = {
   'sign-in': 'Sign in',

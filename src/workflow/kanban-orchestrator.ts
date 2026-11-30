@@ -31,7 +31,7 @@ import { autoRetryEngine } from './auto-retry-engine';
 import { autonomousGit } from './autonomous-git';
 import { TerminalExecutor } from './terminal-executor';
 import { runViaLanguageModel } from './harness/headless-lm-run';
-import { classifyAgentFailure, type AgentFailure } from './harness/agent-failure';
+import { verdictFailure, type AgentFailure } from './harness/agent-failure';
 import { decideRetry } from './harness/retry-policy';
 import { finishApprovedCard, prepareCardWorkspace, verifyCard } from './harness/card-isolation';
 import { verifyFixRequest } from './harness/verify-gate';
@@ -813,7 +813,7 @@ export class KanbanOrchestrator {
     const questions = verdict?.board?.questions ?? [];
     const failure = questions.length > 0
       ? { kind: 'needs-answer' as const, title: 'Waiting for your answer', detail: questions.map((q) => `- ${q}`).join('\n'), actions: [] }
-      : classifyAgentFailure(`${verdict?.summary ?? ''}\n${reason}`);
+      : verdictFailure(verdict?.verdict, `${verdict?.summary ?? ''}\n${reason}`);
     try {
       kanbanProgress.fire({ artifactId: id, agentState: { status: 'interrupted', failure } });
     } catch {

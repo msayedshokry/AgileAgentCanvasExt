@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyAgentFailure } from './agent-failure';
+import { classifyAgentFailure, verdictFailure } from './agent-failure';
 
 // Real outputs captured from the 2026-11-19 smoke run.
 const REAL: Array<[string, string]> = [
@@ -52,5 +52,24 @@ describe('classifyAgentFailure', () => {
 
   it('returns undefined for empty input', () => {
     expect(classifyAgentFailure('  ')).toBeUndefined();
+  });
+});
+
+describe('verdictFailure', () => {
+  it('gives a run that finished no failure', () => {
+    expect(verdictFailure('COMPLETED', 'whatever')).toBeUndefined();
+    expect(verdictFailure('APPROVED', '401 unauthorized')).toBeUndefined();
+  });
+
+  it('never says a BLOCKED or NEEDS_FIXES run did not finish, but keeps a known cause', () => {
+    expect(verdictFailure('BLOCKED', 'No code changed. The task API does not exist yet.')).toBeUndefined();
+    expect(verdictFailure('NEEDS_FIXES', 'Two criteria fail.')).toBeUndefined();
+    expect(verdictFailure('BLOCKED', 'Claude Code: authentication_error, please log in')?.kind).toBe('signed-out');
+  });
+
+  it('still explains runs that did not reach a verdict', () => {
+    expect(verdictFailure('UNKNOWN', 'No verdict within 20m')?.kind).toBe('no-verdict');
+    expect(verdictFailure('UNKNOWN', 'something odd')?.title).toBe('The agent run did not finish');
+    expect(verdictFailure(undefined, 'something odd')?.kind).toBe('unknown');
   });
 });

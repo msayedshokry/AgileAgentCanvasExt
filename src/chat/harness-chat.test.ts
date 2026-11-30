@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { HarnessAdapter } from '../workflow/harness/harness-adapters';
 import { readRunHistory } from '../workflow/harness/run-history';
-import { chatPlan, chatPrompt, conversationKey, loadChatSessions, progressLine, rememberChatSession, runHarnessChatTurn, withChatReply, type HarnessChatTarget } from './harness-chat';
+import { chatPlan, chatPrompt, chatSessionsFile, conversationKey, loadChatSessions, progressLine, rememberChatSession, runHarnessChatTurn, withChatReply, type HarnessChatTarget } from './harness-chat';
 import { stageWorkflowSkill, workflowPrompt } from './harness-workflow';
 import { isProcessAlive } from '../test/process-alive';
 
@@ -114,11 +114,14 @@ describe('a chat conversation on a CLI that resumes its own', () => {
       expect([...loadChatSessions(dir)]).toEqual([['claude:a', 'sess-a'], ['claude:b', 'sess-b']]);
       rememberChatSession(dir, 'claude:a', undefined);
       expect([...loadChatSessions(dir)]).toEqual([['claude:b', 'sess-b']]);
-      for (let i = 0; i < 205; i++) rememberChatSession(dir, `claude:${i}`, `s${i}`);
+      // A full file (200 remembered, plus 'claude:b' oldest): one more save drops the oldest.
+      const full = Object.fromEntries([['claude:b', 'sess-b'], ...Array.from({ length: 199 }, (_, i) => [`claude:${i}`, `s${i}`])]);
+      fs.writeFileSync(chatSessionsFile(dir), JSON.stringify(full));
+      rememberChatSession(dir, 'claude:new', 's-new');
       const kept = loadChatSessions(dir);
       expect(kept.size).toBe(200);
       expect(kept.has('claude:b')).toBe(false);
-      expect(kept.get('claude:204')).toBe('s204');
+      expect(kept.get('claude:new')).toBe('s-new');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
