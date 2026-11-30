@@ -11,6 +11,7 @@ import { acceptanceCriterionIds, blockerIds, buildProjectIndex, criterionStory, 
 import type { ProjectIndex } from './project-index';
 import { failingTestCases, nfrsWithoutDecision, unimplementedRequirements, unprovenRequirements, unverifiedRequirements } from './queries';
 import { getValidationConfig, workspaceRelative } from './config';
+import { readRunHistory } from './test-results';
 import { storyCodeFiles, storyLastCodeChange } from './code-links';
 import type { ValidationConfig } from './config';
 import type { RuleSetting, ValidationFinding, ValidationReport, ValidationRuleId } from './types';
@@ -296,6 +297,26 @@ const staleTestResults: Rule = (index, config) => {
   return findings;
 };
 
+/** Runs looked at for flakiness: the latest ones, so a fixed test stops being flagged. */
+export const FLAKY_WINDOW = 5;
+
+/** A test case that both passed and failed within its latest runs: its result can't be trusted. */
+const flakyTestCases: Rule = (index) => {
+  const findings: ValidationFinding[] = [];
+  for (const tc of index.testCases.values()) {
+    const recent = readRunHistory(tc.runHistory).slice(-FLAKY_WINDOW);
+    const passed = recent.filter(r => r.status === 'passed').length;
+    const failed = recent.length - passed;
+    if (!passed || !failed) continue;
+    findings.push({
+      ruleId: 'flaky-test-case', severity: 'warning', artifactId: tc.id, artifactType: 'test-case',
+      message: `Flaky: passed ${passed} and failed ${failed} of its last ${recent.length} runs`,
+      hint: `Find what makes ${tc.id} unreliable (timing, test order, shared state) and fix it; until then its passes prove little.`,
+    });
+  }
+  return findings;
+};
+
 const REVIEW_OR_DONE = new Set(['review', 'in-review', ...DONE_STATUSES]);
 
 /** A story in review or done that has not confirmed every required Definition of Done item. */
@@ -343,6 +364,7 @@ const RULES: readonly RuleDefinition[] = [
   { id: 'nfr-without-decision', defaultSetting: 'off', check: nfrWithoutDecision },
   { id: 'untested-acceptance-criterion', defaultSetting: 'warning', check: untestedAcceptanceCriteria },
   { id: 'stale-test-result', defaultSetting: 'warning', check: staleTestResults },
+  { id: 'flaky-test-case', defaultSetting: 'warning', check: flakyTestCases },
   { id: 'definition-of-done-unconfirmed', defaultSetting: 'warning', check: dodUnconfirmed },
 ];
 

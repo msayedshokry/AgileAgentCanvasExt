@@ -21,8 +21,8 @@ describe('importResults', () => {
     const summary = await importResults(store, [{ fsPath: '/r/a.xml' } as never], () => new Date('2026-11-30T10:00:00Z'));
     expect(summary).toEqual({ results: 3, updated: 2, passed: 1, failed: 1, unmatched: 1 });
     expect(updates).toEqual([
-      ['test-case', 'TC-1', { status: 'passed', metadata: { lastRunAt: '2026-11-30T10:00:00.000Z' } }],
-      ['test-case', 'TC-2', { status: 'failed', metadata: { lastRunAt: '2026-11-30T10:00:00.000Z' } }],
+      ['test-case', 'TC-1', { status: 'passed', metadata: { lastRunAt: '2026-11-30T10:00:00.000Z', runHistory: [{ status: 'passed', at: '2026-11-30T10:00:00.000Z' }] } }],
+      ['test-case', 'TC-2', { status: 'failed', metadata: { lastRunAt: '2026-11-30T10:00:00.000Z', runHistory: [{ status: 'failed', at: '2026-11-30T10:00:00.000Z' }] } }],
     ]);
     expect(describeImport(summary)).toBe('2 test cases updated (1 passed, 1 failed) from 3 test results; 1 named no test case.');
   });

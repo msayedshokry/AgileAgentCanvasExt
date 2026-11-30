@@ -126,6 +126,7 @@ const step = (rank: number, role: ProcessStep['role'], gap: string, rule: Valida
 export const PROCESS_STEPS: readonly ProcessStep[] = [
   { rank: 1, role: 'per-artifact', gap: 'fix the model', waiting: modelErrors },
   step(2, 'dev', 'fix the failure', 'failing-test-case', 'aac-dev-story'),
+  step(2, 'dev', 'fix the flaky test', 'flaky-test-case', 'aac-dev-story'),
   step(3, 'pm', 'plan the delivery', 'unimplemented-requirement', 'aac-create-epics-and-stories'),
   step(4, 'architect', 'decide the architecture', 'nfr-without-decision', 'aac-create-architecture'),
   step(5, 'pm', 'split into stories', 'epic-without-stories', 'aac-create-epics-and-stories'),
