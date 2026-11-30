@@ -134,9 +134,9 @@ Canvas buttons (Refine, Develop, Break down …) open the `@agileagentcanvas` ch
 
 ## Project validation
 
-A deterministic check of the whole artifact graph (requirements, epics, stories, test cases, architecture decisions, use cases, risks), with no LLM involved. **Errors** mean the model is inconsistent: two epics or stories share an id, a reference points to something that does not exist, or a status is impossible (a committed story under a draft epic, a started story whose blocker is not done). **Warnings** are gaps to fill: requirements no test case verifies, requirements whose tests have not passed yet, failing test cases, requirements no epic or story implements, epics without stories, stories without acceptance criteria, test cases linked to nothing, done stories that list no changed files, and listed files that are not in the workspace. Every finding comes with a hint saying how to fix it.
+A deterministic check of the whole artifact graph (requirements, epics, stories, test cases, architecture decisions, use cases, risks, UX journeys and wireframes), with no LLM involved. **Errors** mean the model is inconsistent: two epics or stories share an id, a reference points to something that does not exist, or a status is impossible (a committed story under a draft epic, a started story whose blocker is not done). **Warnings** are gaps to fill: requirements no test case verifies, requirements whose tests have not passed yet, failing test cases, requirements no epic or story implements, epics without stories, stories without acceptance criteria, test cases linked to nothing, done stories that list no changed files, and listed files that are not in the workspace. Every finding comes with a hint saying how to fix it.
 
-Stories link to code through the files their dev record lists (`devAgentRecord.filesModified`) and the files changed by git commits whose message names the story (`S-1.2: add refunds`; `agileagentcanvas.validation.gitLinks`). A trace runs from a requirement down to those files, and `aac trace src/order.ts` goes the other way: the stories and requirements a file implements.
+Stories link to code through the files their dev record lists (`devAgentRecord.filesModified`) and the files changed by git commits whose message names the story (`S-1.2: add refunds`; `agileagentcanvas.validation.gitLinks`). A board card's merge commit names its story, so everything the card changed is linked; the bundled skills name story ids in commits and test case ids in test names, so links and results connect without extra work. A trace runs from a requirement down to those files, and `aac trace src/order.ts` goes the other way: the stories and requirements a file implements.
 
 Test results come from real runs: **Import Test Results** reads JUnit XML (vitest, jest, pytest, JUnit and most other runners write it), and `agileagentcanvas.validation.testResults` names reports to re-import after every run. A test case is matched when its id appears in a test's name or class name. In CI, `aac validate --results junit.xml` counts a report for that run without changing any files. Architecture decisions link to the requirements they address through `relatedRequirements`; turn on `nfr-without-decision` to flag non-functional requirements no decision addresses.
 
@@ -147,9 +147,10 @@ The same engine runs everywhere:
 | Where | How |
 |---|---|
 | **Problems panel** | Findings on the artifact's line, refreshed as artifacts change. Quick fixes remove a broken reference, drop a missing file from a story, move a story back to a status it may have, or create a draft test case for an untested requirement |
-| **Next Up view** | The sidebar's queue of what the process says to do next, grouped by step; filter by role, click to open the artifact, **Start** to run the step's skill in chat, **Open on Board** for stories |
+| **Next Up view** | The sidebar's queue of what the process says to do next, grouped by step; filter by role, click to open the artifact, **Start** to run the step (a ready story runs on the board, other steps open chat with their skill), **Open on Board** for stories |
+| **Agents board** | The Inbox lists the next steps of the process under what needs you, with **Run** or **Start** |
 | **Canvas** | An error/warning badge on each affected card (hover for details) |
-| **Copilot Chat agents** | `agileagentcanvas_validate`, `agileagentcanvas_trace`, `agileagentcanvas_validation_query` |
+| **Copilot Chat agents** | `agileagentcanvas_validate`, `agileagentcanvas_trace`, `agileagentcanvas_validation_query`, and to act on findings `agileagentcanvas_apply_fix` and `agileagentcanvas_import_test_results` |
 | **Other harnesses and scripts** | The bundled CLI: `node <extension>/dist/aac.js validate \| query <name> \| trace <id> [--json]` |
 | **Git** | **Install Validation Pre-commit Hook**: commits with errors are blocked, warnings are printed |
 
@@ -188,6 +189,7 @@ Two gates use the same checks on the Kanban board, both on by default: `agileage
 | `agileagentcanvas.validation.rules` | `{}` | Severity per validation rule: `error`, `warning` or `off` |
 | `agileagentcanvas.validation.testResults` | `[]` | JUnit XML reports to import after each test run |
 | `agileagentcanvas.validation.gitLinks` | `true` | Count files from commits that name a story as its code |
+| `agileagentcanvas.validation.gitHistoryDepth` | `2000` | How many commits back code links read |
 | `agileagentcanvas.autoReloadExternalChanges` | `true` | Reload artifacts changed outside VS Code |
 | `agileagentcanvas.harness.relationalGuards` | `true` | Block story moves that break epic/blocker order |
 | `agileagentcanvas.harness.schedulerFollowsProcess` | `true` | Auto scheduler skips stories whose epic is draft or blocker unfinished |
