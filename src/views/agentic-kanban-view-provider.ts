@@ -9,6 +9,11 @@ import { handleAgenticKanbanMessage, disposeAllTerminalStreams } from './agentic
 import { handleCommonWebviewMessage } from './webview-message-handler';
 import { kanbanProgress } from '../workflow/kanban-orchestrator';
 import { cardGateState } from './card-gate-state';
+import type { AgentFailure } from '../workflow/harness/agent-failure';
+import { DONE_STATUSES } from '../harness/relational-guards';
+
+/** workspaceState key: Done-gate refusals per card, shown again after a restart. */
+const REFUSALS_KEY = 'agileagentcanvas.doneGateRefusals';
 import { getKanbanWipLimits } from '../workflow/kanban-settings';
 import { harnessEngine, type HarnessEvaluatedEvent } from '../harness/policy-engine';
 import { HarnessCardResults } from './harness-card-results';
@@ -36,9 +41,12 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
 
   constructor(
     private readonly extensionUri: vscode.Uri,
-    store: ArtifactStore
+    store: ArtifactStore,
+    /** Keeps Done-gate refusals across VS Code restarts (the workspace's state). */
+    private readonly memory?: vscode.Memento,
   ) {
     this.store = store;
+    this.restoreRefusals();
 
     // A board opened in another webview (the Canvas tab) gets the run states
     // that happened before it opened, as this view does when it resolves.
@@ -58,15 +66,22 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
     // show live agent badges during an autonomous auto-advance run.
     kanbanProgress.event((evt) => {
       this.sendAgentState(evt.artifactId, evt.agentState);
+      // An approved run whose move to Done was refused: keep it like a refused drag.
+      const failure = (evt.agentState as { failure?: AgentFailure }).failure;
+      if (failure?.kind === 'done-blocked') this.rememberRefusal(evt.artifactId, failure);
     });
 
-    // A Done-gate refusal stays on the card (replayed when the board reopens)
-    // until the card moves; then it clears.
+    // A Done-gate refusal stays on the card (replayed when the board reopens,
+    // and after a restart) until the card moves; then it clears.
     cardGateState.event(({ artifactId, failure }) => {
       if (failure) {
         this.sendAgentState(artifactId, { status: 'interrupted', failure });
-      } else if (this.pendingAgentStates.get(artifactId)?.agentState?.failure?.kind === 'done-blocked') {
-        this.sendAgentState(artifactId, { status: 'idle' });
+        this.rememberRefusal(artifactId, failure);
+      } else {
+        if (this.pendingAgentStates.get(artifactId)?.agentState?.failure?.kind === 'done-blocked') {
+          this.sendAgentState(artifactId, { status: 'idle' });
+        }
+        this.rememberRefusal(artifactId, undefined);
       }
     });
 
@@ -75,6 +90,25 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
     harnessEngine.on('evaluated', (evt: HarnessEvaluatedEvent) => {
       this.sendHarnessResults(evt);
     });
+  }
+
+  /** Refusals kept from the last session, for cards not done since (a file edit may have finished them). */
+  private restoreRefusals(): void {
+    const kept = this.memory?.get<Record<string, AgentFailure>>(REFUSALS_KEY) ?? {};
+    for (const [artifactId, failure] of Object.entries(kept)) {
+      const status = String((this.store.findArtifactById?.(artifactId)?.artifact as { status?: unknown } | undefined)?.status ?? '');
+      if (DONE_STATUSES.has(status)) continue;
+      this.pendingAgentStates.set(artifactId, { agentState: { status: 'interrupted', failure } });
+    }
+  }
+
+  private rememberRefusal(artifactId: string, failure: AgentFailure | undefined): void {
+    if (!this.memory) return;
+    const kept = { ...(this.memory.get<Record<string, AgentFailure>>(REFUSALS_KEY) ?? {}) };
+    if (failure) kept[artifactId] = failure;
+    else if (artifactId in kept) delete kept[artifactId];
+    else return;
+    void this.memory.update(REFUSALS_KEY, kept);
   }
 
   /** Merge an evaluation into the card's results and push them to the webview. */

@@ -1546,6 +1546,17 @@
             "type": "string",
             "default": "",
             "description": "Default Jira project key to use when none is specified (e.g. PROJ). You can override this per command."
+          },
+          "agileagentcanvas.jira.syncStatus": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "When a story or epic fetched from Jira changes status on the board, move its Jira issue to the matching status (see `#agileagentcanvas.jira.statusMap#`). Issues already in a matching status are left alone."
+          },
+          "agileagentcanvas.jira.statusMap": {
+            "type": "object",
+            "default": { "backlog": "To Do", "ready-for-dev": "To Do", "in-progress": "In Progress", "review": "In Review", "done": "Done" },
+            "additionalProperties": { "type": "string" },
+            "markdownDescription": "Board status → Jira status name, used by `#agileagentcanvas.jira.syncStatus#`. The issue takes the workflow transition that leads to that status. Leave a board status out to never sync it. Match the names to your Jira workflow."
           }
         }
       },

@@ -38,6 +38,7 @@ import { isAgentEditing, setAgentEditReloader } from './chat/agent-edits';
 import { sweepStalePromptFiles } from './workflow/harness/prompt-staging';
 import { harnessEngine } from './harness/policy-engine';
 import { loadUserPolicies } from './harness/policy-loader';
+import { registerJiraStatusSync } from './integrations/jira-status-sync';
 import { sendArtifactsToPanel, buildArtifacts } from './canvas/artifact-transformer';
 import { visualPlanStore } from './state/visual-plan-store';
 import { visualPlanService } from './workflow/visual-plan-service';
@@ -206,7 +207,7 @@ export function activate(context: vscode.ExtensionContext) {
     // Register tree views
     const artifactsTreeProvider = new ArtifactsTreeProvider(artifactStore);
     const wizardStepsProvider = new WizardStepsProvider(artifactStore);
-    const agenticKanbanProvider = new AgenticKanbanViewProvider(context.extensionUri, artifactStore);
+    const agenticKanbanProvider = new AgenticKanbanViewProvider(context.extensionUri, artifactStore, context.workspaceState);
     // What waits on the user (stopped runs, approvals, paused stories, autopilots):
     // a status-bar count, and the board's Inbox kept in sync.
     registerNeedsYou(
@@ -296,6 +297,9 @@ export function activate(context: vscode.ExtensionContext) {
     // ── Harness Policy Engine initialization (Epic 4) ─────────────────────
     // Built-in policies are auto-registered at module level. Load user-defined
     // policies from the workspace's .agileagentcanvas-context/policies/ directory.
+    // Board status changes of Jira-fetched stories go back to Jira (opt-in setting).
+    registerJiraStatusSync(context, artifactStore);
+
     loadUserPolicies(artifactStore, skipped => {
         // Nothing enforces these: say so instead of letting them pass silently.
         const list = skipped.map(s => `"${s.id}" (policies/${s.file}): ${s.reason}`).join('; ');

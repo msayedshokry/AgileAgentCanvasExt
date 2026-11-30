@@ -119,7 +119,7 @@ Before any code is written, the AI can produce a plan for you to review: affecte
 
 ### Works with your tools
 
-- **Jira Cloud.** Fetch epics and stories, and choose field by field when they conflict with your local copy.
+- **Jira Cloud.** Fetch epics and stories, and choose field by field when they conflict with your local copy. Optionally, moving a fetched story on the board moves its Jira issue too (`agileagentcanvas.jira.syncStatus`, mapped with `agileagentcanvas.jira.statusMap`).
 - **GitHub Issues.** Sync issues with stories.
 - **Code knowledge graph.** Optional [graphify](https://github.com/safishamsi/graphify) integration maps your codebase so the AI can answer questions like *"what depends on this module?"* from your real code.
 - **Other AI tools.** **Install Framework to IDE** copies the same workflows and roles into Claude Code, Cursor, Antigravity, OpenCode or Copilot, so they behave the same everywhere.
@@ -236,6 +236,8 @@ Two gates use the same checks on the Kanban board, both on by default: `agileage
 | `agileagentcanvas.harness.schedulerFollowsProcess` | `true` | Auto scheduler skips stories whose epic is draft or blocker unfinished |
 | `agileagentcanvas.harness.doneRequiresValidation` | `true` | Block Done while a story has errors, untested requirements or failing tests |
 | `agileagentcanvas.harness.doneRejectsEmptyDrafts` | `true` | An empty draft test case (no description, steps, expected result or runs) doesn't count as testing a requirement for Done |
+| `agileagentcanvas.jira.syncStatus` | `false` | Move a fetched story's Jira issue when it changes status on the board |
+| `agileagentcanvas.jira.statusMap` | To Do / In Progress / In Review / Done | Board status → Jira status name for that sync |
 
 All settings are under **Settings → Extensions → Agile Agent Canvas**.
 

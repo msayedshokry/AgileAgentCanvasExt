@@ -83,6 +83,13 @@ export interface JiraEpic {
     stories: JiraStory[];
 }
 
+/** A workflow transition an issue can take: its id, its name, and the status it leads to. */
+export interface JiraTransition {
+    id: string;
+    name: string;
+    to: string;
+}
+
 // ─── Error type ──────────────────────────────────────────────────────────────
 
 export class JiraClientError extends Error {
@@ -112,11 +119,13 @@ export class JiraClient {
     }
 
     /**
-     * Make a GET request to the Jira REST API v3.
+     * Make a request to the Jira REST API v3 (GET unless `method` says otherwise).
      * `apiPath` should start with `/rest/api/3/...`
-     * `params` are URL query parameters.
+     * `params` are URL query parameters; `body` is sent as JSON.
+     * An empty response (204 No Content) resolves to undefined.
      */
     private request<T>(apiPath: string, params: Record<string, string | number> = {}, send?: { method: 'POST'; body: unknown }): Promise<T> {
+        const payload = send ? JSON.stringify(send.body) : undefined;
         return new Promise((resolve, reject) => {
             const url = new URL(this.config.baseUrl + apiPath);
             for (const [k, v] of Object.entries(params)) {
@@ -132,7 +141,8 @@ export class JiraClient {
                 headers: {
                     'Authorization': this.authHeader(),
                     'Accept': 'application/json',
-                    'Content-Type': 'application/json'
+                    'Content-Type': 'application/json',
+                    ...(payload ? { 'Content-Length': Buffer.byteLength(payload) } : {}),
                 }
             };
 
@@ -190,6 +200,10 @@ export class JiraClient {
                         return;
                     }
 
+                    if (!body.trim()) {
+                        resolve(undefined as T);
+                        return;
+                    }
                     try {
                         resolve(JSON.parse(body) as T);
                     } catch {
@@ -210,7 +224,7 @@ export class JiraClient {
                 reject(new JiraClientError('Request to Jira timed out after 15 seconds.'));
             });
 
-            req.end(send ? JSON.stringify(send.body) : undefined);
+            req.end(payload);
         });
     }
 
@@ -449,6 +463,24 @@ export class JiraClient {
             summary: raw.fields.summary,
             status: raw.fields.status?.name ?? 'Unknown'
         };
+    }
+
+    /** The issue's current status name. */
+    async getIssueStatus(issueKey: string): Promise<string> {
+        const raw = await this.request<JiraIssueRaw>(`/rest/api/3/issue/${encodeURIComponent(issueKey)}`, { fields: 'status' });
+        return raw.fields.status?.name ?? '';
+    }
+
+    /** The workflow transitions the issue can take now, with the status each leads to. */
+    async getTransitions(issueKey: string): Promise<JiraTransition[]> {
+        const res = await this.request<{ transitions?: Array<{ id: string; name: string; to?: { name?: string } }> }>(
+            `/rest/api/3/issue/${encodeURIComponent(issueKey)}/transitions`);
+        return (res?.transitions ?? []).map(t => ({ id: String(t.id), name: t.name, to: t.to?.name ?? '' }));
+    }
+
+    /** Move the issue along one workflow transition. */
+    async transitionIssue(issueKey: string, transitionId: string): Promise<void> {
+        await this.request<void>(`/rest/api/3/issue/${encodeURIComponent(issueKey)}/transitions`, {}, { method: 'POST', body: { transition: { id: transitionId } } });
     }
 
     /**

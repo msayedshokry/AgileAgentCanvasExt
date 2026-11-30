@@ -65,7 +65,7 @@ export async function isJiraConfigured(): Promise<boolean> {
 /**
  * Map a Jira issue status name to a BMAD artifact status.
  */
-function mapStatus(jiraStatus: string): Epic['status'] {
+export function mapStatus(jiraStatus: string): Epic['status'] {
     const s = jiraStatus.toLowerCase();
     if (s === 'done' || s === 'closed' || s === 'resolved') { return 'done'; }
     if (s.includes('progress') || s.includes('active') || s.includes('started')) { return 'in-progress'; }
