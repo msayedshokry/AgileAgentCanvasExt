@@ -1443,7 +1443,8 @@ function App() {
         ) : (
           <>
             {view === 'thread' ? (
-              <ErrorBoundary label="Thread">
+              // No project: only the empty state (below), not an empty Thread page behind it.
+              artifacts.length === 0 ? null : <ErrorBoundary label="Thread">
                 <ThreadView
                   artifacts={artifacts}
                   selectedId={selectedId}
