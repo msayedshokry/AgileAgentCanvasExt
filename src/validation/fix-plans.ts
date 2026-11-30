@@ -15,6 +15,8 @@ export interface FixContext {
   artifact(id: string): Readonly<Record<string, unknown>> | undefined;
   /** The architecture's decisions, as stored. */
   decisions(): readonly Readonly<ArchitectureDecision>[];
+  /** Current text hash of a requirement or "story/criterion" key (suspect-links.ts). */
+  hashOf?(key: string): string | undefined;
 }
 
 export interface FixPlan {
@@ -105,8 +107,22 @@ function missingFilePlan(f: ValidationFinding, ctx: FixContext): FixPlan | null 
   };
 }
 
+/** A suspect link: record that the artifact was checked against the target's new text. */
+function confirmPlan(f: ValidationFinding, ctx: FixContext): FixPlan | null {
+  const target = f.ref!.target;
+  const hash = ctx.hashOf?.(target);
+  const recorded = ctx.artifact(f.artifactId)?.verifiedAgainst;
+  if (!hash || !recorded || typeof recorded !== 'object') return null;
+  return {
+    title: `Confirm ${f.artifactId} still fits ${target}`,
+    storeType: f.artifactType === 'test-case' ? 'test-case' : 'story', storeId: f.artifactId,
+    update: storeUpdate(f.artifactType === 'test-case' ? 'test-case' : 'story', { verifiedAgainst: { ...recorded as Record<string, unknown>, [target]: hash } }),
+  };
+}
+
 /** The fix for a finding, or null when there is no safe automatic one. */
 export function planFix(f: ValidationFinding, ctx: FixContext): FixPlan | null {
+  if (f.ruleId === 'suspect-link' && f.ref) return confirmPlan(f, ctx);
   if (f.ruleId === 'dangling-reference' && f.ref) return danglingPlan(f, ctx);
   if (f.ruleId === 'missing-code-file' && f.ref) return missingFilePlan(f, ctx);
   if (f.ruleId === 'status-order' && f.suggestedStatus) {

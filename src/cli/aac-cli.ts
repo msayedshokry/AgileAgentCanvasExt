@@ -19,6 +19,7 @@ import type { FileText } from '../validation/locate';
 import { placeOf, toGithubAnnotations, toSarif } from '../validation/ci-formats';
 import { buildMatrix, matrixToCsv, matrixToMarkdown } from '../validation/matrix';
 import { patchTestCaseFiles } from '../validation/results-files';
+import { passHashes } from '../validation/suspect-links';
 import { buildProjectIndex } from '../validation/project-index';
 import type { FindingPlace } from '../validation/ci-formats';
 import { fileExistsUnder, getValidationConfig, parseRuleSettings, setValidationConfig } from '../validation/config';
@@ -290,7 +291,9 @@ function runImportResults(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx
   const results = readReports(args.positional, ctx.cwd, io);
   if (!results) return 2;
   const { statuses, unmatched, files } = matchResults(state.testCases ?? [], results);
-  const patch = patchTestCaseFiles(readArtifactFiles(ctx.folder), statuses, files, new Date().toISOString(), findWorkspaceRoot(ctx.folder));
+  const index = buildProjectIndex(state);
+  const patch = patchTestCaseFiles(readArtifactFiles(ctx.folder), statuses, files, new Date().toISOString(), findWorkspaceRoot(ctx.folder),
+    tc => passHashes(index, tc));
   for (const f of patch.files) fs.writeFileSync(f.path, f.text, 'utf8');
   const passed = [...statuses.values()].filter(s => s === 'passed').length;
   io.stdout(`${results.length} test results → ${patch.updated.length} test cases updated (${passed} passed, ${statuses.size - passed} failed)`

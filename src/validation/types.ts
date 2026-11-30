@@ -21,6 +21,7 @@ export type ValidationRuleId =
   | 'untested-acceptance-criterion'
   | 'stale-test-result'
   | 'flaky-test-case'
+  | 'suspect-link'
   | 'definition-of-done-unconfirmed';
 
 export type ArtifactKind = 'requirement' | 'epic' | 'story' | 'test-case' | 'decision' | 'use-case' | 'risk' | 'ux';

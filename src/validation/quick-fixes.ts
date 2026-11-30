@@ -5,6 +5,7 @@
 //   status-order            → move the story back to the furthest allowed status
 //   unverified-requirement  → create a draft test case for the requirement
 //   untested-acceptance-criterion → create a draft test case for the criterion
+//   suspect-link            → confirm the test or story still fits the changed text
 // What each fix changes is planned in fix-plans.ts; all go through the
 // ArtifactStore (harness checks, file sync), so the artifacts stay valid.
 
@@ -15,6 +16,8 @@ import { errMsg } from '../utils/error';
 import { validateProject } from './validate';
 import { planFix } from './fix-plans';
 import { createDraftTestCase, planDraftTest } from './draft-test-case';
+import { buildProjectIndex } from './project-index';
+import { currentHash } from './suspect-links';
 import type { FixContext } from './fix-plans';
 import { openArtifactSource } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
@@ -42,6 +45,7 @@ export function fixContext(store: ArtifactStore): FixContext {
   return {
     artifact: (id) => store.findArtifactById(id)?.artifact as Record<string, unknown> | undefined,
     decisions: () => (store.getState().architecture?.decisions ?? []) as ArchitectureDecision[],
+    hashOf: (key) => currentHash(buildProjectIndex(store.getState()), key),
   };
 }
 

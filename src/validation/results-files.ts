@@ -29,6 +29,8 @@ export function patchTestCaseFiles(
   testFiles: ReadonlyMap<string, string[]>,
   ranAt: string,
   root?: string,
+  /** What a pass of this test case was checked against (suspect-links.ts). */
+  hashesFor: (tc: Record<string, unknown>) => Record<string, string> = () => ({}),
 ): PatchResult {
   const changed: FileText[] = [];
   const updated = new Set<string>();
@@ -44,7 +46,7 @@ export function patchTestCaseFiles(
           for (const tc of value as Array<Record<string, unknown>>) {
             const id = tc && typeof tc.id === 'string' ? tc.id : '';
             if (!id || (!statuses.has(id) && !testFiles.has(id))) continue;
-            if (statuses.has(id)) Object.assign(tc, resultChanges(tc, statuses.get(id)!, ranAt));
+            if (statuses.has(id)) Object.assign(tc, resultChanges(tc, statuses.get(id)!, ranAt, hashesFor(tc)));
             const automatedIn = mergeAutomatedIn(tc.automatedIn, testFiles.get(id), root);
             if (automatedIn) tc.automatedIn = automatedIn;
             updated.add(id);
