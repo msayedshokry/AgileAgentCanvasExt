@@ -188,7 +188,7 @@ Because the process is fixed, "what should happen next?" is a query too: `aac qu
 
 The **aac-tester** skill closes the loop: it runs validation, writes the missing test cases (expected behaviour plus each boundary or failure the requirement names), and repeats until no requirement is left untested.
 
-Two gates use the same checks on the Kanban board, both on by default: `agileagentcanvas.harness.relationalGuards` (a story can't be committed while its epic is draft, or started while a blocker isn't done) and `agileagentcanvas.harness.doneRequiresValidation` (a story can't be done while it has errors, an untested requirement, or a failing test). A blocked move says why. The auto scheduler follows the same order without opting in: it never starts a story whose epic is still draft or whose blocker isn't done (`agileagentcanvas.harness.schedulerFollowsProcess`, on by default).
+Two gates use the same checks on the Kanban board, both on by default: `agileagentcanvas.harness.relationalGuards` (a story can't be committed while its epic is draft, or started while a blocker isn't done) and `agileagentcanvas.harness.doneRequiresValidation` (a story can't be done while it has errors, an untested requirement, a requirement covered only by an empty draft test case, or a failing test). A blocked move says why on the card, with one-click fixes: draft the missing test cases, open the empty or failing ones, or retry the agent with the failing tests named. The auto scheduler follows the same order without opting in: it never starts a story whose epic is still draft or whose blocker isn't done (`agileagentcanvas.harness.schedulerFollowsProcess`, on by default).
 
 ## Requirements
 
@@ -221,7 +221,7 @@ Two gates use the same checks on the Kanban board, both on by default: `agileage
 | `agileagentcanvas.autoReloadExternalChanges` | `true` | Reload artifacts changed outside VS Code |
 | `agileagentcanvas.harness.relationalGuards` | `true` | Block story moves that break epic/blocker order |
 | `agileagentcanvas.harness.schedulerFollowsProcess` | `true` | Auto scheduler skips stories whose epic is draft or blocker unfinished |
-| `agileagentcanvas.harness.doneRequiresValidation` | `true` | Block Done while a story has errors, untested requirements or failing tests |
+| `agileagentcanvas.harness.doneRequiresValidation` | `true` | Block Done while a story has errors, untested requirements (an empty draft test case doesn't count) or failing tests |
 
 All settings are under **Settings → Extensions → Agile Agent Canvas**.
 

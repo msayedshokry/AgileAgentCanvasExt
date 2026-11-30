@@ -532,7 +532,8 @@ When('I load user policies', async function (this: BmadWorld) {
       },
     });
 
-    ctx.loadedPolicies = await mockModule.loadUserPolicies(mockStore);
+    ctx.skippedPolicies = [];
+    ctx.loadedPolicies = await mockModule.loadUserPolicies(mockStore, (skipped: unknown[]) => { ctx.skippedPolicies = skipped; });
   } finally {
     // Clean up the temp dir to prevent leaks across test runs.
     // recursive: true deletes all contents; force: true ignores ENOENT
@@ -813,6 +814,11 @@ Then(/^the policy evaluation should return null \(LLM not supported\)$/, async f
   assert.ok(policy, 'Expected the user policy to be loaded');
   const result = await policy.evaluate({ artifactType: 'story', artifactId: 'S-1', artifact: { title: 'anything' } });
   assert.strictEqual(result, null, 'A policy without regex should be skipped (null), not evaluated');
+});
+
+Then('the policy {string} should be reported as never running', function (this: BmadWorld, id: string) {
+  const skipped = getCtx(this).skippedPolicies as Array<{ id: string; reason: string }>;
+  assert.ok(skipped.some(s => s.id === id && /no "regex"/.test(s.reason)), `Expected ${id} to be reported, got ${JSON.stringify(skipped)}`);
 });
 
 Then('the new policy should be in the policies list', function (this: BmadWorld) {

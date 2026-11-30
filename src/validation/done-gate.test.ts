@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import type { BmadArtifacts } from '../types';
 import type { EvaluationContext } from '../harness/policy-engine';
-import { createDoneGatePolicy, failingTestIdsForStory } from './done-gate';
+import { blockingTestIdsForStory, createDoneGatePolicy, failingTestFixRequests, isEmptyDraft } from './done-gate';
 import { setValidationConfig } from './config';
 
 function state(overrides: { testReqs?: string[]; storyRefs?: string[]; testStatus?: string } = {}): BmadArtifacts {
@@ -83,6 +83,18 @@ describe('createDoneGatePolicy', () => {
     expect(await policy.evaluate(ctx(state({ testStatus: 'failed' })))).toEqual(['Test case TC-1 ("T") is failing']);
   });
 
+  it('blocks Done while a requirement is covered only by an empty draft test case', async () => {
+    expect(await policy.evaluate(ctx(state({ testStatus: 'draft' })))).toEqual([
+      'Requirement FR-1 ("Order") is covered only by empty draft test case TC-1: add steps or a result',
+    ]);
+  });
+
+  it('accepts a draft test case once it says what to check', async () => {
+    const s = state({ testStatus: 'draft' });
+    const filled = { ...s, testCases: [{ ...s.testCases![0], steps: [{ given: 'a cart', when: 'I pay', then: 'the order is placed' }] }] } as unknown as BmadArtifacts;
+    expect(await policy.evaluate(ctx(filled))).toBeNull();
+  });
+
   it('skips a check whose rule the project turned off, and blocks on rules raised to error', async () => {
     setValidationConfig({ rules: { 'failing-test-case': 'off', 'unverified-requirement': 'off' } });
     try {
@@ -100,13 +112,36 @@ describe('createDoneGatePolicy', () => {
   });
 });
 
-describe('failingTestIdsForStory', () => {
-  it("lists the failing test cases of the story's requirements", () => {
-    expect(failingTestIdsForStory(state({ testStatus: 'failed' }), 'S-1.1')).toEqual(['TC-1']);
+describe('blockingTestIdsForStory', () => {
+  it("lists the failing test cases and empty drafts of the story's requirements", () => {
+    expect(blockingTestIdsForStory(state({ testStatus: 'failed' }), 'S-1.1')).toEqual(['TC-1']);
+    expect(blockingTestIdsForStory(state({ testStatus: 'draft' }), 'S-1.1')).toEqual(['TC-1']);
   });
 
   it('is empty when the tests pass or verify other requirements', () => {
-    expect(failingTestIdsForStory(state(), 'S-1.1')).toEqual([]);
-    expect(failingTestIdsForStory(state({ testStatus: 'failed', testReqs: ['FR-2'] }), 'S-1.1')).toEqual([]);
+    expect(blockingTestIdsForStory(state(), 'S-1.1')).toEqual([]);
+    expect(blockingTestIdsForStory(state({ testStatus: 'failed', testReqs: ['FR-2'] }), 'S-1.1')).toEqual([]);
+  });
+});
+
+describe('isEmptyDraft', () => {
+  it('is a draft with no steps, no expected result and no runs', () => {
+    const tc = { id: 'TC-1', title: 'T', status: 'draft' } as never;
+    expect(isEmptyDraft(tc)).toBe(true);
+    expect(isEmptyDraft({ ...(tc as object), expectedResult: 'Order placed' } as never)).toBe(false);
+    expect(isEmptyDraft({ ...(tc as object), lastRunAt: '2026-11-30T10:00:00Z' } as never)).toBe(false);
+    expect(isEmptyDraft({ ...(tc as object), status: 'ready' } as never)).toBe(false);
+  });
+});
+
+describe('failingTestFixRequests', () => {
+  it('names each failing test case and how to re-check it', () => {
+    const s = state({ testStatus: 'failed' });
+    const automated = { ...s, testCases: [{ ...s.testCases![0], automatedIn: ['test/order.test.js'] }] } as unknown as BmadArtifacts;
+    expect(failingTestFixRequests(automated, 'S-1.1')).toEqual([{
+      failing_criterion: 'Test case TC-1 ("T") is failing', files_involved: ['test/order.test.js'], reverify_with: 'Run the tests in test/order.test.js',
+    }]);
+    expect(failingTestFixRequests(state({ testStatus: 'failed' }), 'S-1.1')[0].reverify_with).toBe('Re-run test case TC-1');
+    expect(failingTestFixRequests(state(), 'S-1.1')).toEqual([]);
   });
 });

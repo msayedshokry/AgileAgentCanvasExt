@@ -19,6 +19,7 @@ import { circuitBreaker } from '../workflow/circuit-breaker';
 
 import { kanbanOrchestrator } from '../workflow/kanban-orchestrator';
 import { handleAgentUxMessage } from './agent-ux-messages';
+import { doneRefusedFailure } from '../workflow/harness/agent-failure';
 import { handleAgentTeamMessage } from './agent-team-messages';
 import { handleFollowUpMessage } from './follow-up-messages';
 import { handleRunThreadMessage } from './run-thread-messages';
@@ -206,11 +207,14 @@ export async function handleAgenticKanbanMessage(
             toStatus,
             leadOwns: !!leadCoordinator()?.owns({ id: artifactId, type: 'epic' }),
           }) : undefined;
+          // Refused by the Done gate: the card shows the reasons with their fixes.
+          const failure = !result.ok && result.blockedBy ? doneRefusedFailure(result.blockedBy) : undefined;
           webview.postMessage({
             type: 'transitionResult',
             artifactId,
             ...result,
             ...(notice ? { notice } : {}),
+            ...(failure ? { failure } : {}),
           });
 
           // When terminal execution was launched, push agent state so the

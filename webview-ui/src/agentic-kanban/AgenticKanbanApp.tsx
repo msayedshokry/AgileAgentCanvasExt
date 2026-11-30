@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { KanbanColumn } from '../components/kanban/KanbanColumn';
-import type { KanbanItem, KanbanColumnKey } from '../components/kanban/KanbanTypes';
+import type { AgentFailureInfo, KanbanItem, KanbanColumnKey } from '../components/kanban/KanbanTypes';
 import { KANBAN_COLUMNS, normalizeToKanbanColumn } from '../components/kanban/KanbanTypes';
 import { vscode } from '../vscodeApi';
 import '../components/kanban/Kanban.css';
@@ -493,18 +493,30 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
         if (!message.ok) {
           const original = preDropStatus.current.get(message.artifactId);
           const triedTarget = lastDroppedTarget.current.get(message.artifactId);
-          if (original !== undefined) {
+          // Refused by the Done gate: show its reasons and fixes on the card.
+          const gate = message.failure as AgentFailureInfo | undefined;
+          if (original !== undefined || gate) {
             setItems(prev => prev.map(i => {
               if (i.id !== message.artifactId) return i;
-              if (triedTarget !== undefined && i.status !== triedTarget) return i;
-              return { ...i, status: original };
+              const withGate = gate ? { ...i, agentState: { ...i.agentState, status: 'interrupted' as const, failure: gate } } : i;
+              if (original === undefined || (triedTarget !== undefined && i.status !== triedTarget)) return withGate;
+              return { ...withGate, status: original };
             }));
           }
           setToast({
             message: `Transition failed: ${(message.blockedBy as string[])?.join(', ') ?? 'unknown reason'}`,
             type: 'error',
           });
-        } else if (typeof message.notice === 'string') {
+          preDropStatus.current.delete(message.artifactId);
+          lastDroppedTarget.current.delete(message.artifactId);
+          preDropType.current.delete(message.artifactId);
+          break;
+        }
+        // The move went through: an earlier Done-gate refusal no longer applies.
+        setItems(prev => prev.map(i => (
+          i.id === message.artifactId && i.agentState?.failure?.kind === 'done-blocked' ? { ...i, agentState: undefined } : i
+        )));
+        if (typeof message.notice === 'string') {
           setToast({ message: message.notice, type: 'info' });
         } else if (message.status === 'moved_without_workflow') {
           setToast({ message: 'Card moved. No workflow run.', type: 'info' });

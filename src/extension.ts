@@ -296,7 +296,13 @@ export function activate(context: vscode.ExtensionContext) {
     // ── Harness Policy Engine initialization (Epic 4) ─────────────────────
     // Built-in policies are auto-registered at module level. Load user-defined
     // policies from the workspace's .agileagentcanvas-context/policies/ directory.
-    loadUserPolicies(artifactStore).then(policies => {
+    loadUserPolicies(artifactStore, skipped => {
+        // Nothing enforces these: say so instead of letting them pass silently.
+        const list = skipped.map(s => `"${s.id}" (policies/${s.file}): ${s.reason}`).join('; ');
+        logger.warn(`User harness policies that never run: ${list}`);
+        void vscode.window.showWarningMessage(
+            `${skipped.length} harness ${skipped.length === 1 ? 'policy never runs' : 'policies never run'}: ${list}. Give each a regex to enforce it.`);
+    }).then(policies => {
         for (const p of policies) {
             harnessEngine.registerPolicy(p);
         }

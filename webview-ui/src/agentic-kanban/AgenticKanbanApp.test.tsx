@@ -181,6 +181,21 @@ describe('AgenticKanbanApp — drag and drop', () => {
     expect(toast()).toHaveClass('kanban-toast--error');
     expect(within(column('Backlog')).getByText('Will Fail')).toBeInTheDocument();
   });
+
+  it('puts the Done gate refusal on the card, and clears it once the card moves', () => {
+    renderBoard([story('story-gate', 'review', 'Gated')]);
+    dragTo(card('Gated'), column('Done'));
+    send({
+      type: 'transitionResult', artifactId: 'story-gate', ok: false,
+      blockedBy: ['story-done-validation: Requirement FR-2 ("Refund") has no test case verifying it'],
+      failure: { kind: 'done-blocked', title: 'Done is blocked', detail: 'Requirement FR-2 has no test case', actions: ['draft-tests'] },
+    });
+    expect(within(column('Review')).getByText('Done is blocked')).toBeInTheDocument();
+
+    dragTo(card('Gated'), column('Done'));
+    send({ type: 'transitionResult', artifactId: 'story-gate', ok: true, status: 'complete' });
+    expect(screen.queryByText('Done is blocked')).not.toBeInTheDocument();
+  });
 });
 
 // ── Card overlays from agent state ──────────────────────────────────────────

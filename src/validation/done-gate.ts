@@ -1,31 +1,65 @@
 // ─── "Validation clean before Done" policy ──────────────────────────────────
 // A story may only move to done/complete when project validation reports no
 // errors on it, every requirement it implements has a test case verifying
-// it, and none of its tests (or its requirements' tests) is failing. A check
+// it (an empty draft does not count), and none of its tests (or its requirements' tests) is failing. A check
 // whose rule the project turned off is skipped. On by default; turn it off
 // with `agileagentcanvas.harness.doneRequiresValidation`.
 
 import type { HarnessPolicy } from '../harness/policy-engine';
-import type { BmadArtifacts, Story } from '../types';
+import type { BmadArtifacts, Story, TestCase } from '../types';
 import { DONE_STATUSES } from '../harness/relational-guards';
 import { buildProjectIndex, stringList, testFailed } from './project-index';
 import type { ProjectIndex } from './project-index';
-import { unverifiedRequirements } from './queries';
+import { testCasesByRequirement, unverifiedRequirements } from './queries';
 import { ruleSetting, validateIndex } from './validate';
 
 /** Failing test cases that verify the story itself or one of its requirements. */
-function failingTestsOf(index: ProjectIndex, storyId: string, refs: ReadonlySet<string>) {
+function failingTestsOf(index: ProjectIndex, storyId: string, refs: ReadonlySet<string>): Readonly<TestCase>[] {
   return [...index.testCases.values()]
     .filter(tc => testFailed(tc) && (
       (typeof tc.storyId === 'string' && index.resolveStoryId(tc.storyId) === storyId)
       || stringList(tc.relatedRequirements).some(id => refs.has(id))));
 }
 
-/** Ids of the failing test cases that keep the story from Done (the card's "Open failing test cases"). */
-export function failingTestIdsForStory(state: Readonly<BmadArtifacts>, storyId: string): string[] {
+/** A draft nobody filled in: no steps, no expected result, never run. */
+export function isEmptyDraft(tc: Readonly<TestCase>): boolean {
+  return String(tc.status ?? '').trim().toLowerCase() === 'draft'
+    && !(Array.isArray(tc.steps) && tc.steps.length > 0)
+    && !String(tc.expectedResult ?? '').trim()
+    && !tc.lastRunAt && !(Array.isArray(tc.runHistory) && tc.runHistory.length > 0);
+}
+
+/** The story's requirements whose only test cases are empty drafts, with those drafts. */
+function draftOnlyRequirements(index: ProjectIndex, refs: ReadonlySet<string>): { id: string; title: string; drafts: Readonly<TestCase>[] }[] {
+  const byReq = testCasesByRequirement(index);
+  return [...refs].flatMap(id => {
+    const tests = byReq.get(id) ?? [];
+    const req = index.requirements.get(id);
+    if (!req || !tests.length || !tests.every(isEmptyDraft)) return [];
+    return [{ id, title: String(req.data.title ?? id), drafts: tests }];
+  });
+}
+
+/** Ids of the test cases to open when they keep the story from Done: failing ones and empty drafts. */
+export function blockingTestIdsForStory(state: Readonly<BmadArtifacts>, storyId: string): string[] {
   const index = buildProjectIndex(state);
   const refs = new Set(stringList(index.stories.get(storyId)?.story.requirementRefs));
-  return failingTestsOf(index, storyId, refs).map(tc => String(tc.id));
+  const drafts = draftOnlyRequirements(index, refs).flatMap(r => r.drafts);
+  return [...new Set([...failingTestsOf(index, storyId, refs), ...drafts].map(tc => String(tc.id)))];
+}
+
+/** What to send back to the agent for each failing test case of the story (its `fixRequests`). */
+export function failingTestFixRequests(state: Readonly<BmadArtifacts>, storyId: string): Record<string, unknown>[] {
+  const index = buildProjectIndex(state);
+  const refs = new Set(stringList(index.stories.get(storyId)?.story.requirementRefs));
+  return failingTestsOf(index, storyId, refs).map(tc => {
+    const files = stringList(tc.automatedIn);
+    return {
+      failing_criterion: `Test case ${tc.id} ("${tc.title ?? tc.id}") is failing`,
+      ...(files.length ? { files_involved: files } : {}),
+      reverify_with: files.length ? `Run the tests in ${files.join(', ')}` : `Re-run test case ${tc.id}`,
+    };
+  });
 }
 
 /**
@@ -65,10 +99,13 @@ export function createDoneGatePolicy(isEnabled: () => boolean): HarnessPolicy {
       const untested = ruleSetting('unverified-requirement') === 'off' ? [] : unverifiedRequirements(index)
         .filter(r => refs.has(r.id))
         .map(r => `Requirement ${r.id} ("${r.title}") has no test case verifying it`);
+      // A drafted test case only counts once it says what to check (steps or a result).
+      const draftOnly = ruleSetting('unverified-requirement') === 'off' ? [] : draftOnlyRequirements(index, refs)
+        .map(r => `Requirement ${r.id} ("${r.title}") is covered only by empty draft test case ${r.drafts.map(tc => tc.id).join(', ')}: add steps or a result`);
       const failing = ruleSetting('failing-test-case') === 'off' ? [] : failingTestsOf(index, ctx.artifactId, refs)
         .map(tc => `Test case ${tc.id} ("${tc.title ?? tc.id}") is failing`);
 
-      const failures = [...new Set([...ownErrors, ...untested, ...failing])];
+      const failures = [...new Set([...ownErrors, ...untested, ...draftOnly, ...failing])];
       return failures.length ? failures : null;
     },
   };

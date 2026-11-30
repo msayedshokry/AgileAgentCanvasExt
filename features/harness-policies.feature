@@ -280,6 +280,7 @@ Feature: Harness Policies - Continuous Quality Governance
     When I load user policies
     Then 1 policy should be loaded
     And the policy evaluation should return null (LLM not supported)
+    And the policy "llm-check" should be reported as never running
 
   @harness @userpolicies
   Scenario: loadUserPolicies handles malformed YAML gracefully

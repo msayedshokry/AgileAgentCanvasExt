@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyAgentFailure, doneBlockedFailure, verdictFailure } from './agent-failure';
+import { classifyAgentFailure, doneBlockedFailure, doneRefusedFailure, verdictFailure } from './agent-failure';
 
 // Real outputs captured from the 2026-11-19 smoke run.
 const REAL: Array<[string, string]> = [
@@ -74,6 +74,20 @@ describe('verdictFailure', () => {
   });
 });
 
+describe('doneRefusedFailure', () => {
+  it('turns a refused move to Done into the same fixes on the card', () => {
+    expect(doneRefusedFailure(['story-done-validation: Requirement FR-2 ("Refund") has no test case verifying it'])).toEqual({
+      kind: 'done-blocked', title: 'Done is blocked',
+      detail: 'story-done-validation: Requirement FR-2 ("Refund") has no test case verifying it', actions: ['draft-tests'],
+    });
+  });
+
+  it('ignores refusals that are not the Done gate', () => {
+    expect(doneRefusedFailure(['Concurrency lock held by Crafter'])).toBeUndefined();
+    expect(doneRefusedFailure([])).toBeUndefined();
+  });
+});
+
 describe('doneBlockedFailure', () => {
   it("reads the board's Done gate refusal, keeping its reasons", () => {
     expect(doneBlockedFailure('Blocked by policies: story-done-validation — story-done-validation: Requirement NFR-2 has no test case verifying it'))
@@ -84,6 +98,8 @@ describe('doneBlockedFailure', () => {
 
   it('offers to open the failing test cases and retry when the gate names failing tests', () => {
     expect(doneBlockedFailure('Blocked by policies: story-done-validation — Test case TC-3 ("Refund") is failing; Requirement FR-2 ("Refund") has no test case verifying it')?.actions)
-      .toEqual(['draft-tests', 'open-failing-tests', 'retry', 'open-output']);
+      .toEqual(['draft-tests', 'open-tests', 'retry', 'open-output']);
+    expect(doneBlockedFailure('Blocked by policies: story-done-validation — Requirement FR-1 ("Order") is covered only by empty draft test case TC-1: add steps or a result')?.actions)
+      .toEqual(['open-tests', 'open-output']);
   });
 });

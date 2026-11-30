@@ -29,7 +29,7 @@ export type AgentFailureKind =
   | 'unknown';
 
 /** Fix actions the board offers; the extension knows how to perform each. */
-export type AgentFixAction = 'sign-in' | 'set-api-key' | 'switch-agent' | 'retry' | 'install' | 'open-output' | 'move-back' | 'draft-tests' | 'open-failing-tests';
+export type AgentFixAction = 'sign-in' | 'set-api-key' | 'switch-agent' | 'retry' | 'install' | 'open-output' | 'move-back' | 'draft-tests' | 'open-tests';
 
 export interface AgentFailure {
   readonly kind: AgentFailureKind;
@@ -78,14 +78,29 @@ export function doneBlockedFailure(error: string): AgentFailure | undefined {
   const m = /^Blocked by policies: ([^—]*?)(?: — (.*))?$/s.exec(error.trim());
   if (!m) return undefined;
   const detail = (m[2] ?? m[1]).trim().slice(0, 600);
-  // Gate reasons with a one-click fix: draft the missing test cases; open the
-  // failing ones (and let the agent try again).
-  const actions: AgentFixAction[] = [
+  return { kind: 'done-blocked', title: 'Approved, but Done is blocked', detail, actions: doneGateActions(detail, true) };
+}
+
+/**
+ * You moved a card to Done and the Done gate refused (the transition's
+ * `blockedBy` reasons): the same fixes, on the card. Undefined when the gate
+ * was not among the reasons.
+ */
+export function doneRefusedFailure(blockedBy: readonly string[]): AgentFailure | undefined {
+  const reasons = blockedBy.filter(r => r.startsWith('story-done-validation:'));
+  if (!reasons.length) return undefined;
+  const detail = blockedBy.join('\n').slice(0, 600);
+  return { kind: 'done-blocked', title: 'Done is blocked', detail, actions: doneGateActions(detail, false) };
+}
+
+/** Gate reasons with a one-click fix: draft missing test cases; open failing or empty ones (and let the agent retry). */
+function doneGateActions(detail: string, afterRun: boolean): AgentFixAction[] {
+  return [
     ...(/has no test case/.test(detail) ? ['draft-tests' as const] : []),
-    ...(/Test case \S+ .* is failing/.test(detail) ? ['open-failing-tests' as const, 'retry' as const] : []),
-    'open-output',
+    ...(/empty draft test case|Test case \S+ .* is failing/.test(detail) ? ['open-tests' as const] : []),
+    ...(/Test case \S+ .* is failing/.test(detail) ? ['retry' as const] : []),
+    ...(afterRun ? ['open-output' as const] : []),
   ];
-  return { kind: 'done-blocked', title: 'Approved, but Done is blocked', detail, actions };
 }
 
 /** First line (trimmed, bounded) of `text` that matches `pattern`. */
@@ -133,5 +148,5 @@ export const FIX_ACTION_LABELS: Readonly<Record<AgentFixAction, string>> = {
   'open-output': 'Show output',
   'move-back': 'Move back',
   'draft-tests': 'Draft missing test cases',
-  'open-failing-tests': 'Open failing test cases',
+  'open-tests': 'Open test cases',
 };

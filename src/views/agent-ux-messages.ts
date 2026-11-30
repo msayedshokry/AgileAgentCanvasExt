@@ -33,7 +33,7 @@ import { dodItemsForBoard } from '../validation/dod';
 import { readAgentNotes } from '../workflow/harness/agent-brief';
 import { validateProject } from '../validation/validate';
 import { draftTestsForStory } from '../validation/draft-test-case';
-import { failingTestIdsForStory } from '../validation/done-gate';
+import { blockingTestIdsForStory, failingTestFixRequests } from '../validation/done-gate';
 import { openArtifactSource } from '../validation/artifact-files';
 
 const logger = createLogger('agent-ux-messages');
@@ -216,30 +216,43 @@ async function showOutput(artifactId: string): Promise<void> {
   await vscode.window.showTextDocument(doc, { preview: true });
 }
 
-/** Done was refused for untested requirements: draft their test cases, then offer the move again. */
-async function draftMissingTests(artifactId: string, type: string, store: ArtifactStore): Promise<void> {
+/** Done was refused for untested requirements: draft their test cases and open them to fill in. */
+async function draftMissingTests(artifactId: string, store: ArtifactStore): Promise<void> {
   const ctx = { artifact: (id: string) => store.findArtifactById(id)?.artifact as Record<string, unknown> | undefined };
   const ids = await draftTestsForStory(store, artifactId, validateProject(store.getState()).findings, ctx);
-  const move = 'Move to Done';
-  const pick = ids.length
-    ? await vscode.window.showInformationMessage(`Drafted ${ids.join(', ')} for ${artifactId}. Fill in the steps; the requirements now count as covered.`, move)
-    : await vscode.window.showInformationMessage(`${artifactId}'s requirements already have test cases.`, move);
-  if (pick !== move) return;
-  try {
-    await store.updateArtifact(type, artifactId, { status: 'done' } as ArtifactChanges);
-  } catch (err) {
-    void vscode.window.showWarningMessage(`${artifactId} is still blocked: ${errMsg(err)}`);
-  }
-}
-
-/** Done was refused for failing tests: open each failing test case's file at its entry. */
-async function openFailingTests(artifactId: string, store: ArtifactStore): Promise<void> {
-  const ids = failingTestIdsForStory(store.getState(), artifactId);
   if (!ids.length) {
-    void vscode.window.showInformationMessage(`${artifactId} has no failing test cases now.`);
+    void vscode.window.showInformationMessage(`${artifactId}'s requirements already have test cases.`);
     return;
   }
+  void vscode.window.showInformationMessage(
+    `Drafted ${ids.join(', ')} for ${artifactId}. Add steps or an expected result to each; Done accepts them once they say what to check.`);
+  await openTestCases(ids, store);
+}
+
+/** Open each test case's file at its entry. */
+async function openTestCases(ids: readonly string[], store: ArtifactStore): Promise<void> {
   for (const id of ids) await openArtifactSource(() => store.getSourceFolder(), id);
+}
+
+/** Done was refused for failing or empty draft test cases: open them. */
+async function openBlockingTests(artifactId: string, store: ArtifactStore): Promise<void> {
+  const ids = blockingTestIdsForStory(store.getState(), artifactId);
+  if (!ids.length) {
+    void vscode.window.showInformationMessage(`No failing or empty test cases keep ${artifactId} from Done now.`);
+    return;
+  }
+  await openTestCases(ids, store);
+}
+
+/** Before a retry, put the story's failing test cases in its fixRequests so the agent knows what to fix. */
+async function attachFailingTests(artifactId: string, type: string, store: ArtifactStore): Promise<void> {
+  const fixes = failingTestFixRequests(store.getState(), artifactId);
+  if (!fixes.length) return;
+  const found = store.findArtifactById(artifactId);
+  const prior = (found?.artifact as { metadata?: { fixRequests?: unknown } } | undefined)?.metadata?.fixRequests;
+  const named = new Set(fixes.map(f => f.failing_criterion));
+  const kept = Array.isArray(prior) ? prior.filter(f => !named.has((f as { failing_criterion?: unknown } | null)?.failing_criterion)) : [];
+  await store.updateArtifact(type, artifactId, { metadata: { fixRequests: [...kept, ...fixes] } } as ArtifactChanges);
 }
 
 async function runFixAction(action: AgentFixAction, artifactId: string, store: ArtifactStore, post: Post): Promise<void> {
@@ -279,12 +292,13 @@ async function runFixAction(action: AgentFixAction, artifactId: string, store: A
       await store.updateArtifact(type, artifactId, { status: 'ready-for-dev' } as ArtifactChanges);
       break;
     case 'draft-tests':
-      await draftMissingTests(artifactId, type, store);
+      await draftMissingTests(artifactId, store);
       break;
-    case 'open-failing-tests':
-      await openFailingTests(artifactId, store);
+    case 'open-tests':
+      await openBlockingTests(artifactId, store);
       break;
     case 'retry': {
+      await attachFailingTests(artifactId, type, store);
       const from = status === 'in-progress' || status === 'in-review' || status === 'review' ? 'ready-for-dev' : status;
       if (from !== status) await store.updateArtifact(type, artifactId, { status: from } as ArtifactChanges);
       const result = await laneTransitionEngine.handleTransition(artifactId, from, 'in-progress', type);
