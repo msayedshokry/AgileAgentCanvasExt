@@ -344,6 +344,10 @@ export function activate(context: vscode.ExtensionContext) {
                 panel.webview.postMessage({ type: 'revealArtifact', id });
             });
         }),
+        // An artifact's form in its own tab (board fix actions open test cases this way).
+        vscode.commands.registerCommand('agileagentcanvas.openArtifactDetail', (id: string) => {
+            if (typeof id === 'string' && artifactStore.findArtifactById(id)) openDetailTab(id, context, artifactStore);
+        }),
         vscode.commands.registerCommand('agileagentcanvas.loadDemoData', () => {
             return loadDemoData(artifactStore);
         }),

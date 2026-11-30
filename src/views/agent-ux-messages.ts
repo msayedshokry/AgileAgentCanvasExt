@@ -225,13 +225,20 @@ async function draftMissingTests(artifactId: string, store: ArtifactStore): Prom
     return;
   }
   void vscode.window.showInformationMessage(
-    `Drafted ${ids.join(', ')} for ${artifactId}. Add steps or an expected result to each; Done accepts them once they say what to check.`);
+    `Drafted ${ids.join(', ')} for ${artifactId}. Describe what each one checks; Done accepts them once they do.`);
   await openTestCases(ids, store);
 }
 
-/** Open each test case's file at its entry. */
+/** Open each test case's form in its own tab; its JSON entry if the form can't open. */
 async function openTestCases(ids: readonly string[], store: ArtifactStore): Promise<void> {
-  for (const id of ids) await openArtifactSource(() => store.getSourceFolder(), id);
+  for (const id of ids) {
+    try {
+      await vscode.commands.executeCommand('agileagentcanvas.openArtifactDetail', id);
+    } catch (err) {
+      logger.debug(`Detail tab for ${id} failed, opening its file: ${errMsg(err)}`);
+      await openArtifactSource(() => store.getSourceFolder(), id);
+    }
+  }
 }
 
 /** Done was refused for failing or empty draft test cases: open them. */

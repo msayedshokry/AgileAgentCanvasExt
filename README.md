@@ -221,7 +221,8 @@ Two gates use the same checks on the Kanban board, both on by default: `agileage
 | `agileagentcanvas.autoReloadExternalChanges` | `true` | Reload artifacts changed outside VS Code |
 | `agileagentcanvas.harness.relationalGuards` | `true` | Block story moves that break epic/blocker order |
 | `agileagentcanvas.harness.schedulerFollowsProcess` | `true` | Auto scheduler skips stories whose epic is draft or blocker unfinished |
-| `agileagentcanvas.harness.doneRequiresValidation` | `true` | Block Done while a story has errors, untested requirements (an empty draft test case doesn't count) or failing tests |
+| `agileagentcanvas.harness.doneRequiresValidation` | `true` | Block Done while a story has errors, untested requirements or failing tests |
+| `agileagentcanvas.harness.doneRejectsEmptyDrafts` | `true` | An empty draft test case (no description, steps, expected result or runs) doesn't count as testing a requirement for Done |
 
 All settings are under **Settings → Extensions → Agile Agent Canvas**.
 

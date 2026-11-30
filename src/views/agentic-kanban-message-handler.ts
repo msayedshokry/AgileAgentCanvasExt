@@ -20,6 +20,7 @@ import { circuitBreaker } from '../workflow/circuit-breaker';
 import { kanbanOrchestrator } from '../workflow/kanban-orchestrator';
 import { handleAgentUxMessage } from './agent-ux-messages';
 import { doneRefusedFailure } from '../workflow/harness/agent-failure';
+import { cardGateState } from './card-gate-state';
 import { handleAgentTeamMessage } from './agent-team-messages';
 import { handleFollowUpMessage } from './follow-up-messages';
 import { handleRunThreadMessage } from './run-thread-messages';
@@ -199,6 +200,9 @@ export async function handleAgenticKanbanMessage(
         );
         // A person's story moved to done wakes the epic's lead (L8).
         if (toStatus === 'done') void leadCoordinator()?.storyMovedToDone(artifactId);
+        // Refused by the Done gate: the card keeps the reasons with their fixes until it moves.
+        const failure = !result.ok && result.blockedBy ? doneRefusedFailure(result.blockedBy) : undefined;
+        if (failure || result.ok) cardGateState.fire({ artifactId, failure });
 
         if (webview) {
           const found = store.findArtifactById(artifactId);
@@ -207,8 +211,6 @@ export async function handleAgenticKanbanMessage(
             toStatus,
             leadOwns: !!leadCoordinator()?.owns({ id: artifactId, type: 'epic' }),
           }) : undefined;
-          // Refused by the Done gate: the card shows the reasons with their fixes.
-          const failure = !result.ok && result.blockedBy ? doneRefusedFailure(result.blockedBy) : undefined;
           webview.postMessage({
             type: 'transitionResult',
             artifactId,

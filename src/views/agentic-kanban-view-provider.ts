@@ -8,6 +8,7 @@ import { buildArtifacts } from '../canvas/artifact-transformer';
 import { handleAgenticKanbanMessage, disposeAllTerminalStreams } from './agentic-kanban-message-handler';
 import { handleCommonWebviewMessage } from './webview-message-handler';
 import { kanbanProgress } from '../workflow/kanban-orchestrator';
+import { cardGateState } from './card-gate-state';
 import { getKanbanWipLimits } from '../workflow/kanban-settings';
 import { harnessEngine, type HarnessEvaluatedEvent } from '../harness/policy-engine';
 import { HarnessCardResults } from './harness-card-results';
@@ -59,6 +60,16 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
       this.sendAgentState(evt.artifactId, evt.agentState);
     });
 
+    // A Done-gate refusal stays on the card (replayed when the board reopens)
+    // until the card moves; then it clears.
+    cardGateState.event(({ artifactId, failure }) => {
+      if (failure) {
+        this.sendAgentState(artifactId, { status: 'interrupted', failure });
+      } else if (this.pendingAgentStates.get(artifactId)?.agentState?.failure?.kind === 'done-blocked') {
+        this.sendAgentState(artifactId, { status: 'idle' });
+      }
+    });
+
     // Every harness evaluation (pre-flight, post-flight, continuous) updates
     // the card's policy badge and the detail panel's policy list.
     harnessEngine.on('evaluated', (evt: HarnessEvaluatedEvent) => {
@@ -78,7 +89,7 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
    */
   sendAgentState(
     artifactId: string,
-    agentState: { status: 'idle' | 'queued' | 'running' | 'completed' | 'failed' | 'interrupted'; agentRole?: string; sessionId?: string; startedAt?: string; workflowId?: string; terminalId?: string },
+    agentState: { status: 'idle' | 'queued' | 'running' | 'completed' | 'failed' | 'interrupted'; agentRole?: string; sessionId?: string; startedAt?: string; workflowId?: string; terminalId?: string; failure?: unknown },
     lockInfo?: { locked: boolean; agentName?: string; since?: string }
   ): void {
     // Buffer pending states so they can be replayed when the webview opens

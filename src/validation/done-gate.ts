@@ -3,7 +3,8 @@
 // errors on it, every requirement it implements has a test case verifying
 // it (an empty draft does not count), and none of its tests (or its requirements' tests) is failing. A check
 // whose rule the project turned off is skipped. On by default; turn it off
-// with `agileagentcanvas.harness.doneRequiresValidation`.
+// with `agileagentcanvas.harness.doneRequiresValidation`. Whether an empty
+// draft test case counts: `agileagentcanvas.harness.doneRejectsEmptyDrafts`.
 
 import type { HarnessPolicy } from '../harness/policy-engine';
 import type { BmadArtifacts, Story, TestCase } from '../types';
@@ -21,9 +22,10 @@ function failingTestsOf(index: ProjectIndex, storyId: string, refs: ReadonlySet<
       || stringList(tc.relatedRequirements).some(id => refs.has(id))));
 }
 
-/** A draft nobody filled in: no steps, no expected result, never run. */
+/** A draft nobody filled in: no description (the schema's place for steps), steps or expected result, and never run. */
 export function isEmptyDraft(tc: Readonly<TestCase>): boolean {
   return String(tc.status ?? '').trim().toLowerCase() === 'draft'
+    && !String(tc.description ?? '').trim()
     && !(Array.isArray(tc.steps) && tc.steps.length > 0)
     && !String(tc.expectedResult ?? '').trim()
     && !tc.lastRunAt && !(Array.isArray(tc.runHistory) && tc.runHistory.length > 0);
@@ -77,7 +79,7 @@ function withCandidateStory(state: Readonly<BmadArtifacts>, storyId: string, can
   return { ...state, epics } as BmadArtifacts;
 }
 
-export function createDoneGatePolicy(isEnabled: () => boolean): HarnessPolicy {
+export function createDoneGatePolicy(isEnabled: () => boolean, rejectsEmptyDrafts: () => boolean = () => true): HarnessPolicy {
   return {
     id: 'story-done-validation',
     name: 'Validation Clean Before Done',
@@ -99,9 +101,9 @@ export function createDoneGatePolicy(isEnabled: () => boolean): HarnessPolicy {
       const untested = ruleSetting('unverified-requirement') === 'off' ? [] : unverifiedRequirements(index)
         .filter(r => refs.has(r.id))
         .map(r => `Requirement ${r.id} ("${r.title}") has no test case verifying it`);
-      // A drafted test case only counts once it says what to check (steps or a result).
-      const draftOnly = ruleSetting('unverified-requirement') === 'off' ? [] : draftOnlyRequirements(index, refs)
-        .map(r => `Requirement ${r.id} ("${r.title}") is covered only by empty draft test case ${r.drafts.map(tc => tc.id).join(', ')}: add steps or a result`);
+      // A drafted test case only counts once it says what to check (a description, steps or an expected result).
+      const draftOnly = ruleSetting('unverified-requirement') === 'off' || !rejectsEmptyDrafts() ? [] : draftOnlyRequirements(index, refs)
+        .map(r => `Requirement ${r.id} ("${r.title}") is covered only by empty draft test case ${r.drafts.map(tc => tc.id).join(', ')}: describe what it checks`);
       const failing = ruleSetting('failing-test-case') === 'off' ? [] : failingTestsOf(index, ctx.artifactId, refs)
         .map(tc => `Test case ${tc.id} ("${tc.title ?? tc.id}") is failing`);
 

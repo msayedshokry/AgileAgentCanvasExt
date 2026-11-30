@@ -85,8 +85,12 @@ describe('createDoneGatePolicy', () => {
 
   it('blocks Done while a requirement is covered only by an empty draft test case', async () => {
     expect(await policy.evaluate(ctx(state({ testStatus: 'draft' })))).toEqual([
-      'Requirement FR-1 ("Order") is covered only by empty draft test case TC-1: add steps or a result',
+      'Requirement FR-1 ("Order") is covered only by empty draft test case TC-1: describe what it checks',
     ]);
+  });
+
+  it('lets an empty draft count when the project turns that check off', async () => {
+    expect(await createDoneGatePolicy(() => true, () => false).evaluate(ctx(state({ testStatus: 'draft' })))).toBeNull();
   });
 
   it('accepts a draft test case once it says what to check', async () => {
@@ -125,10 +129,12 @@ describe('blockingTestIdsForStory', () => {
 });
 
 describe('isEmptyDraft', () => {
-  it('is a draft with no steps, no expected result and no runs', () => {
+  it('is a draft with no description, steps, expected result or runs', () => {
     const tc = { id: 'TC-1', title: 'T', status: 'draft' } as never;
     expect(isEmptyDraft(tc)).toBe(true);
     expect(isEmptyDraft({ ...(tc as object), expectedResult: 'Order placed' } as never)).toBe(false);
+    expect(isEmptyDraft({ ...(tc as object), description: 'Pay for a cart; the order is placed' } as never)).toBe(false);
+    expect(isEmptyDraft({ ...(tc as object), description: '  ' } as never)).toBe(true);
     expect(isEmptyDraft({ ...(tc as object), lastRunAt: '2026-11-30T10:00:00Z' } as never)).toBe(false);
     expect(isEmptyDraft({ ...(tc as object), status: 'ready' } as never)).toBe(false);
   });

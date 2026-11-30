@@ -99,7 +99,7 @@ describe('doneBlockedFailure', () => {
   it('offers to open the failing test cases and retry when the gate names failing tests', () => {
     expect(doneBlockedFailure('Blocked by policies: story-done-validation — Test case TC-3 ("Refund") is failing; Requirement FR-2 ("Refund") has no test case verifying it')?.actions)
       .toEqual(['draft-tests', 'open-tests', 'retry', 'open-output']);
-    expect(doneBlockedFailure('Blocked by policies: story-done-validation — Requirement FR-1 ("Order") is covered only by empty draft test case TC-1: add steps or a result')?.actions)
+    expect(doneBlockedFailure('Blocked by policies: story-done-validation — Requirement FR-1 ("Order") is covered only by empty draft test case TC-1: describe what it checks')?.actions)
       .toEqual(['open-tests', 'open-output']);
   });
 });

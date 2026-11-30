@@ -370,8 +370,9 @@ export class HarnessEngine extends EventEmitter {
       createStoryRelationsPolicy(() =>
         vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('harness.relationalGuards', true)
       ),
-      createDoneGatePolicy(() =>
-        vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('harness.doneRequiresValidation', true)
+      createDoneGatePolicy(
+        () => vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('harness.doneRequiresValidation', true),
+        () => vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('harness.doneRejectsEmptyDrafts', true),
       ),
 
       // =====================================================================

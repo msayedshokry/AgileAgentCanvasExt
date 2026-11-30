@@ -118,6 +118,7 @@ import * as vscode from 'vscode';
 import { AgenticKanbanViewProvider } from './agentic-kanban-view-provider';
 import { addBoardHost, clearBoardHosts } from './board-hosts';
 import { harnessEngine, type HarnessEvaluatedEvent } from '../harness/policy-engine';
+import { cardGateState } from './card-gate-state';
 
 interface MockMessageHandler {
     dispose(): void;
@@ -378,5 +379,43 @@ describe('AgenticKanbanViewProvider — broadcasts reach the board inside the Ca
 
         expect(view.webview.postMessage).toHaveBeenCalledWith({ type: 'kanban:progress', artifactId: 'S-1', line: 'running tests' });
         expect(canvas.postMessage).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('AgenticKanbanViewProvider — Done-gate refusals stay on the card', () => {
+    const failure = { kind: 'done-blocked' as const, title: 'Done is blocked', detail: 'Requirement FR-2 has no test case', actions: ['draft-tests' as const] };
+    function newProvider(): AgenticKanbanViewProvider {
+        const fakeStore = { onDidChangeArtifacts: () => ({ dispose: () => undefined }) };
+        return new AgenticKanbanViewProvider(vscode.Uri.file('/mock/uri'), fakeStore as never);
+    }
+    function statesFor(view: ReturnType<typeof makeFakeWebviewView>, artifactId: string): unknown[] {
+        return view.webview.postMessage.mock.calls
+            .map(([m]) => m as { type: string; artifactId?: string; agentState?: unknown })
+            .filter(m => m.type === 'agentStateUpdated' && m.artifactId === artifactId)
+            .map(m => m.agentState);
+    }
+
+    it('replays a refusal when the board reopens, and clears it once the card moves', async () => {
+        const provider = newProvider();
+        cardGateState.fire({ artifactId: 'GATE-1', failure });
+
+        const view = makeFakeWebviewView();
+        provider.resolveWebviewView(view as never, {} as never, {} as never);
+        await view._send({ type: 'agenticKanbanReady' });
+        expect(statesFor(view, 'GATE-1')).toContainEqual({ status: 'interrupted', failure });
+
+        cardGateState.fire({ artifactId: 'GATE-1' });
+        expect(statesFor(view, 'GATE-1').at(-1)).toEqual({ status: 'idle' });
+    });
+
+    it('leaves other agent states alone when a card moves', () => {
+        const provider = newProvider();
+        const view = makeFakeWebviewView();
+        provider.resolveWebviewView(view as never, {} as never, {} as never);
+        provider.sendAgentState('GATE-2', { status: 'running' });
+
+        cardGateState.fire({ artifactId: 'GATE-2' });
+
+        expect(statesFor(view, 'GATE-2')).toEqual([{ status: 'running' }]);
     });
 });

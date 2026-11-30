@@ -1678,6 +1678,11 @@
             "default": true,
             "description": "Block a story from moving to done or complete while project validation reports errors on it, any requirement it implements has no test case verifying it, or one of its tests is failing."
           },
+          "agileagentcanvas.harness.doneRejectsEmptyDrafts": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "With `#agileagentcanvas.harness.doneRequiresValidation#` on, a requirement covered only by empty draft test cases (no description, steps, expected result or runs) still blocks Done. Turn off to let any linked test case count."
+          },
           "agileagentcanvas.validation.showInProblems": {
             "type": "boolean",
             "default": true,
