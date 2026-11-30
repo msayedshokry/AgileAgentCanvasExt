@@ -302,6 +302,9 @@ async function runFixAction(action: AgentFixAction, artifactId: string, store: A
     case 'draft-tests':
       await draftMissingTests(artifactId, store);
       break;
+    case 'show-problems':
+      await vscode.commands.executeCommand('workbench.actions.view.problems');
+      break;
     case 'open-tests':
       await openBlockingTests(artifactId, store);
       break;

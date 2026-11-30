@@ -2,10 +2,18 @@
 
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => ({ workspace: { getConfiguration: () => ({ get: (_k: string, d: unknown) => d }) }, window: {} }));
+const jira = vi.hoisted(() => ({
+  client: { getIssueStatus: vi.fn(async () => 'To Do'), getTransitions: vi.fn(async () => [{ id: '31', name: 'Finish', to: 'Done' }]), transitionIssue: vi.fn(async () => undefined) },
+  sync: false,
+}));
+vi.mock('vscode', () => ({
+  workspace: { getConfiguration: () => ({ get: (k: string, d: unknown) => (k === 'syncStatus' ? jira.sync : k === 'statusMap' ? { done: 'Done' } : d) }) },
+  window: { showWarningMessage: vi.fn() },
+}));
+vi.mock('./jira-importer', async (orig) => ({ ...(await orig<object>()), createJiraClientFromSettings: async () => jira.client }));
 
 import type { BmadArtifacts } from '../types';
-import { jiraStatuses, pickTransition, statusChanges, syncIssueStatus } from './jira-status-sync';
+import { jiraStatuses, pickTransition, registerJiraStatusSync, statusChanges, syncIssueStatus } from './jira-status-sync';
 
 const MAP = { backlog: 'To Do', 'in-progress': 'In Progress', review: 'In Review', done: 'Done' };
 const TRANSITIONS = [
@@ -28,6 +36,12 @@ describe('jiraStatuses / statusChanges', () => {
 
   it('tracks only artifacts fetched from Jira', () => {
     expect([...jiraStatuses(state('backlog'))]).toEqual([['JIRA:P-1', 'in-progress'], ['JIRA:P-2', 'backlog']]);
+  });
+
+  it("skips the importer's grouping epics, which have no issue key", () => {
+    const grouped = { epics: [{ id: 'JIRA:__imported__', status: 'backlog', stories: [] }] } as unknown as BmadArtifacts;
+    const moved = { epics: [{ id: 'JIRA:__imported__', status: 'in-progress', stories: [] }] } as unknown as BmadArtifacts;
+    expect(statusChanges(jiraStatuses(grouped), jiraStatuses(moved))).toEqual([]);
   });
 
   it('reports a changed status with its issue key, and nothing for newly fetched issues', () => {
@@ -72,5 +86,44 @@ describe('syncIssueStatus', () => {
   it('maps a board status by its equivalent name ("in-review" uses the "review" entry)', async () => {
     const client = fakeClient('In Progress', [{ id: '21', name: 'Review', to: 'In Review' }]);
     expect(await syncIssueStatus(client, { artifactId: 'JIRA:P-2', key: 'P-2', to: 'in-review' }, MAP)).toBe('moved');
+  });
+});
+
+describe('registerJiraStatusSync', () => {
+  const state = (status: string) => ({ epics: [{ id: 'E', status: 'in-progress', stories: [{ id: 'JIRA:P-2', status }] }] });
+  function setup() {
+    let current = state('review');
+    let folder = 'file:///a';
+    let loading = false;
+    let fire = () => undefined as void;
+    const store = {
+      getState: () => current, getSourceFolder: () => ({ toString: () => folder }), isLoading: () => loading,
+      onDidChangeArtifacts: (f: () => void) => { fire = f; return { dispose: () => undefined }; },
+    };
+    registerJiraStatusSync({ subscriptions: [] } as never, store as never);
+    return {
+      move: (status: string) => { current = state(status); fire(); },
+      switchProject: (status: string) => { folder = 'file:///b'; current = state(status); fire(); },
+      load: (status: string) => { loading = true; current = state(status); fire(); loading = false; },
+    };
+  }
+  const settle = () => new Promise(r => setTimeout(r, 0));
+
+  it('pushes a board move to Jira when the setting is on', async () => {
+    jira.sync = true;
+    jira.client.transitionIssue.mockClear();
+    setup().move('done');
+    await settle(); await settle();
+    expect(jira.client.transitionIssue).toHaveBeenCalledWith('P-2', '31');
+  });
+
+  it('pushes nothing when you switch projects or while a project is being read', async () => {
+    jira.sync = true;
+    jira.client.transitionIssue.mockClear();
+    const board = setup();
+    board.load('done');
+    board.switchProject('done');
+    await settle(); await settle();
+    expect(jira.client.transitionIssue).not.toHaveBeenCalled();
   });
 });

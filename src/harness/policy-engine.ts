@@ -101,6 +101,12 @@ export class HarnessEngine extends EventEmitter {
     this.policies.push(policy);
   }
 
+  /** Remove policies by id (user policies are reloaded when the project or its policy files change). */
+  unregisterPolicies(ids: readonly string[]): void {
+    const drop = new Set(ids);
+    this.policies = this.policies.filter(p => !drop.has(p.id));
+  }
+
   async evaluate(
     context: EvaluationContext,
     phase: 'pre-flight' | 'post-flight' | 'continuous'

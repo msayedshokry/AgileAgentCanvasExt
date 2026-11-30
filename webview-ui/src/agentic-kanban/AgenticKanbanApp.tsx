@@ -505,7 +505,7 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
           if (original !== undefined || gate) {
             setItems(prev => prev.map(i => {
               if (i.id !== message.artifactId) return i;
-              const withGate = gate ? { ...i, agentState: { ...i.agentState, status: 'interrupted' as const, failure: gate } } : i;
+              const withGate = gate ? { ...i, agentState: { status: 'interrupted' as const, failure: gate } } : i;
               if (original === undefined || (triedTarget !== undefined && i.status !== triedTarget)) return withGate;
               return { ...withGate, status: original };
             }));

@@ -15,6 +15,9 @@ import { DONE_STATUSES } from '../harness/relational-guards';
 
 /** workspaceState key: Done-gate refusals per card, shown again after a restart. */
 const REFUSALS_KEY = 'agileagentcanvas.doneGateRefusals';
+/** A kept refusal and the status the card had when Done was refused. */
+interface KeptRefusal { failure: AgentFailure; from?: string }
+const RECHECK_DELAY_MS = 400;
 import { getKanbanWipLimits } from '../workflow/kanban-settings';
 import { harnessEngine, type HarnessEvaluatedEvent } from '../harness/policy-engine';
 import { HarnessCardResults } from './harness-card-results';
@@ -64,7 +67,7 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
     // No explicit dispose needed — ArtifactStore cleans up listeners on deactivation.
     this.store.onDidChangeArtifacts(() => {
       this.sendArtifacts();
-      void this.recheckRefusals();
+      this.scheduleRecheck();
     });
 
     // Forward orchestrator progress (running/completed/interrupted) so cards
@@ -98,6 +101,26 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
   }
 
   private rechecking = false;
+  private recheckAgain = false;
+  private recheckTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Status each refused card had when Done was refused; a card that moved on drops its refusal. */
+  private refusalFrom = new Map<string, string>();
+
+  /** Agents save in bursts: ask the gate once things settle, not on every write. */
+  private scheduleRecheck(): void {
+    if (this.recheckTimer) clearTimeout(this.recheckTimer);
+    this.recheckTimer = setTimeout(() => { this.recheckTimer = undefined; void this.recheckRefusals(); }, RECHECK_DELAY_MS);
+  }
+
+  private statusOf(artifactId: string): string | undefined {
+    const found = this.store.findArtifactById?.(artifactId)?.artifact as { status?: unknown } | undefined;
+    return found ? String(found.status ?? '') : undefined;
+  }
+
+  private clearRefusal(artifactId: string): void {
+    this.sendAgentState(artifactId, { status: 'idle' });
+    this.rememberRefusal(artifactId, undefined);
+  }
 
   /**
    * A Done refusal can stop being true (you drafted the missing test case,
@@ -105,18 +128,28 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
    * clear the refusal, or show its current reasons.
    */
   async recheckRefusals(): Promise<void> {
-    if (this.rechecking || typeof this.store.getState !== 'function') return;
+    if (typeof this.store.getState !== 'function') return;
+    if (this.rechecking) {
+      this.recheckAgain = true;
+      return;
+    }
     this.rechecking = true;
     try {
       const rejectsEmptyDrafts = () => vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('harness.doneRejectsEmptyDrafts', true);
       for (const [artifactId, { agentState }] of [...this.pendingAgentStates]) {
         const failure = (agentState as { failure?: AgentFailure }).failure;
         // Only the Done gate's own reasons are re-asked; other policies' refusals stay as they were.
-        if (failure?.kind !== 'done-blocked' || !failure.detail.includes('story-done-validation')) continue;
+        if (failure?.kind !== 'done-blocked') continue;
+        // Moved back, or along, since the refusal (Move back, a file edit, an agent): it no longer applies.
+        const from = this.refusalFrom.get(artifactId);
+        if (from !== undefined && this.statusOf(artifactId) !== from) {
+          this.clearRefusal(artifactId);
+          continue;
+        }
+        if (!failure.detail.includes('story-done-validation')) continue;
         const reasons = await doneGateReasonsNow(this.store.getState(), artifactId, rejectsEmptyDrafts);
         if (!reasons?.length) {
-          this.sendAgentState(artifactId, { status: 'idle' });
-          this.rememberRefusal(artifactId, undefined);
+          this.clearRefusal(artifactId);
           continue;
         }
         const updated = withDoneGateReasons(failure, reasons);
@@ -128,23 +161,38 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
       logger.debug(`Rechecking Done refusals failed: ${errMsg(err)}`);
     } finally {
       this.rechecking = false;
+      if (this.recheckAgain) {
+        this.recheckAgain = false;
+        this.scheduleRecheck();
+      }
     }
   }
 
   /** Refusals kept from the last session, for cards not done since (a file edit may have finished them). */
   private restoreRefusals(): void {
-    const kept = this.memory?.get<Record<string, AgentFailure>>(REFUSALS_KEY) ?? {};
-    for (const [artifactId, failure] of Object.entries(kept)) {
-      const status = String((this.store.findArtifactById?.(artifactId)?.artifact as { status?: unknown } | undefined)?.status ?? '');
-      if (DONE_STATUSES.has(status)) continue;
+    const kept = this.memory?.get<Record<string, KeptRefusal>>(REFUSALS_KEY) ?? {};
+    for (const [artifactId, entry] of Object.entries(kept)) {
+      // Older builds stored the failure itself.
+      const { failure, from } = 'failure' in entry ? entry : { failure: entry as unknown as AgentFailure, from: undefined };
+      const status = this.statusOf(artifactId);
+      if (status !== undefined && (DONE_STATUSES.has(status) || (from !== undefined && status !== from))) continue;
+      if (from !== undefined) this.refusalFrom.set(artifactId, from);
       this.pendingAgentStates.set(artifactId, { agentState: { status: 'interrupted', failure } });
     }
   }
 
   private rememberRefusal(artifactId: string, failure: AgentFailure | undefined): void {
+    if (failure) {
+      if (!this.refusalFrom.has(artifactId)) {
+        const from = this.statusOf(artifactId);
+        if (from !== undefined) this.refusalFrom.set(artifactId, from);
+      }
+    } else {
+      this.refusalFrom.delete(artifactId);
+    }
     if (!this.memory) return;
-    const kept = { ...(this.memory.get<Record<string, AgentFailure>>(REFUSALS_KEY) ?? {}) };
-    if (failure) kept[artifactId] = failure;
+    const kept = { ...(this.memory.get<Record<string, KeptRefusal>>(REFUSALS_KEY) ?? {}) };
+    if (failure) kept[artifactId] = { failure, from: this.refusalFrom.get(artifactId) };
     else if (artifactId in kept) delete kept[artifactId];
     else return;
     void this.memory.update(REFUSALS_KEY, kept);
@@ -167,6 +215,8 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
   ): void {
     // Buffer pending states so they can be replayed when the webview opens
     this.pendingAgentStates.set(artifactId, { agentState, lockInfo });
+    // Another state replaced a Done refusal (a run started, the card moved): forget the kept one.
+    if ((agentState as { failure?: { kind?: string } }).failure?.kind !== 'done-blocked') this.rememberRefusal(artifactId, undefined);
 
     const message = { type: 'agentStateUpdated', artifactId, agentState, lockInfo };
     // Every webview showing the board: the Canvas tab as well as this view.

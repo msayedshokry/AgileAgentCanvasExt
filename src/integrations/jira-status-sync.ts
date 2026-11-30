@@ -42,12 +42,16 @@ export function jiraStatuses(state: Readonly<BmadArtifacts>): Map<string, string
   return out;
 }
 
+const ISSUE_KEY = /^[A-Z][A-Z0-9_]*-\d+$/;
+
 /** Jira artifacts whose status changed since `prev` (new ones are not changes: they came from Jira). */
 export function statusChanges(prev: ReadonlyMap<string, string>, next: ReadonlyMap<string, string>): StatusChange[] {
   return [...next].flatMap(([artifactId, to]) => {
     const from = prev.get(artifactId);
-    if (from === undefined || from === to || !to) return [];
-    return [{ artifactId, key: artifactId.slice(JIRA_ID_PREFIX.length), to }];
+    const key = artifactId.slice(JIRA_ID_PREFIX.length);
+    // Only real issue keys ("PROJ-12"): the importer's grouping epics (JIRA:__imported__) have none.
+    if (from === undefined || from === to || !to || !ISSUE_KEY.test(key)) return [];
+    return [{ artifactId, key, to }];
   });
 }
 
@@ -81,6 +85,9 @@ export async function syncIssueStatus(client: SyncClient, change: StatusChange, 
 /** Watch the store and push status changes of Jira artifacts to Jira while the setting is on. */
 export function registerJiraStatusSync(context: vscode.ExtensionContext, store: ArtifactStore): void {
   let known = jiraStatuses(store.getState());
+  let folder = store.getSourceFolder()?.toString();
+  // One push at a time, so a card moved A → B → C never ends at B in Jira.
+  let queue: Promise<void> = Promise.resolve();
   const warned = new Set<string>();
   const warnOnce = (key: string, message: string) => {
     if (warned.has(key)) return;
@@ -89,36 +96,51 @@ export function registerJiraStatusSync(context: vscode.ExtensionContext, store: 
   };
 
   const sub = store.onDidChangeArtifacts(() => {
+    // A project being read, or another project, is not a board change: re-seed without pushing.
+    if (store.isLoading()) return;
     const next = jiraStatuses(store.getState());
+    const nowFolder = store.getSourceFolder()?.toString();
+    if (nowFolder !== folder) {
+      folder = nowFolder;
+      known = next;
+      return;
+    }
     const changes = statusChanges(known, next);
     known = next;
     const cfg = vscode.workspace.getConfiguration('agileagentcanvas.jira');
     if (!changes.length || !cfg.get<boolean>('syncStatus', false)) return;
     const statusMap = cfg.get<Record<string, string>>('statusMap', {});
-    void pushChanges(changes, statusMap, warnOnce);
+    queue = queue.then(() => pushChanges(changes, statusMap, warnOnce, warned, id => known.get(id)));
   });
   context.subscriptions.push(sub);
 }
 
 async function pushChanges(
   changes: readonly StatusChange[], statusMap: Readonly<Record<string, string>>,
-  warnOnce: (key: string, message: string) => void,
+  warnOnce: (key: string, message: string) => void, warned: Set<string>,
+  boardStatus: (artifactId: string) => string | undefined,
 ): Promise<void> {
   const client = await createJiraClientFromSettings(false);
   if (!client) {
     warnOnce('config', 'Jira status sync is on, but Jira is not configured (base URL, email and API token).');
     return;
   }
+  warned.delete('config');
+  const problems: string[] = [];
   for (const change of changes) {
+    // Moved again since: the newer change is queued behind this one and pushes the latest status.
+    if (boardStatus(change.artifactId) !== change.to) continue;
     try {
       const outcome = await syncIssueStatus(client, change, statusMap);
       logger.info(`[Jira] ${change.key} → board "${change.to}": ${outcome}`);
-      if (outcome === 'no-transition') {
-        warnOnce(`${change.key}:${change.to}`,
-          `Jira: ${change.key} has no transition to "${mappedJiraStatus(statusMap, change.to)}" from its current status. Check agileagentcanvas.jira.statusMap against your Jira workflow.`);
-      }
+      if (outcome === 'no-transition') problems.push(`${change.key} has no transition to "${mappedJiraStatus(statusMap, change.to)}"`);
     } catch (err) {
-      warnOnce(`${change.key}:${change.to}`, `Jira: couldn't move ${change.key} to match "${change.to}": ${errMsg(err)}`);
+      problems.push(`${change.key}: ${errMsg(err)}`);
     }
+  }
+  if (problems.length) {
+    // One message per batch, not one per card.
+    const shown = problems.slice(0, 3).join('; ') + (problems.length > 3 ? `; and ${problems.length - 3} more` : '');
+    void vscode.window.showWarningMessage(`Jira status sync: ${shown}. Check agileagentcanvas.jira.statusMap against your Jira workflow.`);
   }
 }

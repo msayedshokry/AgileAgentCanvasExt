@@ -468,6 +468,29 @@ describe('AgenticKanbanViewProvider — Done-gate refusals stay on the card', ()
         expect(statesFor(view, 'GATE-6').at(-1)).toEqual({ status: 'idle' });
     });
 
+    it('drops a refusal when the card leaves the lane it was refused from, and forgets it when a run replaces it', async () => {
+        const saved = new Map<string, unknown>();
+        const memory = { get: (k: string) => saved.get(k), update: async (k: string, v: unknown) => { saved.set(k, v); } };
+        const statusOf: Record<string, string> = { 'GATE-7': 'review', 'GATE-8': 'review' };
+        const store = {
+            onDidChangeArtifacts: () => ({ dispose: () => undefined }),
+            getState: () => ({ epics: [] }),
+            findArtifactById: (id: string) => ({ artifact: { status: statusOf[id] } }),
+        };
+        const provider = new AgenticKanbanViewProvider(vscode.Uri.file('/mock/uri'), store as never, memory as never);
+        const view = makeFakeWebviewView();
+        provider.resolveWebviewView(view as never, {} as never, {} as never);
+        cardGateState.fire({ artifactId: 'GATE-7', failure });
+        cardGateState.fire({ artifactId: 'GATE-8', failure });
+
+        statusOf['GATE-7'] = 'ready-for-dev'; // Move back
+        await provider.recheckRefusals();
+        expect(statesFor(view, 'GATE-7').at(-1)).toEqual({ status: 'idle' });
+
+        provider.sendAgentState('GATE-8', { status: 'running' }); // Retry started a run
+        expect(saved.get('agileagentcanvas.doneGateRefusals')).toEqual({});
+    });
+
     it('leaves other agent states alone when a card moves', () => {
         const provider = newProvider();
         const view = makeFakeWebviewView();

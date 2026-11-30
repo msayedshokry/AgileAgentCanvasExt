@@ -37,7 +37,7 @@ import { registerCliModels } from './chat/cli-model-provider';
 import { isAgentEditing, setAgentEditReloader } from './chat/agent-edits';
 import { sweepStalePromptFiles } from './workflow/harness/prompt-staging';
 import { harnessEngine } from './harness/policy-engine';
-import { loadUserPolicies } from './harness/policy-loader';
+import { watchUserPolicies } from './harness/policy-loader';
 import { registerJiraStatusSync } from './integrations/jira-status-sync';
 import { sendArtifactsToPanel, buildArtifacts } from './canvas/artifact-transformer';
 import { visualPlanStore } from './state/visual-plan-store';
@@ -300,21 +300,13 @@ export function activate(context: vscode.ExtensionContext) {
     // Board status changes of Jira-fetched stories go back to Jira (opt-in setting).
     registerJiraStatusSync(context, artifactStore);
 
-    loadUserPolicies(artifactStore, skipped => {
+    // Loaded once the project is read (and again on project switch or a policy file save).
+    watchUserPolicies(context, artifactStore, harnessEngine, skipped => {
         // Nothing enforces these: say so instead of letting them pass silently.
         const list = skipped.map(s => `"${s.id}" (policies/${s.file}): ${s.reason}`).join('; ');
         logger.warn(`User harness policies that never run: ${list}`);
         void vscode.window.showWarningMessage(
             `${skipped.length} harness ${skipped.length === 1 ? 'policy never runs' : 'policies never run'}: ${list}. Give each a regex to enforce it.`);
-    }).then(policies => {
-        for (const p of policies) {
-            harnessEngine.registerPolicy(p);
-        }
-        if (policies.length > 0) {
-            logger.info(`Loaded ${policies.length} user-defined harness policies`);
-        }
-    }).catch(err => {
-        logger.warn(`Failed to load user harness policies: ${err instanceof Error ? err.message : String(err)}`);
     });
     logger.info('Harness Policy Engine initialized');
 

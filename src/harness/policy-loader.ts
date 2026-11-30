@@ -90,10 +90,13 @@ async function readUserPolicies(store: ArtifactStore, skipped: SkippedPolicy[]):
       const yaml = await import('yaml');
       const parsed = yaml.parse(content.toString());
 
-      for (const entry of parsed.policies || []) {
+      for (const entry of (parsed?.policies || []).filter((e: unknown) => !!e && typeof e === 'object')) {
         const policyId = entry.id || fileName.replace(/\.(yaml|yml)$/, '') + '-' + policies.length;
         const reason = unrunnableReason(entry);
         if (reason) skipped.push({ id: policyId, file: fileName, reason });
+        // Compiled once here, not on every evaluation.
+        const compiled = reason ? undefined
+          : (Array.isArray(entry.regex) ? entry.regex as string[] : [entry.regex as string]).map(source => ({ source, re: new RegExp(source, 'i') }));
 
         policies.push({
           id: policyId,
@@ -103,11 +106,10 @@ async function readUserPolicies(store: ArtifactStore, skipped: SkippedPolicy[]):
           artifactType: entry.artifactType,
           severity: entry.severity || 'advisory',
           evaluate: async (ctx) => {
-            if (!reason) {
-              const patterns: string[] = Array.isArray(entry.regex) ? entry.regex : [entry.regex];
+            if (compiled) {
               const content = JSON.stringify(ctx.artifact || '');
-              const matches = patterns.filter((r: string) => new RegExp(r, 'i').test(content));
-              return matches.length ? matches.map((m: string) => `Matched forbidden pattern: "${m}"`) : null;
+              const matches = compiled.filter(c => c.re.test(content));
+              return matches.length ? matches.map(c => `Matched forbidden pattern: "${c.source}"`) : null;
             }
             // Reported once at load (unrunnableReason); passing here keeps the board moving.
             return null;
@@ -122,4 +124,56 @@ async function readUserPolicies(store: ArtifactStore, skipped: SkippedPolicy[]):
   }
 
   return policies;
+}
+
+/** Where the loaded user policies go (the harness engine). */
+export interface PolicyRegistry {
+  registerPolicy(policy: HarnessPolicy): void;
+  unregisterPolicies(ids: readonly string[]): void;
+}
+
+/**
+ * Keep the project's user policies registered: load them once the project is
+ * read from disk, again when you switch projects, and when a policy file is
+ * saved. The previous set is removed first, so nothing registers twice.
+ */
+export function watchUserPolicies(
+  context: vscode.ExtensionContext,
+  store: ArtifactStore,
+  registry: PolicyRegistry,
+  onSkipped: (skipped: SkippedPolicy[]) => void,
+): void {
+  let loadedFor: string | undefined;
+  let registered: string[] = [];
+  let reloading: Promise<void> = Promise.resolve();
+
+  const reload = () => {
+    reloading = reloading.then(async () => {
+      const policies = await loadUserPolicies(store, onSkipped);
+      registry.unregisterPolicies(registered);
+      for (const p of policies) registry.registerPolicy(p);
+      registered = policies.map(p => p.id);
+      if (policies.length) logger.info(`[Harness] Loaded ${policies.length} user-defined harness policies`);
+    }).catch(err => logger.warn(`[Harness] Failed to load user harness policies: ${errMsg(err)}`));
+  };
+
+  const onStoreChange = () => {
+    if (store.isLoading()) return;
+    const folder = store.getSourceFolder()?.toString();
+    if (!folder || folder === loadedFor) return;
+    loadedFor = folder;
+    reload();
+  };
+  context.subscriptions.push(store.onDidChangeArtifacts(onStoreChange));
+  onStoreChange();
+
+  const watcher = vscode.workspace.createFileSystemWatcher('**/policies/*.{yaml,yml}');
+  const onFile = (uri: vscode.Uri) => {
+    const folder = store.getSourceFolder();
+    if (folder && uri.toString().startsWith(vscode.Uri.joinPath(folder, 'policies').toString())) reload();
+  };
+  watcher.onDidChange(onFile);
+  watcher.onDidCreate(onFile);
+  watcher.onDidDelete(onFile);
+  context.subscriptions.push(watcher);
 }

@@ -100,7 +100,7 @@ describe('doneBlockedFailure', () => {
   it("reads the board's Done gate refusal, keeping its reasons", () => {
     expect(doneBlockedFailure('Blocked by policies: story-done-validation — story-done-validation: Requirement NFR-2 has no test case verifying it'))
       .toEqual({ kind: 'done-blocked', title: 'Approved, but Done is blocked', detail: 'story-done-validation: Requirement NFR-2 has no test case verifying it', actions: ['draft-tests', 'open-output'] });
-    expect(doneBlockedFailure('Blocked by policies: relational-guards')).toMatchObject({ detail: 'relational-guards', actions: ['open-output'] });
+    expect(doneBlockedFailure('Blocked by policies: relational-guards')).toMatchObject({ detail: 'relational-guards', actions: ['show-problems', 'open-output'] });
     expect(doneBlockedFailure('git add failed')).toBeUndefined();
   });
 

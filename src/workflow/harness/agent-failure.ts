@@ -29,7 +29,7 @@ export type AgentFailureKind =
   | 'unknown';
 
 /** Fix actions the board offers; the extension knows how to perform each. */
-export type AgentFixAction = 'sign-in' | 'set-api-key' | 'switch-agent' | 'retry' | 'install' | 'open-output' | 'move-back' | 'draft-tests' | 'open-tests';
+export type AgentFixAction = 'sign-in' | 'set-api-key' | 'switch-agent' | 'retry' | 'install' | 'open-output' | 'move-back' | 'draft-tests' | 'open-tests' | 'show-problems';
 
 export interface AgentFailure {
   readonly kind: AgentFailureKind;
@@ -110,12 +110,14 @@ export function withDoneGateReasons(failure: AgentFailure, reasons: readonly str
 
 /** Gate reasons with a one-click fix: draft missing test cases; open failing or empty ones (and let the agent retry). */
 function doneGateActions(detail: string, afterRun: boolean): AgentFixAction[] {
-  return [
+  const actions: AgentFixAction[] = [
     ...(/has no test case/.test(detail) ? ['draft-tests' as const] : []),
     ...(/empty draft test case|Test case \S+ .* is failing/.test(detail) ? ['open-tests' as const] : []),
     ...(/Test case \S+ .* is failing/.test(detail) ? ['retry' as const] : []),
     ...(afterRun ? ['open-output' as const] : []),
   ];
+  // Validation errors only (no test to draft or open): the Problems panel lists them with their quick fixes.
+  return actions.some(a => a !== 'open-output') ? actions : ['show-problems', ...actions];
 }
 
 /** First line (trimmed, bounded) of `text` that matches `pattern`. */
@@ -164,4 +166,5 @@ export const FIX_ACTION_LABELS: Readonly<Record<AgentFixAction, string>> = {
   'move-back': 'Move back',
   'draft-tests': 'Draft missing test cases',
   'open-tests': 'Open test cases',
+  'show-problems': 'Show problems',
 };
