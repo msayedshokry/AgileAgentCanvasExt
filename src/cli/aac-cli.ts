@@ -21,6 +21,7 @@ import { buildMatrix, matrixToCsv, matrixToMarkdown } from '../validation/matrix
 import { patchTestCaseFiles } from '../validation/results-files';
 import { passHashes } from '../validation/suspect-links';
 import { auditCsv, auditMarkdown, readArtifactGitLog, signOffRows, sortAudit } from '../validation/sign-off';
+import { BASELINE_DIR, BASELINE_NAME, diffBaselines, diffMarkdown, readBaseline, takeBaseline } from '../validation/baseline';
 import { COVERAGE_HISTORY_FILE, coverageOf, describeChange, describeCoverage, entryOn, historyText, readCoverageHistory, recordCoverage } from '../validation/coverage';
 import { buildProjectIndex } from '../validation/project-index';
 import type { FindingPlace } from '../validation/ci-formats';
@@ -63,6 +64,9 @@ Commands:
   coverage                 % of requirements implemented, with test cases, and passing
       --record             Add today's numbers to coverage-history.json in the artifacts folder
       --compare <date>     Show the change since the snapshot on or before YYYY-MM-DD
+  baseline create <name>   Save the project as it stands (a release) to baselines/<name>.json
+  baseline list            Baselines, oldest first
+  baseline diff <a> [<b>]  What changed from baseline a to b (or to now), as Markdown
   audit                    Sign-offs and the git history of the artifact files, newest first
       --format <f>         md (default), csv or json
   import-results <file...> Record JUnit XML results in the test-case files (status, run time,
@@ -310,6 +314,42 @@ function runCoverage(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: Com
   return 0;
 }
 
+/** aac baseline create <name> | list | diff <a> [<b>] — releases as files in <artifacts>/baselines/. */
+function runBaseline(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: CommandContext): number {
+  const [action, a, b] = args.positional;
+  const dir = path.join(ctx.folder, BASELINE_DIR);
+  const read = (name: string) => {
+    const file = path.join(dir, `${name}.json`);
+    return BASELINE_NAME.test(name) && fs.existsSync(file) ? readBaseline(fs.readFileSync(file, 'utf8')) : null;
+  };
+  const now = (name = 'now') => takeBaseline(buildProjectIndex(state), name, new Date(), getValidationConfig());
+  if (action === 'create') {
+    if (!a || !BASELINE_NAME.test(a)) { io.stderr('Name the baseline: aac baseline create v1.2 (letters, digits, . - _)\n'); return 2; }
+    fs.mkdirSync(dir, { recursive: true });
+    const baseline = now(a);
+    fs.writeFileSync(path.join(dir, `${a}.json`), JSON.stringify(baseline, null, 2) + '\n', 'utf8');
+    io.stdout(`Baseline ${a} saved: ${Object.keys(baseline.snapshot.requirements).length} requirements, ${Object.keys(baseline.snapshot.tests).length} test cases\n`);
+    return 0;
+  }
+  if (action === 'list') {
+    const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)) : [];
+    const rows = names.map(n => read(n)).filter((x): x is NonNullable<typeof x> => !!x)
+      .sort((x, y) => x.metadata.createdAt.localeCompare(y.metadata.createdAt));
+    io.stdout(rows.length ? rows.map(r => `${r.metadata.name}  ${r.metadata.createdAt.slice(0, 10)}`).join('\n') + '\n' : 'No baselines yet.\n');
+    return 0;
+  }
+  if (action === 'diff') {
+    const from = a ? read(a) : null;
+    if (!from) { io.stderr(`No baseline ${a ?? ''}: aac baseline diff <name> [<other>]\n`); return 2; }
+    const to = b ? read(b) : now();
+    if (!to) { io.stderr(`No baseline ${b}\n`); return 2; }
+    io.stdout(diffMarkdown(diffBaselines(from.snapshot, to.snapshot), a!, b ?? 'now'));
+    return 0;
+  }
+  io.stderr('aac baseline create <name> | list | diff <name> [<other>]\n');
+  return 2;
+}
+
 /** Sign-offs and the git history of the artifact files, newest first. */
 function runAudit(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: CommandContext): number {
   const format = String(args.flags.format ?? 'md');
@@ -358,6 +398,7 @@ const COMMANDS: Record<string, (state: BmadArtifacts, args: ParsedArgs, io: CliI
   'import-results': runImportResults,
   coverage: runCoverage,
   audit: runAudit,
+  baseline: runBaseline,
 };
 
 export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLoader, cwd: string = process.cwd()): Promise<number> {

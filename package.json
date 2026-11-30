@@ -1067,6 +1067,16 @@
         "title": "Create Draft Test Case for Requirement"
       },
       {
+        "command": "agileagentcanvas.createBaseline",
+        "title": "Agile Agent Canvas: Create Baseline",
+        "icon": "$(tag)"
+      },
+      {
+        "command": "agileagentcanvas.compareBaseline",
+        "title": "Agile Agent Canvas: Compare with Baseline",
+        "icon": "$(diff)"
+      },
+      {
         "command": "agileagentcanvas.recordTestRun",
         "title": "Agile Agent Canvas: Record Test Run",
         "icon": "$(beaker)"

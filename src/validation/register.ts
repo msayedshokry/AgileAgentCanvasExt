@@ -36,6 +36,7 @@ import { registerTraceabilityPanel } from './traceability-panel';
 import { registerJiraResults } from '../integrations/jira-results-command';
 import { registerSignOff } from './sign-off-command';
 import { registerManualRuns } from './manual-run';
+import { registerBaselines } from './baseline-command';
 import { storyBaselines } from './suspect-links';
 import { buildProjectIndex } from './project-index';
 import type { ArtifactChanges } from '../types';
@@ -331,6 +332,7 @@ export function registerValidation(context: vscode.ExtensionContext, store: Arti
     registerJiraResults(context, store);
     registerSignOff(context, store, outputUri);
     registerManualRuns(context, store, outputUri);
+    registerBaselines(context, store, outputUri);
   } catch (err) {
     logger.warn(`[validation] Next Up view, scheduler gate or quick fixes unavailable: ${errMsg(err)}`);
   }
