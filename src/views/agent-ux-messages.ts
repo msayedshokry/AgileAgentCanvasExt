@@ -28,6 +28,7 @@ import { getCardPullRequest, prFixRequests } from '../workflow/harness/pull-requ
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 import { dismissNeedsYou, needsYouList } from './needs-you';
+import { boardNextUp } from '../validation/next-up-view';
 import { readAgentNotes } from '../workflow/harness/agent-brief';
 
 const logger = createLogger('agent-ux-messages');
@@ -472,6 +473,8 @@ export async function handleAgentUxMessage(
         break;
       case 'kanban:getInbox':
         post({ type: 'kanban:inbox', items: needsYouList() });
+        // The Inbox also lists the process's next steps: send them with it.
+        post({ type: 'kanban:nextUp', ...boardNextUp() });
         break;
       case 'kanban:dismissInbox':
         // The tracker re-broadcasts the new list to every board.
