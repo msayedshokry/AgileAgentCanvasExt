@@ -13,6 +13,7 @@ import { findAllJsonFiles, detectArtifactType, loadUiState, loadEpicStoryRefs, r
 import { findArtifactById, mergeFromState } from './artifact-merge';
 import { ArtifactRepairer } from './artifact-repair';
 import { ArtifactReducerDispatcher } from './reducer-registry';
+import { withoutCardOnlyFields } from './card-only-fields';
 import type { ArtifactReducerCtx, ArtifactChanges, ArtifactDeleteCtx, ArtifactLoadCtx, WritableChanges } from './reducer-types';
 import { exportArtifacts } from './artifact-exporter';
 import { mapSchemaEpicToInternal, mergeEpicDuplicate, mapSchemaStoryToInternal, mapSchemaRequirement } from './schema-mappers';
@@ -706,8 +707,10 @@ export class ArtifactStore {
     async updateArtifact(
         artifactType: string,
         artifactId: string,
-        changes: ArtifactChanges
+        rawChanges: ArtifactChanges
     ): Promise<void> {
+        // The canvas sends card metadata back; drop what only the card has.
+        const changes = withoutCardOnlyFields(artifactType, rawChanges);
         logDebug('updateArtifact called:', artifactType, artifactId, changes);
         // Mid-reload the store is empty: an update now would not find its
         // artifact and would create a blank one. Wait for the reload.

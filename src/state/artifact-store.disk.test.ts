@@ -238,6 +238,15 @@ describe('ArtifactStore saving a loaded project', { timeout: 30_000 }, () => {
     expect(saved.tasks).toEqual(tasks);
   });
 
+  it('does not store the fields only a story card has (epic title, test cases)', async () => {
+    const story = store.getEpics()[0].stories[0];
+    const metadata = { epicTitle: 'Card only', testCases: [{ id: 'TC-x' }], storyPoints: 5 };
+    await store.updateArtifact('story', story.id, { metadata } as never);
+    const saved = store.findArtifactById(story.id)?.artifact as Record<string, unknown>;
+    expect(Object.keys(saved).filter(k => ['epicTitle', 'testCases'].includes(k))).toEqual([]);
+    expect(saved.storyPoints).toBe(5);
+  });
+
   it('leaves loaded stories valid against the story schema, notes and all', async () => {
     schemaValidator.init(path.resolve(__dirname, '../../resources/_aac'));
     expect(schemaValidator.isInitialized()).toBe(true);

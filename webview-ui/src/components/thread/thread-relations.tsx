@@ -70,8 +70,9 @@ export function Relations({ t, artifact, artifacts, onSelect, onUpdate }: {
 }) {
   const meta = (artifact.metadata ?? {}) as StoryMetadata & { dependencies?: Record<string, unknown>; requirementRefs?: string[] };
   const edit = t.editable && onUpdate;
-  const setBlockedBy = (next: string[]) => onUpdate?.(artifact.id, { metadata: { ...meta, dependencies: { ...(meta.dependencies ?? {}), blockedBy: next } } as Artifact['metadata'] });
-  const setRefs = (next: string[]) => onUpdate?.(artifact.id, { metadata: { ...meta, requirementRefs: next } as Artifact['metadata'] });
+  // Only the changed field (the card's metadata also carries computed fields).
+  const setBlockedBy = (next: string[]) => onUpdate?.(artifact.id, { metadata: { dependencies: { ...(meta.dependencies ?? {}), blockedBy: next } } as Artifact['metadata'] });
+  const setRefs = (next: string[]) => onUpdate?.(artifact.id, { metadata: { requirementRefs: next } as Artifact['metadata'] });
   const child = CHILD_OF[artifact.type];
   return (
     <>

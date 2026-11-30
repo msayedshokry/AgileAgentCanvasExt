@@ -830,9 +830,12 @@ function App() {
       updates
     });
 
-    // Optimistically update local state for immediate feedback
+    // Optimistically update local state for immediate feedback. Metadata is
+    // merged, so a partial patch (the Thread's one changed field) keeps the rest.
     setArtifacts(prev => prev.map(a =>
-      a.id === id ? { ...a, ...updates } : a
+      a.id === id
+        ? { ...a, ...updates, ...(updates.metadata ? { metadata: { ...(a.metadata ?? {}), ...updates.metadata } as Artifact['metadata'] } : {}) }
+        : a
     ));
   });
 

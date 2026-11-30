@@ -81,7 +81,8 @@ function ProofTiles({ t }: { t: CardThread }) {
 /** Acceptance criteria, tasks and Definition of Done, ticked in place. */
 function Checklists({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'artifact' | 'onUpdate'>) {
   const meta = (artifact.metadata ?? {}) as StoryMetadata;
-  const saveMeta = (patch: Partial<StoryMetadata>) => onUpdate?.(artifact.id, { metadata: { ...meta, ...patch } });
+  // Only the changed field: the card's metadata also carries computed fields (test cases, epic title) the story must not store.
+  const saveMeta = (patch: Partial<StoryMetadata>) => onUpdate?.(artifact.id, { metadata: patch as Artifact['metadata'] });
   const setCriterion = (key: string, checked: boolean) => saveMeta({
     acceptanceCriteria: (meta.acceptanceCriteria ?? []).map((ac, i) => (String(i) === key ? { ...ac, status: checked ? 'verified' : 'draft' } : ac)),
   });

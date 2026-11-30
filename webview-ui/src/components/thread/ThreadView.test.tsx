@@ -157,11 +157,11 @@ describe('ThreadView — working from the thread', () => {
     const criteria = screen.getByRole('heading', { name: /Acceptance criteria/ }).closest('section')!;
     expect(within(criteria).getByText('no test')).toBeInTheDocument();
     fireEvent.click(within(criteria).getByRole('checkbox', { name: /AC-2/ }));
-    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: expect.objectContaining({
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: ({
       acceptanceCriteria: [{ id: 'AC-1', criterion: 'Cards move', status: 'verified' }, { id: 'AC-2', criterion: 'Order kept', status: 'verified' }],
     }) });
     fireEvent.click(screen.getByRole('checkbox', { name: /T-1/ }));
-    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: expect.objectContaining({ tasks: [{ id: 'T-1', description: 'Wire drag', status: 'done' }] }) });
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: ({ tasks: [{ id: 'T-1', description: 'Wire drag', status: 'done' }] }) });
   });
 
   it('confirms Definition of Done items and changes the status', () => {
@@ -213,9 +213,9 @@ describe('ThreadView — fixing and linking from the thread', () => {
     const onUpdate = vi.fn();
     render(<Live onUpdate={onUpdate} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove S-1 from Depends on' }));
-    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: expect.objectContaining({ dependencies: { blockedBy: [] } }) });
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: ({ dependencies: { blockedBy: [] } }) });
     fireEvent.change(screen.getByRole('combobox', { name: 'Add a requirement it implements' }), { target: { value: 'FR-1' } });
-    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: expect.objectContaining({ requirementRefs: ['FR-1'] }) });
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: ({ requirementRefs: ['FR-1'] }) });
   });
 
   it('adds a child card under an epic', () => {
