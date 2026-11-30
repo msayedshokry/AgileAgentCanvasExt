@@ -2970,6 +2970,8 @@ body.ac-force-dark {
 
 /* Empty state */
 .empty-state {
+  font-family: var(--font-ui);
+  z-index: 5;
   position: absolute;
   top: 50%;
   left: 50%;
