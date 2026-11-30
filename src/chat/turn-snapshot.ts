@@ -22,9 +22,10 @@ const MAX_PLAIN_FILES = 20_000;
 const MAX_LISTED_FILES = 100_000;
 /** Folders not worth snapshotting outside git: dependencies, builds, VCS data. */
 const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', 'dist', 'out', 'build', '.next', '.nuxt', 'coverage', '.venv', 'venv', '__pycache__', 'target', '.gradle', '_terminal-output']);
-/** Copies live here; only the latest few turns are kept. */
+/** Copies live here. Several snapshots can be live at once (card runs, a chat turn). */
 const COPIES_ROOT = path.join(os.tmpdir(), 'aac-turn-snapshots');
-const KEEP_COPIES = 3;
+/** Copy folders older than this are removed; younger ones may still back a Show or Undo. */
+const COPIES_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const GIT_TIMEOUT_MS = 15_000;
 
 export interface TurnSnapshot {
@@ -56,14 +57,19 @@ function git(cwd: string, args: string[]): Promise<string> {
 const lines = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 const slash = (p: string) => p.replace(/\\/g, '/');
 
-/** A fresh folder for this turn's copies; older turns' copies beyond the last few are removed. */
-function newCopiesDir(): string {
+/**
+ * A fresh folder for this snapshot's copies. Folders from snapshots older
+ * than a day are removed; younger ones are left, since another run or turn
+ * may still need its copies (folder names start with their creation time).
+ */
+function newCopiesDir(now = Date.now()): string {
   fs.mkdirSync(COPIES_ROOT, { recursive: true });
-  const old = fs.readdirSync(COPIES_ROOT).sort();
-  for (const name of old.slice(0, Math.max(0, old.length - (KEEP_COPIES - 1)))) {
+  for (const name of fs.readdirSync(COPIES_ROOT)) {
+    const created = Number(name.split('-')[0]);
+    if (!Number.isFinite(created) || now - created < COPIES_MAX_AGE_MS) continue;
     try { fs.rmSync(path.join(COPIES_ROOT, name), { recursive: true, force: true }); } catch { /* in use */ }
   }
-  return fs.mkdtempSync(path.join(COPIES_ROOT, `${Date.now()}-`));
+  return fs.mkdtempSync(path.join(COPIES_ROOT, `${now}-`));
 }
 
 /** Copy files aside (within the limits); returns relative path → copy, undefined for files too large. */
