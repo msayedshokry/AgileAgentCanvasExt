@@ -229,3 +229,19 @@ describe('use cases and risks', () => {
     expect(traceElement(index, 'UC-1')!.map(r => `${r.direction} ${r.id}`)).toEqual(['upstream FR-1', 'upstream EPIC-1']);
   });
 });
+
+describe('UX journeys and wireframes', () => {
+  it('traces a requirement to the journeys and wireframes that cover it, and reports broken links', () => {
+    const state = {
+      ...project(),
+      uxDesigns: [{ id: 'ux-1', content: {
+        userJourneys: [{ id: 'UJ-1', name: 'Checkout', relatedRequirements: ['FR-1'], relatedStories: ['S-1.1'] }],
+        wireframes: [{ id: 'WF-1', name: 'Cart', relatedRequirements: ['FR-404'] }],
+      } }],
+    } as unknown as BmadArtifacts;
+    const index = buildProjectIndex(state);
+    expect(traceElement(index, 'FR-1')!.filter(r => r.direction === 'downstream').map(r => `${r.id} ${r.type}`)).toContain('UJ-1 ux');
+    expect(validateProject(state, {}).findings.filter(f => f.ruleId === 'dangling-reference').map(f => `${f.artifactType} ${f.artifactId} ${f.message}`))
+      .toEqual(['ux WF-1 relatedRequirements points to FR-404, which does not exist']);
+  });
+});

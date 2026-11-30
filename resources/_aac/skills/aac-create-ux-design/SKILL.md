@@ -14,6 +14,10 @@ description: 'Plan UX patterns and design specifications. Use when the user says
 - `{project-root}`-prefixed paths resolve from the project working directory.
 - `{skill-name}` resolves to the skill directory's basename.
 
+## Traceability
+
+In the JSON UX design artifact, give every user journey and wireframe an `id`, and list the requirements it covers in `relatedRequirements` (e.g. `["FR-3"]`) and the stories that build it in `relatedStories` (e.g. `["S-2.1"]`). Project validation traces requirements to these screens and flows, and reports links that point at nothing.
+
 ## WORKFLOW ARCHITECTURE
 
 This uses **micro-file architecture** for disciplined execution:
