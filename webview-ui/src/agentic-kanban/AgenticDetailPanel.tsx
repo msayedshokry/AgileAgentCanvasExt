@@ -1,3 +1,4 @@
+import type { DodItem } from './DodChecklist';
 import { useState, useRef, useEffect } from 'react';
 import { type KanbanItem } from '../components/kanban/KanbanTypes';
 import { cardAction } from '../components/kanban/KanbanCard';
@@ -25,6 +26,8 @@ interface AgenticDetailPanelProps {
   onTakeOver?: (item: KanbanItem) => void;
   /** Whether the embedded terminal backend supports typed input. */
   terminalInteractive?: boolean;
+  /** The project's Definition of Done (card page checklist). */
+  dodItems?: readonly DodItem[];
   /** Cache shared with the parent so card re-clicks don't re-fetch. */
   infoCache?: React.MutableRefObject<Map<string, { info: AgentInfo; status: string }>>;
   resumingArtifactId?: string | null;
@@ -70,6 +73,7 @@ export function AgenticDetailPanel({
   stories = [],
   pendingQuestions,
   answerElsewhere = false,
+  dodItems,
 }: AgenticDetailPanelProps) {
   const [agentInfo, setAgentInfo] = useState<AgentInfo | null>(() => {
     const cached = infoCache?.current.get(item.id);
@@ -329,6 +333,7 @@ export function AgenticDetailPanel({
           terminalInteractive={terminalInteractive}
           onViewTerminal={handleViewTerminal}
           onTakeOver={onTakeOver}
+          dodItems={dodItems}
         />
       </div>
     </article>

@@ -12,6 +12,9 @@ import { cardState, checkLabel, runsOn, stepLabel } from './card-side-model';
 import { EpicBreakdown } from './EpicOverview';
 import { EpicContextEditor } from './EpicContextEditor';
 import { AgentAvatar } from './AgentAvatar';
+import { DodChecklist, type DodItem } from './DodChecklist';
+
+const NO_IDS: readonly string[] = [];
 
 const COLUMN_LABEL: Record<string, string> = Object.fromEntries(KANBAN_COLUMNS.map(c => [c.key, c.label]));
 
@@ -97,11 +100,13 @@ export interface CardSideProps {
   agentInfo: AgentInfo | null;
   loadingInfo: boolean;
   terminalInteractive?: boolean;
+  /** The project's Definition of Done, shown as a checklist on stories. */
+  dodItems?: readonly DodItem[];
   onViewTerminal: () => void;
   onTakeOver?: (item: KanbanItem) => void;
 }
 
-export function CardSide({ item, team, onEditTeam, onOpenCard, stories, questions, agentInfo, loadingInfo, terminalInteractive, onViewTerminal, onTakeOver }: CardSideProps) {
+export function CardSide({ item, team, onEditTeam, onOpenCard, stories, questions, agentInfo, loadingInfo, terminalInteractive, onViewTerminal, onTakeOver, dodItems = [] }: CardSideProps) {
   const [command, setCommand] = useState('');
   const persona = agentInfo?.persona;
   const run = agentInfo?.terminalInfo;
@@ -222,6 +227,9 @@ export function CardSide({ item, team, onEditTeam, onOpenCard, stories, question
       )}
 
       {item.isEpic && <EpicContextEditor epicId={item.id} />}
+
+      {/* ── Definition of Done ── */}
+      {item.type === 'story' && <DodChecklist artifactId={item.id} items={dodItems} confirmed={item.dodConfirmed ?? NO_IDS} />}
 
       {/* ── Checks ── */}
       {checks.length > 0 && (

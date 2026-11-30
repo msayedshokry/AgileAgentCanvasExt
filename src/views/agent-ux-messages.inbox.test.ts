@@ -13,13 +13,15 @@ import { handleAgentUxMessage } from './agent-ux-messages';
 import type { ArtifactStore } from '../state/artifact-store';
 
 describe('kanban:getInbox', () => {
-  it('posts the Inbox and the Next up list', async () => {
+  it('posts the Inbox, the Next up list and the Definition of Done', async () => {
     const posted: unknown[] = [];
     const webview = { postMessage: async (m: unknown) => { posted.push(m); return true; } };
-    expect(await handleAgentUxMessage({ type: 'kanban:getInbox' }, {} as ArtifactStore, webview as never)).toBe(true);
+    const store = { getState: () => ({ definitionOfDone: { items: [{ id: 'DOD-1', item: 'Types check', required: true }] } }) } as unknown as ArtifactStore;
+    expect(await handleAgentUxMessage({ type: 'kanban:getInbox' }, store, webview as never)).toBe(true);
     expect(posted).toEqual([
       { type: 'kanban:inbox', items: [{ artifactId: 'S-1' }] },
       { type: 'kanban:nextUp', items: [expect.objectContaining({ id: 'FR-2', gap: 'plan the delivery' })], total: 4 },
+      { type: 'kanban:definitionOfDone', items: [{ id: 'DOD-1', item: 'Types check', required: true }] },
     ]);
   });
 });

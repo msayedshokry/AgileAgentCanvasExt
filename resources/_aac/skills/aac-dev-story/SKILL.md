@@ -30,6 +30,7 @@ Project validation links code and test results to the story by id, so follow the
 - **Commits:** start every commit message with the story id, e.g. `S-1.2: refund a paid order`. Validation counts the files of commits that name a story as that story's code; a commit without the id is invisible to it.
 - **Tests:** put the test case id in each automated test's name, e.g. `it('TC-12 refunds a paid order', …)`, or a suite/describe named after it. The exact id must appear (`TC-12`, not `tc_12`): results in JUnit XML reports are matched to test cases by it.
 - **Changed files:** list every file you created or changed in the story's `devAgentRecord.filesModified` (path relative to the project root).
+- **Definition of Done:** when the project has `bmm/definition-of-done.json`, check each item for this story before moving it to review, and add the ids of the items you verified to the story's `dodConfirmed` (e.g. `["DOD-001", "DOD-004"]`). Leave out anything you could not verify; validation lists the required items still unconfirmed.
 
 ## On Activation
 

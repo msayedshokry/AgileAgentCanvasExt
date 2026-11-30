@@ -295,3 +295,9 @@ button.card-page-crumb:hover { color: var(--ink); text-decoration: underline; te
   border: var(--rule-width, 1px) solid var(--vscode-input-border, var(--rule)); border-radius: var(--radius, 6px);
 }
 .card-side :focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
+
+/* Definition of Done checklist: the project's items, required ones tagged. */
+.card-side-dod-item { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; line-height: var(--leading-body, 1.45); }
+.card-side-dod-item input { margin: 3px 0 0; flex: none; accent-color: var(--accent); }
+.card-side-dod-item input:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 2px; }
+.card-side-dod-item span:first-of-type { flex: 1; min-width: 0; }

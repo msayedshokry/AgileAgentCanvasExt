@@ -64,6 +64,7 @@ function ensureTerminalCloseListener(): void {
 
 import { errMsg } from '../utils/error';
 import { boardNextUp, startFromBoard } from '../validation/next-up-view';
+import { setDodConfirmed } from '../validation/dod';
 
 // ─── Terminal router (backend-agnostic, bridges protocol → TerminalBackend) ───
 // Re-created when the webview changes so `postMessage` always targets the
@@ -273,6 +274,13 @@ export async function handleAgenticKanbanMessage(
 
     case 'kanban:nextUpStart': {
       await startFromBoard(message.id, message.gap);
+      return true;
+    }
+
+    case 'kanban:setDodConfirmed': {
+      await setDodConfirmed(store, message.artifactId, message.ids).catch((err: unknown) => {
+        void vscode.window.showErrorMessage(`Could not save the Definition of Done: ${errMsg(err)}`);
+      });
       return true;
     }
 

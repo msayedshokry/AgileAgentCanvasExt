@@ -65,11 +65,12 @@ export function artifactToKanbanItem(a: ArtifactLike): KanbanItem {
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
 /** Description, user story and acceptance criteria, tolerant of partial or odd artifact data. */
-export function cardBrief(a: ArtifactLike): Pick<KanbanItem, 'description' | 'userStory' | 'acceptanceCriteria'> {
-  const out: Pick<KanbanItem, 'description' | 'userStory' | 'acceptanceCriteria'> = {};
+export function cardBrief(a: ArtifactLike): Pick<KanbanItem, 'description' | 'userStory' | 'acceptanceCriteria' | 'dodConfirmed'> {
+  const out: Pick<KanbanItem, 'description' | 'userStory' | 'acceptanceCriteria' | 'dodConfirmed'> = {};
   const description = text(a.description);
   if (description) out.description = description;
-  const meta = (a.metadata ?? {}) as { userStory?: unknown; acceptanceCriteria?: unknown };
+  const meta = (a.metadata ?? {}) as { userStory?: unknown; acceptanceCriteria?: unknown; dodConfirmed?: unknown };
+  if (Array.isArray(meta.dodConfirmed)) out.dodConfirmed = meta.dodConfirmed.filter((x): x is string => typeof x === 'string');
   const us = meta.userStory as Record<string, unknown> | undefined;
   if (us && typeof us === 'object' && (text(us.asA) || text(us.iWant) || text(us.soThat))) {
     out.userStory = { asA: text(us.asA), iWant: text(us.iWant), soThat: text(us.soThat) };

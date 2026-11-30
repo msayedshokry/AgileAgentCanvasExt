@@ -29,6 +29,7 @@ import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 import { dismissNeedsYou, needsYouList } from './needs-you';
 import { boardNextUp } from '../validation/next-up-view';
+import { dodItemsForBoard } from '../validation/dod';
 import { readAgentNotes } from '../workflow/harness/agent-brief';
 
 const logger = createLogger('agent-ux-messages');
@@ -473,8 +474,10 @@ export async function handleAgentUxMessage(
         break;
       case 'kanban:getInbox':
         post({ type: 'kanban:inbox', items: needsYouList() });
-        // The Inbox also lists the process's next steps: send them with it.
+        // The Inbox also lists the process's next steps, and card pages show the
+        // project's Definition of Done: send both with it.
         post({ type: 'kanban:nextUp', ...boardNextUp() });
+        post({ type: 'kanban:definitionOfDone', items: dodItemsForBoard(store.getState()) });
         break;
       case 'kanban:dismissInbox':
         // The tracker re-broadcasts the new list to every board.

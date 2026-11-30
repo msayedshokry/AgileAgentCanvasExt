@@ -263,6 +263,27 @@ const staleTestResults: Rule = (index, config) => {
   return findings;
 };
 
+const REVIEW_OR_DONE = new Set(['review', 'in-review', 'done', 'complete']);
+
+/** A story in review or done that has not confirmed every required Definition of Done item. */
+const dodUnconfirmed: Rule = (index) => {
+  const required = index.requiredDod;
+  if (!required.size) return [];
+  const findings: ValidationFinding[] = [];
+  for (const [storyId, { story }] of index.stories) {
+    if (!REVIEW_OR_DONE.has(String(story.status ?? ''))) continue;
+    const confirmed = new Set(stringList((story as { dodConfirmed?: unknown }).dodConfirmed));
+    const missing = [...required.keys()].filter(id => !confirmed.has(id));
+    if (!missing.length) continue;
+    findings.push({
+      ruleId: 'definition-of-done-unconfirmed', severity: 'warning', artifactId: storyId, artifactType: 'story',
+      message: `${missing.length} required Definition of Done item${missing.length === 1 ? '' : 's'} not confirmed: ${missing.join(', ')}`,
+      hint: `Check each item for ${storyId} and confirm it on the card page (or add its id to dodConfirmed).`,
+    });
+  }
+  return findings;
+};
+
 interface RuleDefinition {
   id: ValidationRuleId;
   /** Severity unless the project configures another (`off` = not reported). */
@@ -289,6 +310,7 @@ const RULES: readonly RuleDefinition[] = [
   { id: 'nfr-without-decision', defaultSetting: 'off', check: nfrWithoutDecision },
   { id: 'untested-acceptance-criterion', defaultSetting: 'warning', check: untestedAcceptanceCriteria },
   { id: 'stale-test-result', defaultSetting: 'warning', check: staleTestResults },
+  { id: 'definition-of-done-unconfirmed', defaultSetting: 'warning', check: dodUnconfirmed },
 ];
 
 export const RULE_IDS: readonly ValidationRuleId[] = RULES.map(r => r.id);

@@ -19,6 +19,7 @@ import type { VisualPlan } from '../visual-plan/types';
 import type { ApprovalRequest } from './ApprovalBanner';
 import { InboxView, inboxCount } from './Inbox';
 import { readNextUp, type NextUpData } from './NextUpList';
+import { readDod, type DodItem } from './DodChecklist';
 import { BoardNav, type BoardView } from './BoardNav';
 import { CardList } from './CardList';
 import { buildInboxEntries, type InboxItem } from './inbox-model';
@@ -159,6 +160,7 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
   // Everything else waiting on the user, from the extension's needs-you tracker.
   const [inboxItems, setInboxItems] = useState<InboxItem[]>([]);
   const [nextUp, setNextUp] = useState<NextUpData>({ items: [], total: 0 });
+  const [dodItems, setDodItems] = useState<DodItem[]>([]);
 
   // ── Imperative refs (NOT state mirrors) ──────────────────────────────────
   // These track backend IPC bookkeeping, not React state. They survive
@@ -409,6 +411,10 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
       }
       case 'kanban:nextUp': {
         setNextUp(readNextUp(message));
+        break;
+      }
+      case 'kanban:definitionOfDone': {
+        setDodItems(readDod(message));
         break;
       }
       case 'kanban:focusCard': {
@@ -1017,6 +1023,7 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
         vscode.postMessage({ type: 'kanban:takeOverAgent', artifactId: item.id });
       }}
       terminalInteractive={terminalInteractive}
+      dodItems={dodItems}
       infoCache={agentInfoCache}
       resumingArtifactId={resumingArtifactId}
       onResumeStateChange={setResumingArtifactId}
