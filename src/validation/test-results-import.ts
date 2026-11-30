@@ -11,7 +11,7 @@ import type { ArtifactStore } from '../state/artifact-store';
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 import { storeUpdate } from './fix-plans';
-import { matchResults, mergeAutomatedIn, parseJUnit } from './test-results';
+import { matchResults, mergeAutomatedIn, parseJUnit, resultChanges } from './test-results';
 import type { TestRunResult } from './test-results';
 
 const logger = createLogger('validation');
@@ -44,8 +44,9 @@ export async function importResults(
   let updated = 0, passed = 0, failed = 0;
   for (const [id, status] of statuses) {
     if (status === 'passed') passed++; else failed++;
-    const automatedIn = mergeAutomatedIn(testCases.find(tc => tc.id === id)?.automatedIn, testFiles.get(id), root);
-    await store.updateArtifact('test-case', id, storeUpdate('test-case', { status, lastRunAt, ...(automatedIn ? { automatedIn } : {}) }));
+    const tc = testCases.find(t => t.id === id);
+    const automatedIn = mergeAutomatedIn(tc?.automatedIn, testFiles.get(id), root);
+    await store.updateArtifact('test-case', id, storeUpdate('test-case', { ...resultChanges(tc, status, lastRunAt), ...(automatedIn ? { automatedIn } : {}) }));
     updated++;
   }
   return { results: results.length, updated, passed, failed, unmatched };

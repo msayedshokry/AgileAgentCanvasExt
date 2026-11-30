@@ -22,6 +22,9 @@ import { goalDecomposer, type ProposedStory } from '../workflow/goal-decomposer'
 import { getOutputFolder } from '../workflow/kanban-verdict';
 import { dismissNeedsYou, needsYouList, notifyNeedsYou, type AttentionExtra, type AttentionKind } from './needs-you';
 import { followUpSender, recordYouSafely } from './follow-up-messages';
+import { confirmDod } from '../validation/dod';
+import { storeUpdate } from '../validation/fix-plans';
+import { resultChanges } from '../validation/test-results';
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 
@@ -32,7 +35,7 @@ const CONFIG = 'agileagentcanvas';
 export const proposalKey = (cardId: string) => `PROPOSALS-${cardId}`;
 
 export interface BoardProtocolDeps {
-  readonly store: Pick<ArtifactStore, 'findArtifactById' | 'updateArtifact' | 'getEpics'>;
+  readonly store: Pick<ArtifactStore, 'findArtifactById' | 'updateArtifact' | 'getEpics' | 'getState'>;
   readonly readTeam: () => AgentTeam;
   readonly writeTeam: (team: AgentTeam) => void;
   readonly notify: (key: string, kind: AttentionKind, reason: string, extra?: AttentionExtra) => void;
@@ -140,7 +143,51 @@ async function applyEffect(deps: BoardProtocolDeps, cardId: string, effect: Boar
     case 'remember':
       rememberFor(deps, cardId, effect.entries);
       return;
+    case 'results':
+      await recordResults(deps, cardId, effect);
+      return;
   }
+}
+
+/**
+ * An agent reported test results and Definition of Done items: save them the
+ * same way an import or the checklist would, and note on the card what was
+ * recorded and what was ignored (ids the project doesn't have).
+ */
+async function recordResults(deps: BoardProtocolDeps, cardId: string, effect: Extract<BoardEffect, { type: 'results' }>): Promise<void> {
+  const ranAt = deps.now().toISOString();
+  const recorded: string[] = [];
+  const ignored: string[] = [];
+  for (const r of effect.testResults) {
+    const found = deps.store.findArtifactById(r.id);
+    if (found?.type !== 'test-case') { ignored.push(r.id); continue; }
+    await deps.store.updateArtifact('test-case', r.id, storeUpdate('test-case', resultChanges(found.artifact, r.status, ranAt)) as ArtifactChanges);
+    recorded.push(`${r.id} ${r.status}`);
+  }
+  let confirmed: string[] = [];
+  if (effect.dodConfirmed.length) {
+    const card = deps.store.findArtifactById(cardId);
+    if (card?.type !== 'story') ignored.push(...effect.dodConfirmed);
+    else {
+      const dod = confirmDod(deps.store.getState(), (card.artifact as { dodConfirmed?: unknown }).dodConfirmed, effect.dodConfirmed);
+      ignored.push(...dod.unknown);
+      confirmed = dod.added;
+      if (dod.added.length) await deps.store.updateArtifact('story', cardId, { dodConfirmed: dod.next } as ArtifactChanges);
+    }
+  }
+  const parts = [
+    recorded.length ? `test results ${recorded.join(', ')}` : '',
+    confirmed.length ? `Definition of Done ${confirmed.join(', ')}` : '',
+  ].filter(Boolean);
+  const text = [
+    parts.length ? `Recorded from ${effect.author}'s run: ${parts.join('; ')}.` : '',
+    ignored.length ? `Ignored ${ignored.join(', ')}: ${cardIsStory(deps, cardId) ? 'not in this project' : 'not in this project, or not a story card'}.` : '',
+  ].filter(Boolean).join(' ');
+  if (text) await addNote(deps, cardId, 'Board', text);
+}
+
+function cardIsStory(deps: BoardProtocolDeps, cardId: string): boolean {
+  return deps.store.findArtifactById(cardId)?.type === 'story';
 }
 
 /** Apply one finished run's board requests. Never throws: a failed effect is logged and noted. */

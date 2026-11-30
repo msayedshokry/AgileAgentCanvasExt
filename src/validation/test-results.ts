@@ -129,6 +129,11 @@ export function mergeAutomatedIn(existing: unknown, found: readonly string[] | u
   return had.length ? had : undefined;
 }
 
+/** What one run's result changes on a test case: its status and when it last ran. */
+export function resultChanges(_testCase: unknown, status: 'passed' | 'failed', ranAt: string): { status: 'passed' | 'failed'; lastRunAt: string } {
+  return { status, lastRunAt: ranAt };
+}
+
 /** The project with these results applied to its test cases (new objects; for read-only use, e.g. the CLI). */
 export function withResults(
   state: Readonly<BmadArtifacts>, statuses: ReadonlyMap<string, 'passed' | 'failed'>, files: ReadonlyMap<string, string[]> = new Map(),
@@ -138,7 +143,7 @@ export function withResults(
     if (!statuses.has(tc.id) && !files.has(tc.id)) return tc;
     const automatedIn = mergeAutomatedIn(tc.automatedIn, files.get(tc.id), root);
     // A result from this run is as fresh as the run: the same as an import in VS Code.
-    const result = statuses.has(tc.id) ? { status: statuses.get(tc.id)!, lastRunAt: ranAt } : {};
+    const result = statuses.has(tc.id) ? resultChanges(tc, statuses.get(tc.id)!, ranAt) : {};
     return { ...tc, ...result, ...(automatedIn ? { automatedIn } : {}) };
   });
   return { ...state, testCases } as BmadArtifacts;

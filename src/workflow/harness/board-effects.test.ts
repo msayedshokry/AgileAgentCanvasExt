@@ -58,6 +58,12 @@ describe('planBoardEffects', () => {
       .some((e) => e.type === 'remember')).toBe(false);
   });
 
+  it('turns reported test results and DoD items into one results effect', () => {
+    expect(planBoardEffects({
+      verdict: v({ questions: [], proposals: [], testResults: [{ id: 'TC-1', status: 'passed' }] }), agent: dev, fallbackAuthor: 'x', roster,
+    })).toEqual([{ type: 'results', author: 'Dev', testResults: [{ id: 'TC-1', status: 'passed' }], dodConfirmed: [] }]);
+  });
+
   it('does nothing for a plain verdict', () => {
     expect(planBoardEffects({ verdict: { verdict: 'COMPLETED' }, agent: dev, fallbackAuthor: 'x', roster })).toEqual([]);
   });

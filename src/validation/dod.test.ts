@@ -5,7 +5,7 @@ import type { BmadArtifacts } from '../types';
 import { validateProject } from './validate';
 import { buildProjectIndex } from './project-index';
 import { nextUp } from './next-up';
-import { setDodConfirmed, toggleDodConfirmed } from './dod';
+import { confirmDod, setDodConfirmed, toggleDodConfirmed } from './dod';
 import type { ArtifactStore } from '../state/artifact-store';
 
 const ac = [{ id: 'AC-1' }];
@@ -55,6 +55,12 @@ describe('saving confirmations', () => {
     expect(toggleDodConfirmed(state, ['DOD-1', 'DOD-OLD'], 'DOD-1', false)).toEqual(['DOD-OLD']);
     expect(toggleDodConfirmed(state, ['DOD-1'], 'evil', true)).toBeNull();
     expect(toggleDodConfirmed(state, ['DOD-1'], 'DOD-3', 'yes')).toBeNull();
+  });
+
+  it('adds the items an agent reports, never removes any, and returns ids the project lacks', () => {
+    expect(confirmDod(project('done'), ['DOD-2'], ['DOD-1', 'DOD-2', 'nope'])).toEqual({
+      next: ['DOD-2', 'DOD-1'], added: ['DOD-1'], unknown: ['nope'],
+    });
   });
 
   it('updates the story through the store, and refuses unknown items or non-story ids', async () => {
