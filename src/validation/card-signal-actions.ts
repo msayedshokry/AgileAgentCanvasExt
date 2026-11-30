@@ -7,6 +7,8 @@
 //   source  — opens the card's own JSON at its id
 //   board   — shows the story on the Agents board (its runs and results)
 //   thread  — shows the card in the canvas's thread view (from a card tab)
+//   suspect — pick a changed requirement / criterion and confirm the card still fits it
+//   sign-off — signs the requirement or story off (Sign Off)
 // Item building is pure (tested); the command wires it to VS Code.
 
 import * as path from 'path';
@@ -21,8 +23,12 @@ import { openArtifactSource } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
 import { localProjectFolder } from './vscode-config';
 import { latestNextUpRows } from './next-up-latest';
+import { validateProject } from './validate';
+import { diagnosticMessage } from './quick-fixes';
 
-export type CardSignal = 'tests' | 'code' | 'ux' | 'next-up' | 'source' | 'board' | 'thread';
+const APPLY_FIX_COMMAND = 'agileagentcanvas.validation.applyFix';
+
+export type CardSignal = 'tests' | 'code' | 'ux' | 'next-up' | 'source' | 'board' | 'thread' | 'suspect' | 'sign-off';
 export const CARD_SIGNAL_COMMAND = 'agileagentcanvas.cardSignal';
 
 export interface SignalItem { label: string; description: string; target: string }
@@ -95,6 +101,14 @@ export function registerCardSignalActions(context: vscode.ExtensionContext, stor
       case 'source':
         // Open the card's own JSON at its id (thread view: a gap or a test case).
         return reveal(id);
+      case 'suspect': {
+        const found = validateProject(store.getState()).findings.filter(f => f.ruleId === 'suspect-link' && f.artifactId === id);
+        const items = found.map(f => ({ label: `$(warning) ${f.ref?.target ?? ''}`, description: 'Confirm it still fits the new text', target: diagnosticMessage(f) }));
+        return pickAndRun(items, `Changed since ${id} was checked: confirm the ones it still fits`, `Nothing changed since ${id} was checked.`,
+          async message => { await vscode.commands.executeCommand(APPLY_FIX_COMMAND, message); });
+      }
+      case 'sign-off':
+        return vscode.commands.executeCommand('agileagentcanvas.signOff', id);
       case 'thread':
         return vscode.commands.executeCommand('agileagentcanvas.showThread', id);
       case 'board':

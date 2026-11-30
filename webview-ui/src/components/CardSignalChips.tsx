@@ -8,7 +8,7 @@ import type React from 'react';
 import type { Artifact } from '../types';
 import { vscode } from '../vscodeApi';
 
-export type CardSignal = 'tests' | 'code' | 'ux' | 'next-up';
+export type CardSignal = 'tests' | 'code' | 'ux' | 'next-up' | 'suspect' | 'sign-off';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -35,11 +35,11 @@ function Chip({ id, signal, className, label, children }: {
 
 /** True when the card has anything for CardSignalChips to show. */
 export function hasCardSignals(a: Artifact): boolean {
-  return !!(a.nextUp || a.tests || a.code || a.ux?.length);
+  return !!(a.nextUp || a.tests || a.code || a.ux?.length || a.suspect?.length || a.quarantined?.length || a.signOff);
 }
 
 export function CardSignalChips({ artifact }: { artifact: Artifact }) {
-  const { id, tests, code, ux, nextUp } = artifact;
+  const { id, tests, code, ux, nextUp, suspect, quarantined, signOff } = artifact;
   return (
     <>
       {nextUp && (
@@ -60,6 +60,22 @@ export function CardSignalChips({ artifact }: { artifact: Artifact }) {
       {code && (
         <Chip id={id} signal="code" className="mindmap-code-chip" label={`Code: ${plural(code.files, 'file')} implement this story. Click to open one.`}>
           {'</>'}{code.files}
+        </Chip>
+      )}
+      {suspect && suspect.length > 0 && (
+        <Chip id={id} signal="suspect" className="mindmap-suspect-chip" label={`Changed since this was checked: ${suspect.join(', ')}. Click to confirm it still fits.`}>
+          ⚠ changed {suspect.length}
+        </Chip>
+      )}
+      {quarantined && quarantined.length > 0 && (
+        <Chip id={id} signal="tests" className="mindmap-quarantine-chip" label={`Quarantined (flaky) tests: ${quarantined.join(', ')}. Their passes prove nothing. Click to list the tests.`}>
+          ⏸ {quarantined.length}
+        </Chip>
+      )}
+      {signOff && (
+        <Chip id={id} signal="sign-off" className={`mindmap-signoff-chip${signOff.outdated ? ' is-outdated' : ''}`}
+          label={`Signed off by ${signOff.by} on ${signOff.at.slice(0, 10)}${signOff.outdated ? ', but changed since' : ''}. Click to sign off again.`}>
+          {signOff.outdated ? '✎ re-sign' : '✓ signed'}
         </Chip>
       )}
       {ux && ux.length > 0 && (

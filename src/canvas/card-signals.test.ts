@@ -107,3 +107,20 @@ describe('attachCardSignals', () => {
     expect(attachCardSignals(plain, index, {}, [])[0]).toBe(plain[0]);
   });
 });
+
+describe('trace states on cards', () => {
+  it('shows suspect keys, quarantined tests and the latest sign-off (outdated when flagged)', () => {
+    const s = JSON.parse(JSON.stringify(state)) as { requirements: { functional: Array<Record<string, unknown>> }; testCases: Array<Record<string, unknown>> };
+    s.requirements.functional[0].signOffs = [{ by: 'Ada', at: '2026-11-01T09:00:00Z', hash: 'x' }];
+    s.testCases[1].quarantined = true;
+    const findings = [
+      { ruleId: 'suspect-link', severity: 'warning', artifactId: 'S-1.1', artifactType: 'story', message: 'm', hint: 'h', ref: { field: 'verifiedAgainst', target: 'FR-1' } },
+      { ruleId: 'outdated-sign-off', severity: 'warning', artifactId: 'FR-1', artifactType: 'requirement', message: 'm', hint: 'h' },
+    ] as ValidationFinding[];
+    const out = byId(attachCardSignals(cards, buildProjectIndex(s as unknown as BmadArtifacts), {}, [], { findings }));
+    expect(out.get('S-1.1')!.suspect).toEqual(['FR-1']);
+    expect(out.get('S-1.1')!.quarantined).toEqual(['TC-2']);
+    expect(out.get('FR-1')!.signOff).toEqual({ by: 'Ada', at: '2026-11-01T09:00:00Z', outdated: true });
+    expect(out.get('FR-2')!.signOff).toBeUndefined();
+  });
+});
