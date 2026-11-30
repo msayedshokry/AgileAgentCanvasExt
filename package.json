@@ -665,6 +665,7 @@
                 "suspect-link",
                 "quarantined-test-case",
                 "outdated-sign-off",
+                "uncovered-story-code",
                 "definition-of-done-unconfirmed"
               ],
               "description": "Only return findings of this rule"
@@ -1757,6 +1758,19 @@
             "maximum": 100000,
             "description": "How many commits back git code links read (along the main line). Raise it for long-running projects whose stories were built long ago."
           },
+          "agileagentcanvas.validation.coverageReports": {
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "markdownDescription": "lcov reports (globs, relative to the workspace) to read line coverage from, e.g. `[\"coverage/lcov.info\"]`. Each story shows how much of its code its tests cover; read again whenever a run rewrites them."
+          },
+          "agileagentcanvas.validation.storyCoverageThreshold": {
+            "type": "number",
+            "default": 80,
+            "minimum": 0,
+            "maximum": 100,
+            "markdownDescription": "`uncovered-story-code` (off by default; turn it on in `#agileagentcanvas.validation.rules#`) flags done stories whose code is covered below this %."
+          },
           "agileagentcanvas.validation.coverageHistory": {
             "type": "boolean",
             "default": true,
@@ -1792,6 +1806,7 @@
               "suspect-link": { "type": "string", "enum": ["error", "warning", "off"] },
               "quarantined-test-case": { "type": "string", "enum": ["error", "warning", "off"] },
               "outdated-sign-off": { "type": "string", "enum": ["error", "warning", "off"] },
+              "uncovered-story-code": { "type": "string", "enum": ["error", "warning", "off"] },
               "definition-of-done-unconfirmed": { "type": "string", "enum": ["error", "warning", "off"] }
             },
             "additionalProperties": false

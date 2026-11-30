@@ -9,6 +9,7 @@ import type { ProjectIndex } from './project-index';
 import { traceElement } from './queries';
 import { testPassed } from './project-index';
 import { coverageOf, describeCoverage } from './coverage';
+import { storyCoverage } from './line-coverage';
 import type { ValidationConfig } from './config';
 
 export interface MatrixRow {
@@ -24,6 +25,8 @@ export interface MatrixRow {
   files: string[];
   /** At least one of its test cases passed. */
   proven: boolean;
+  /** Line coverage of its stories' code, % (only with lcov reports). */
+  lineCoverage?: number;
 }
 
 export function buildMatrix(index: ProjectIndex, config: ValidationConfig = {}): MatrixRow[] {
@@ -43,9 +46,19 @@ export function buildMatrix(index: ProjectIndex, config: ValidationConfig = {}):
       }),
       decisions: of('decision').map(row => row.id),
       files: of('file').map(row => row.id),
+      ...lineCoverageOf(index, of('story').map(row => row.id), config),
       proven: of('test-case').some(row => { const tc = index.testCases.get(row.id); return !!tc && testPassed(tc); }),
     };
   });
+}
+
+function lineCoverageOf(index: ProjectIndex, storyIds: readonly string[], config: ValidationConfig): { lineCoverage?: number } {
+  let found = 0, hit = 0;
+  for (const id of storyIds) {
+    const c = storyCoverage(index, id, config);
+    if (c) { found += c.found; hit += c.hit; }
+  }
+  return found ? { lineCoverage: Math.round((hit / found) * 100) } : {};
 }
 
 const COLUMNS: Array<[keyof MatrixRow, string]> = [
@@ -53,14 +66,21 @@ const COLUMNS: Array<[keyof MatrixRow, string]> = [
   ['epics', 'Epics'], ['stories', 'Stories'], ['tests', 'Test cases'], ['decisions', 'Decisions'], ['files', 'Files'],
 ];
 
-const cell = (v: string | string[] | boolean) => (Array.isArray(v) ? v.join(', ') : String(v));
+/** The columns: line coverage only when lcov reports gave any. */
+function columnsFor(rows: readonly MatrixRow[]): Array<[keyof MatrixRow, string]> {
+  return rows.some(r => r.lineCoverage !== undefined) ? [...COLUMNS, ['lineCoverage', 'Line coverage %']] : COLUMNS;
+}
+
+type CellValue = string | string[] | boolean | number | undefined;
+const cell = (v: CellValue) => (Array.isArray(v) ? v.join(', ') : v === undefined ? '' : String(v));
 
 /** Markdown: a gap (no stories, no tests) shows as a dash so it stands out. */
 export function matrixToMarkdown(rows: readonly MatrixRow[]): string {
   const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
-  const head = `| ${COLUMNS.map(([, label]) => label).join(' | ')} |`;
-  const rule = `| ${COLUMNS.map(() => '---').join(' | ')} |`;
-  const body = rows.map(r => `| ${COLUMNS.map(([key]) => esc(cell(r[key])) || '—').join(' | ')} |`);
+  const columns = columnsFor(rows);
+  const head = `| ${columns.map(([, label]) => label).join(' | ')} |`;
+  const rule = `| ${columns.map(() => '---').join(' | ')} |`;
+  const body = rows.map(r => `| ${columns.map(([key]) => esc(cell(r[key])) || '—').join(' | ')} |`);
   const summary = describeCoverage(coverageOf(rows));
   return ['# Traceability matrix', '', summary, '', head, rule, ...body, ''].join('\n');
 }
@@ -73,6 +93,7 @@ export function matrixToCsv(rows: readonly MatrixRow[]): string {
     const s = safe(raw);
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const value = (v: string | string[] | boolean) => quote(Array.isArray(v) ? v.join('; ') : String(v));
-  return [COLUMNS.map(([, label]) => label).join(','), ...rows.map(r => COLUMNS.map(([key]) => value(r[key])).join(','))].join('\r\n') + '\r\n';
+  const value = (v: CellValue) => quote(Array.isArray(v) ? v.join('; ') : v === undefined ? '' : String(v));
+  const columns = columnsFor(rows);
+  return [columns.map(([, label]) => label).join(','), ...rows.map(r => columns.map(([key]) => value(r[key])).join(','))].join('\r\n') + '\r\n';
 }

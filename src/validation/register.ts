@@ -37,6 +37,7 @@ import { registerJiraResults } from '../integrations/jira-results-command';
 import { registerSignOff } from './sign-off-command';
 import { registerManualRuns } from './manual-run';
 import { registerBaselines } from './baseline-command';
+import { watchCoverageReports } from './line-coverage-reports';
 import { storyBaselines } from './suspect-links';
 import { buildProjectIndex } from './project-index';
 import type { ArtifactChanges } from '../types';
@@ -327,6 +328,12 @@ export function registerValidation(context: vscode.ExtensionContext, store: Arti
     registerTestResultsImport(context, store, () => localProjectFolder(outputUri()));
     registerCardSignalActions(context, store, outputUri);
     void watchGitRefs(context, outputUri, () => diagnostics.scheduleRefresh());
+    // lcov reports: new line coverage reaches validation, the cards and the matrix.
+    context.subscriptions.push(watchCoverageReports(() => localProjectFolder(outputUri()), () => {
+      applyValidationSettings(outputUri());
+      diagnostics.scheduleRefresh();
+      store.refreshViews();
+    }));
     registerMatrixExport(context, store, outputUri);
     registerTraceabilityPanel(context, store, outputUri);
     registerJiraResults(context, store);

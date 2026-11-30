@@ -24,6 +24,7 @@ export type ValidationRuleId =
   | 'suspect-link'
   | 'quarantined-test-case'
   | 'outdated-sign-off'
+  | 'uncovered-story-code'
   | 'definition-of-done-unconfirmed';
 
 export type ArtifactKind = 'requirement' | 'epic' | 'story' | 'test-case' | 'decision' | 'use-case' | 'risk' | 'ux';

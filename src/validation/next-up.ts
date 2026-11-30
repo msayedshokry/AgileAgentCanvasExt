@@ -143,6 +143,7 @@ export const PROCESS_STEPS: readonly ProcessStep[] = [
   step(11, 'reviewer', 'confirm the definition of done', 'definition-of-done-unconfirmed', 'aac-code-review'),
   step(11, 'pm', 'sign off the change', 'outdated-sign-off', 'aac-create-epics-and-stories'),
   step(12, 'dev', 'record the code', 'done-story-without-code', 'aac-dev-story'),
+  step(12, 'tester', 'test the uncovered code', 'uncovered-story-code', 'aac-tester'),
   step(13, 'dev', 'fix the code links', 'missing-code-file', 'aac-dev-story'),
 ];
 

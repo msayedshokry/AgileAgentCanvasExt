@@ -1421,6 +1421,8 @@ export interface Artifact {
   quarantined?: string[];
   /** Latest sign-off of a requirement or story, and whether its text changed since (set by the extension). */
   signOff?: { by: string; at: string; outdated: boolean };
+  /** Line coverage of a story's code files, from lcov reports (set by the extension). */
+  lineCoverage?: { pct: number; files: number };
 }
 
 // =============================================================================
