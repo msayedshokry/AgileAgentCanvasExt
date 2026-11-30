@@ -1,0 +1,117 @@
+/**
+ * Tests for corpus-graph.ts — the 3D corpus data model (no three.js).
+ */
+import { describe, it, expect } from 'vitest';
+import {
+  LABEL_ALL_LIMIT, buildCorpusGraph, linkColor, nodeLook, nodeTooltip, phaseX, searchMatches, shouldLabel,
+  statusKind, typeToPhase,
+} from './corpus-graph';
+import type { Artifact } from '../types';
+
+function art(id: string, type: Artifact['type'], extra: Partial<Artifact> = {}): Artifact {
+  return {
+    id, type, title: `Title ${id}`, description: '', status: 'draft',
+    position: { x: 0, y: 0 }, size: { width: 0, height: 0 }, dependencies: [], metadata: {},
+    ...extra,
+  };
+}
+
+describe('buildCorpusGraph', () => {
+  it('makes one node per artifact with phase, status and gap info', () => {
+    const { nodes } = buildCorpusGraph([
+      art('FR-1', 'requirement', { status: 'approved' }),
+      art('S-1', 'story', { status: 'blocked', validation: { errors: 1, warnings: 2, messages: ['No ACs'] } }),
+      art('S-2', 'story', { validation: { errors: 0, warnings: 1, messages: ['No tests'] } }),
+    ]);
+    expect(nodes.map(n => [n.id, n.phase, n.statusKind, n.gap])).toEqual([
+      ['FR-1', 1, 'done', null],
+      ['S-1', 3, 'blocked', 'error'],
+      ['S-2', 3, 'open', 'warning'],
+    ]);
+    expect(nodes[1].gapMessages).toEqual(['No ACs']);
+  });
+
+  it('types links and drops a dependency that repeats a parent link', () => {
+    const { links } = buildCorpusGraph([
+      art('E-1', 'epic'),
+      art('S-1', 'story', { parentId: 'E-1', dependencies: ['E-1', 'S-2'] }),
+      art('S-2', 'story', { parentId: 'E-1' }),
+    ]);
+    expect(links).toEqual([
+      { source: 'E-1', target: 'S-1', kind: 'hierarchy' },
+      { source: 'E-1', target: 'S-2', kind: 'hierarchy' },
+      { source: 'S-2', target: 'S-1', kind: 'dependency' },
+    ]);
+  });
+
+  it('ignores links to artifacts that are not shown and self links', () => {
+    const { links } = buildCorpusGraph([art('S-1', 'story', { parentId: 'gone', dependencies: ['S-1', 'missing'] })]);
+    expect(links).toEqual([]);
+  });
+
+  it('makes structural artifacts bigger', () => {
+    const { nodes } = buildCorpusGraph([art('E', 'epic'), art('S', 'story')]);
+    expect(nodes[0].val).toBeGreaterThan(nodes[1].val);
+  });
+});
+
+describe('statusKind / typeToPhase / phaseX', () => {
+  it('groups statuses into done, active, blocked and open', () => {
+    expect(['done', 'complete', 'approved'].map(statusKind)).toEqual(['done', 'done', 'done']);
+    expect(['in-progress', 'implementing', 'review'].map(statusKind)).toEqual(['active', 'active', 'active']);
+    expect(['blocked', 'failed'].map(statusKind)).toEqual(['blocked', 'blocked']);
+    expect(['draft', 'backlog', undefined].map(statusKind)).toEqual(['open', 'open', 'open']);
+  });
+
+  it('maps types to phases, defaulting to implementation', () => {
+    expect(['vision', 'prd', 'architecture', 'epic', 'research'].map(t => typeToPhase(t as Artifact['type'])))
+      .toEqual([0, 1, 2, 3, 3]);
+  });
+
+  it('spreads phases left to right around the origin', () => {
+    expect(phaseX(0)).toBeLessThan(phaseX(1));
+    expect(phaseX(2)).toBeLessThan(phaseX(3));
+    expect(phaseX(0)).toBe(-phaseX(3));
+  });
+});
+
+describe('search, look and link colour', () => {
+  const list = [art('E-1', 'epic', { title: 'Login flow' }), art('S-9', 'story', { title: 'Reset password' })];
+
+  it('matches title or id, case-insensitively; blank query means no search', () => {
+    expect(searchMatches(list, '  ')).toBeNull();
+    expect([...searchMatches(list, 'LOGIN')!]).toEqual(['E-1']);
+    expect([...searchMatches(list, 's-9')!]).toEqual(['S-9']);
+  });
+
+  it('gives selection priority over search, and dims non-matches', () => {
+    const node = { id: 'E-1', color: '#4caf50' };
+    expect(nodeLook(node, null, null)).toEqual({ color: '#4caf50', scale: 1, opacity: 1 });
+    expect(nodeLook(node, 'E-1', new Set(['S-9']))).toMatchObject({ color: '#ffffff', scale: 1.5 });
+    expect(nodeLook(node, null, new Set(['S-9']))).toMatchObject({ opacity: 0.35 });
+    expect(nodeLook(node, null, new Set(['E-1']))).toMatchObject({ color: '#4caf50', scale: 1.25 });
+  });
+
+  it('colours links by kind and fades them during a search', () => {
+    expect(linkColor('hierarchy', false, false, false)).toBe('rgba(190,190,190,0.55)');
+    expect(linkColor('dependency', false, false, false)).toBe('rgba(255,179,0,0.8)');
+    expect(linkColor('dependency', true, true, true)).toBe('rgba(255,179,0,0.8)');
+    expect(linkColor('dependency', true, false, true)).toBe('rgba(255,179,0,0.3)');
+    expect(linkColor('hierarchy', false, false, true)).toBe('rgba(90,90,90,0.12)');
+  });
+});
+
+describe('tooltip and labels', () => {
+  it('lists title, type, status and validation findings', () => {
+    const [node] = buildCorpusGraph([
+      art('S-1', 'story', { status: 'in-progress', validation: { errors: 1, warnings: 0, messages: ['Missing ACs'] } }),
+    ]).nodes;
+    expect(nodeTooltip(node)).toBe('Title S-1\nstory · In progress (in-progress)\n• Missing ACs');
+  });
+
+  it('labels everything on small graphs, only structural types on large ones', () => {
+    expect(shouldLabel({ type: 'task' }, 10)).toBe(true);
+    expect(shouldLabel({ type: 'task' }, LABEL_ALL_LIMIT + 1)).toBe(false);
+    expect(shouldLabel({ type: 'epic' }, LABEL_ALL_LIMIT + 1)).toBe(true);
+  });
+});

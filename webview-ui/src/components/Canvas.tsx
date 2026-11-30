@@ -1358,6 +1358,8 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
 
   // Handle mouse wheel for zooming
   const handleWheel = useCallback((e: React.WheelEvent) => {
+    // The 3D corpus owns its own camera; don't move the hidden 2D canvas.
+    if (layoutMode === 'corpus3d') return;
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       
@@ -1385,7 +1387,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
         y: p.y - e.deltaY
       }));
     }
-  }, [zoom, pan]);
+  }, [zoom, pan, layoutMode]);
 
   // Start panning on mouse down (left click on canvas background)
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
@@ -1724,10 +1726,10 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
 
   // When in mindmap mode, recompute positions using the tree layout engine.
   // In lanes mode, pass through displayArtifacts unchanged.
-  // The mind map shows every artifact (its own folding replaces the lanes'
-  // expand/collapse and lane hiding), but honours focus mode and filters.
+  // The mind map and 3D corpus show every artifact (the lanes' expand/collapse
+  // and lane hiding don't apply there), but honour focus mode and filters.
   const mindmapSource = useMemo(() => {
-    if (layoutMode !== 'mindmap') return displayArtifacts;
+    if (layoutMode === 'lanes') return displayArtifacts;
     return artifacts.filter(a =>
       (!focusTreeIds || focusTreeIds.has(a.id))
       && (!hasActiveFilters || (!hiddenTypes.has(a.type) && !hiddenStatuses.has(a.status))));
@@ -1906,10 +1908,12 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     >
       {layoutMode === 'corpus3d' ? (
         <Corpus3DView
-          artifacts={finalArtifacts}
+          artifacts={mindmapSource}
           onSelect={onSelect}
           onOpenDetail={onOpenDetail}
           selectedId={selectedId}
+          searchMatchIds={effectiveSearchMatchIds}
+          centerOnId={centerOnId}
         />
       ) : (
       <div

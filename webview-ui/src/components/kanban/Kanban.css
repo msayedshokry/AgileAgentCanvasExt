@@ -1603,6 +1603,23 @@
   opacity: 0.7;
 }
 
+/* View root + the host element 3d-force-graph renders its canvas into. */
+.corpus-3d-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.corpus-3d-canvas-host {
+  position: absolute;
+  inset: 0;
+}
+
+@keyframes corpus-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .corpus-3d-spinner { animation-duration: 3s; }
+}
+
 .corpus-3d-search-box {
   position: absolute;
   top: 12px;
@@ -1688,6 +1705,52 @@
 .corpus-3d-phase-swatch--2 { background: #ff9800; }
 .corpus-3d-phase-swatch--3 { background: #4caf50; }
 
+/* Legend section headings + status rings, gap badges and link types.
+   Colours mirror STATUS_COLORS / GAP_COLORS / linkColor in corpus-graph.ts. */
+.corpus-3d-legend-heading {
+  margin-top: 6px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.corpus-3d-legend-heading:first-child { margin-top: 0; }
+
+.corpus-3d-status-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid;
+  box-sizing: border-box;
+  display: inline-block;
+}
+.corpus-3d-status-swatch--done { border-color: #4caf50; }
+.corpus-3d-status-swatch--active { border-color: #29b6f6; }
+.corpus-3d-status-swatch--blocked { border-color: #ef5350; }
+
+.corpus-3d-gap-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: #ffffff;
+}
+.corpus-3d-gap-swatch--error { background: #c62828; }
+.corpus-3d-gap-swatch--warning { background: #ffb300; color: #1e1e1e; }
+
+.corpus-3d-link-swatch {
+  width: 16px;
+  height: 0;
+  border-top: 2px solid;
+  display: inline-block;
+}
+.corpus-3d-link-swatch--hierarchy { border-top-color: #bdbdbd; }
+.corpus-3d-link-swatch--dependency { border-top-color: #ffb300; }
+
 @media (prefers-color-scheme: light) {
   /* Cluster D-3 #1.a Light+ override: switch chrome tiles to opaque editor-bg
      (semi-transparent black composites to #808080 on Light+ — sub-3:1 UI-floor
@@ -1714,6 +1777,12 @@
   .corpus-3d-phase-swatch--1 { background: #0e7490; }
   .corpus-3d-phase-swatch--2 { background: #b45309; }
   .corpus-3d-phase-swatch--3 { background: #15803D; }
+  /* Same deeper-tone treatment for the status / link swatches (>= 3:1 on #FFFFFF). */
+  .corpus-3d-status-swatch--done { border-color: #15803D; }
+  .corpus-3d-status-swatch--active { border-color: #0e7490; }
+  .corpus-3d-status-swatch--blocked { border-color: #b91c1c; }
+  .corpus-3d-link-swatch--hierarchy { border-top-color: #6b6b6b; }
+  .corpus-3d-link-swatch--dependency { border-top-color: #b45309; }
 }
 
 
