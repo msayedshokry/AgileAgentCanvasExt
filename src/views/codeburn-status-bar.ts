@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { detectCodeburn, runCodeburn, CB, clearCodeburnCache } from '../integrations/codeburn';
+import { detectCodeburn, runCodeburn, CB, clearCodeburnCache, formatUsd } from '../integrations/codeburn';
 import { createLogger } from '../utils/logger';
 
 const logger = createLogger('codeburn-status-bar');
@@ -12,9 +12,6 @@ let _isVisible = false;
 let _inFlight = false;
 let _last: CodeburnTotals | undefined;
 let _lastProblem: string | undefined;
-
-/** `codeburn status` reads every agent's logs; a long history takes a minute or more. */
-const STATUS_TIMEOUT_MS = 90_000;
 
 /** Today's and this month's spend, as `codeburn status --format json` reports them. */
 export interface CodeburnTotals {
@@ -32,7 +29,7 @@ export interface CodeburnStatusView {
     readonly problem?: string;
 }
 
-const money = (n: number) => `$${(Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = formatUsd;
 
 /**
  * What the status bar shows for one refresh. A failed refresh keeps the last
@@ -139,7 +136,8 @@ async function _refresh(): Promise<void> {
     if (_inFlight) { _scheduleRefresh(60_000); return; }
     _inFlight = true;
     try {
-        const result = await runCodeburn(CB.status(), { cwd: root, timeoutMs: STATUS_TIMEOUT_MS, showChannel: false });
+        // Default timeout (CODEBURN_TIMEOUT_MS): on a long history `status` takes 40 s to over 2 minutes.
+        const result = await runCodeburn(CB.status(), { cwd: root, showChannel: false });
         const view = statusView(result.success ? result.json : undefined, result.success ? undefined : (result.stderr || 'no answer'), _last);
         if (view.last) _last = view.last;
         _item.text = view.text;

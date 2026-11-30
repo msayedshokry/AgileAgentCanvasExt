@@ -1995,7 +1995,7 @@ export function getToolDefinitions(): vscode.LanguageModelChatTool[] {
                 properties: {
                     period: {
                         type: 'string',
-                        description: 'Time period: "today", "7days", "30days", or omit for current status'
+                        description: 'Time period: "today", "week", "30days" or "month"; omit for today\'s status'
                     },
                     action: {
                         type: 'string',

@@ -1,17 +1,36 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import * as vscode from 'vscode';
-import { detectCodeburn, runCodeburn, CB, clearCodeburnCache, bootstrapCodeburn, buildArgv } from '../integrations/codeburn';
+import {
+    detectCodeburn, runCodeburn, CB, clearCodeburnCache, bootstrapCodeburn, buildArgv,
+    readSummary, readModelRows, readExportPeriods, formatUsd, formatCount,
+    type CodeburnExportPeriod,
+} from '../integrations/codeburn';
 import { createLogger } from '../utils/logger';
 
 const logger = createLogger('codeburn-commands');
 
-function pick<T>(obj: unknown, path: string, fallback: T): T {
-    const parts = path.split('.');
-    let cur = obj;
-    for (const p of parts) {
-        if (cur == null || typeof cur !== 'object') return fallback;
-        cur = (cur as Record<string, unknown>)[p];
+/** A fresh path for a codeburn export file, outside the workspace. */
+function exportPath(name: string): string {
+    const dir = path.join(os.tmpdir(), 'agileagentcanvas-codeburn');
+    fs.mkdirSync(dir, { recursive: true });
+    return path.join(dir, `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+}
+
+/** The period rows of an export file; none when it is missing or unreadable. */
+function readExportFile(file: string): CodeburnExportPeriod[] {
+    try {
+        return readExportPeriods(JSON.parse(fs.readFileSync(file, 'utf-8')));
+    } catch (err) {
+        logger.debug(`codeburn export file unreadable: ${err instanceof Error ? err.message : String(err)}`);
+        return [];
     }
-    return (cur as T | undefined) ?? fallback;
+}
+
+/** First meaningful line of codeburn's error output. */
+function firstLine(text: string): string {
+    return text.split(/\r?\n/).find((l) => l.trim())?.replace(/^codeburn:\s*/i, '').trim() || 'no answer';
 }
 
 interface CodeburnMenuItem extends vscode.QuickPickItem {
@@ -209,43 +228,27 @@ export class CodeburnCommands {
         await this.openTui('Dashboard', []);
     }
 
-    /** Show a formatted cost report in the output channel */
+    /** Show today's, 7 days' and 30 days' spend in the output channel (one codeburn export run). */
     async showReport(): Promise<void> {
         if (!(await this.ensureAvailable())) { return; }
         const root = this.getRoot();
 
         await vscode.window.withProgress(
-            { location: vscode.ProgressLocation.Notification, title: 'Running codeburn report…', cancellable: false },
-            async () => {
-                const [today, week, month] = await Promise.all([
-                    runCodeburn(CB.status(), { cwd: root }),
-                    runCodeburn(CB.report('7days'), { cwd: root }),
-                    runCodeburn(CB.report('30days'), { cwd: root })
-                ]);
+            { location: vscode.ProgressLocation.Notification, title: 'Running codeburn report…', cancellable: true },
+            async (_progress, cancellation) => {
+                const file = exportPath('report');
+                const result = await runCodeburn(CB.export(file), { cwd: root, cancellation });
+                const periods = result.success ? readExportFile(file) : [];
+                fs.rm(file, { force: true }, () => { /* temp file: nothing to do if it is already gone */ });
 
                 this.printSection('Codeburn Cost Report');
-
-                if (today.success && today.json) {
-                    const j = today.json as Record<string, unknown>;
-                    this.print(`Today:    $${pick(j, 'cost.total', 0)}  |  ${pick(j, 'tokens.total', 0)} tokens  |  ${pick(j, 'sessions', 0)} sessions`);
-                } else {
-                    this.print('Today:    (no data)');
+                if (periods.length === 0) {
+                    this.print(`No data: ${result.success ? 'the export had no totals' : firstLine(result.stderr)}`);
+                    return;
                 }
-
-                if (week.success && week.json) {
-                    const j = week.json as Record<string, unknown>;
-                    this.print(`7 Days:   $${pick(j, 'cost.total', 0)}  |  ${pick(j, 'tokens.total', 0)} tokens  |  ${pick(j, 'sessions', 0)} sessions`);
-                } else {
-                    this.print('7 Days:   (no data)');
+                for (const p of periods) {
+                    this.print(`${`${p.period}:`.padEnd(10)} ${formatUsd(p.cost).padStart(12)}  |  ${formatCount(p.calls)} calls  |  ${formatCount(p.sessions)} sessions`);
                 }
-
-                if (month.success && month.json) {
-                    const j = month.json as Record<string, unknown>;
-                    this.print(`30 Days:  $${pick(j, 'cost.total', 0)}  |  ${pick(j, 'tokens.total', 0)} tokens  |  ${pick(j, 'sessions', 0)} sessions`);
-                } else {
-                    this.print('30 Days:  (no data)');
-                }
-
                 vscode.window.showInformationMessage('Codeburn report ready. See "Agile Agent Canvas — Codeburn" output panel.');
             }
         );
@@ -267,26 +270,20 @@ export class CodeburnCommands {
                 this.printSection(title);
 
                 if (!result.success || !result.json) {
-                    this.print('Failed to fetch model breakdown.');
+                    this.print(`Failed to fetch model breakdown: ${result.success ? 'no JSON in its answer' : firstLine(result.stderr)}`);
                     return;
                 }
 
-                const rows = Array.isArray(result.json) ? result.json : ((result.json as Record<string, unknown>).models ?? []) as unknown[];
+                const rows = readModelRows(result.json);
                 if (rows.length === 0) {
                     this.print('No model data found.');
                     return;
                 }
 
-                // Header
-                this.print(`  ${'Model'.padEnd(24)} ${'Provider'.padEnd(12)} ${'Tokens'.padStart(12)} ${'Cost'.padStart(10)}`);
-                this.print(`  ${'─'.repeat(62)}`);
-
+                this.print(`  ${'Model'.padEnd(24)} ${'Provider'.padEnd(12)} ${'Tokens'.padStart(16)} ${'Cost'.padStart(12)}`);
+                this.print(`  ${'─'.repeat(67)}`);
                 for (const row of rows.slice(0, 10)) {
-                    const model = String(row.model ?? row.name ?? 'unknown').padEnd(24);
-                    const prov = String(row.provider ?? '-').padEnd(12);
-                    const tokens = String(row.tokens ?? row.totalTokens ?? 0).padStart(12);
-                    const cost = `$${String(row.cost ?? row.totalCost ?? 0)}`.padStart(10);
-                    this.print(`  ${model} ${prov} ${tokens} ${cost}`);
+                    this.print(`  ${row.model.padEnd(24)} ${row.provider.padEnd(12)} ${formatCount(row.tokens).padStart(16)} ${formatUsd(row.cost).padStart(12)}`);
                 }
 
                 vscode.window.showInformationMessage('Model breakdown ready. See Codeburn output panel.');
@@ -306,21 +303,23 @@ export class CodeburnCommands {
         await this.openTui('Optimize', ['optimize']);
     }
 
-    /** Export JSON to output panel */
+    /** Export today, 7 days and 30 days to a JSON file outside the workspace, and open it. */
     async exportJson(): Promise<void> {
         if (!(await this.ensureAvailable())) { return; }
         const root = this.getRoot();
 
         await vscode.window.withProgress(
-            { location: vscode.ProgressLocation.Notification, title: 'Exporting Codeburn data…', cancellable: false },
-            async () => {
-                const result = await runCodeburn(CB.export(), { cwd: root });
+            { location: vscode.ProgressLocation.Notification, title: 'Exporting Codeburn data…', cancellable: true },
+            async (_progress, cancellation) => {
+                const file = exportPath('codeburn-export');
+                const result = await runCodeburn(CB.export(file), { cwd: root, cancellation });
                 this.printSection('Codeburn Export');
-                if (result.success) {
-                    this.print(result.stdout);
-                } else {
-                    this.print(`Export failed: ${result.stderr}`);
+                if (!result.success || !fs.existsSync(file)) {
+                    this.print(`Export failed: ${firstLine(result.stderr)}`);
+                    return;
                 }
+                this.print(`Exported to ${file}`);
+                await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
             }
         );
     }
@@ -375,41 +374,28 @@ export class CodeburnCommands {
             }
 
             const args = period ? CB.report(period) : CB.status();
-            const result = await runCodeburn(args, { cwd: root, timeoutMs: 15000, cancellation });
-
+            const result = await runCodeburn(args, { cwd: root, cancellation });
             if (!result.success) {
-                return `**Codeburn error:** ${result.stderr}`;
+                return `**Codeburn error:** ${firstLine(result.stderr)}`;
             }
 
-            if (result.json) {
-                const j = result.json as Record<string, unknown>;
-                const cost = pick(j, 'cost.total', pick(j, 'today.cost', pick(j, 'cost', 0)));
-                const tokens = pick(j, 'tokens.total', pick(j, 'today.tokens', pick(j, 'tokens', 0)));
-                const sessions = pick(j, 'sessions', pick(j, 'today.sessions', 0));
-                const provider = pick(j, 'provider', 'mixed');
-
-                return (
-                    `## 💰 Codeburn Cost Summary${period ? ` (${period})` : ''}\n\n` +
-                    `| Metric | Value |\n|---|---|\n` +
-                    `| **Cost** | $${cost} |\n` +
-                    `| **Tokens** | ${tokens.toLocaleString()} |\n` +
-                    `| **Sessions** | ${sessions} |\n` +
-                    `| **Provider** | ${provider} |\n\n` +
-                    `Run \`/codeburn report\` for detailed breakdown or \`/codeburn models\` for per-model stats.`
-                );
+            const summary = readSummary(result.json);
+            if (!summary) {
+                return `**Codeburn error:** no totals in its answer${period ? ` for ${period}` : ''}.`;
             }
-
-            // Truncation guard for non-JSON stdout
-            if (result.stdout.length > 2000) {
-                return (
-                    `## 💰 Codeburn${period ? ` (${period})` : ''}\n\n` +
-                    'Output too large. Run `/codeburn export` to see full data.'
-                );
-            }
-
+            const month = period ? undefined : readSummary((result.json as { month?: unknown }).month);
+            const rows: Array<[string, string | undefined]> = [
+                ['Cost', formatUsd(summary.cost)],
+                ['Calls', summary.calls === undefined ? undefined : formatCount(summary.calls)],
+                ['Tokens', summary.tokens === undefined ? undefined : formatCount(summary.tokens)],
+                ['Sessions', summary.sessions === undefined ? undefined : formatCount(summary.sessions)],
+                ['This month', month ? formatUsd(month.cost) : undefined],
+            ];
             return (
-                `## 💰 Codeburn${period ? ` (${period})` : ''}\n\n` +
-                '```\n' + result.stdout.slice(0, 1200) + '\n```'
+                `## 💰 Codeburn Cost Summary (${period ?? 'today'})\n\n` +
+                '| Metric | Value |\n|---|---|\n' +
+                rows.filter(([, v]) => v !== undefined).map(([k, v]) => `| **${k}** | ${v} |`).join('\n') + '\n\n' +
+                'Run `/codeburn report` for today, 7 and 30 days, or `/codeburn models` for per-model stats.'
             );
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
@@ -429,25 +415,21 @@ export class CodeburnCommands {
                 return 'Codeburn is not installed. Run `npm install -g codeburn` to track AI coding costs.';
             }
 
-            const result = await runCodeburn(CB.models(10, false, provider), { cwd: root, timeoutMs: 15000, cancellation });
+            const result = await runCodeburn(CB.models(10, false, provider), { cwd: root, cancellation });
             if (!result.success || !result.json) {
-                return `**Codeburn error:** ${result.stderr || 'No data'}`;
+                return `**Codeburn error:** ${result.success ? 'No data' : firstLine(result.stderr)}`;
             }
 
-            const rows = Array.isArray(result.json) ? result.json : ((result.json as Record<string, unknown>).models ?? []) as unknown[];
+            const rows = readModelRows(result.json);
             if (rows.length === 0) { return `No model usage data found${provider ? ` for ${provider}` : ''}.`; }
 
             const heading = provider
                 ? `## 🤖 Model Breakdown — ${provider}`
                 : '## 🤖 Model Breakdown';
             let md = `${heading}\n\n`;
-            md += '| Model | Provider | Tokens | Cost |\n|---|---|---|---:|\n';
+            md += '| Model | Provider | Tokens | Cost |\n|---|---|---:|---:|\n';
             for (const row of rows.slice(0, 10)) {
-                const model = row.model ?? row.name ?? 'unknown';
-                const prov = row.provider ?? '-';
-                const tokens = row.tokens ?? row.totalTokens ?? 0;
-                const cost = row.cost ?? row.totalCost ?? 0;
-                md += `| ${model} | ${prov} | ${tokens.toLocaleString()} | $${cost} |\n`;
+                md += `| ${row.model} | ${row.provider} | ${formatCount(row.tokens)} | ${formatUsd(row.cost)} |\n`;
             }
             md += '\n*Top models by total cost in the last 30 days.*';
             return md;
@@ -472,37 +454,29 @@ export class CodeburnCommands {
             const providers = ['claude', 'copilot', 'antigravity', 'opencode'];
             const results: Array<{ name: string; cost: number; tokens: number; calls: number }> = [];
 
+            // Every model of each provider, not just its top one, so the totals are complete.
             const settled = await Promise.all(
                 providers.map(p =>
-                    runCodeburn(CB.models(1, false, p), { cwd: root, timeoutMs: 10000 })
-                        .then(res => ({ p, res }))
+                    runCodeburn(CB.models(undefined, false, p), { cwd: root, showChannel: false })
+                        .then(res => ({ p, rows: res.success ? readModelRows(res.json) : [] }))
                         .catch(err => {
                             logger.warn(`[CodeburnCommands] compare fetch for ${p} failed:`, err);
-                            return { p, res: { success: false, json: undefined } as { success: boolean; json?: unknown } };
+                            return { p, rows: [] };
                         })
                 )
             );
 
-            for (const { p, res } of settled) {
-                if (res.success && res.json && Array.isArray(res.json) && res.json.length > 0) {
-                    const agg = (res.json as Array<{ cost?: number; totalCost?: number; tokens?: number; totalTokens?: number; calls?: number }>).reduce(
-                        (acc, row) => ({
-                            cost: acc.cost + Number(row.cost ?? row.totalCost ?? 0),
-                            tokens: acc.tokens + Number(row.tokens ?? row.totalTokens ?? 0),
-                            calls: acc.calls + Number(row.calls ?? 0)
-                        }),
-                        { cost: 0, tokens: 0, calls: 0 } as { cost: number; tokens: number; calls: number }
-                    );
-                    results.push({ name: p, ...agg });
-                } else {
-                    results.push({ name: p, cost: 0, tokens: 0, calls: 0 });
-                }
+            for (const { p, rows } of settled) {
+                results.push(rows.reduce(
+                    (acc, row) => ({ ...acc, cost: acc.cost + row.cost, tokens: acc.tokens + row.tokens, calls: acc.calls + row.calls }),
+                    { name: p, cost: 0, tokens: 0, calls: 0 },
+                ));
             }
 
             let md = '## 💰 Claude Code vs Copilot vs Antigravity vs OpenCode\n\n';
-            md += '| Tool | Cost | Tokens | Calls |\n|---|---|---|---:|\n';
+            md += '| Tool | Cost | Tokens | Calls |\n|---|---:|---:|---:|\n';
             for (const r of results) {
-                md += `| **${r.name.charAt(0).toUpperCase() + r.name.slice(1)}** | $${r.cost} | ${r.tokens.toLocaleString()} | ${r.calls} |\n`;
+                md += `| **${r.name.charAt(0).toUpperCase() + r.name.slice(1)}** | ${formatUsd(r.cost)} | ${formatCount(r.tokens)} | ${formatCount(r.calls)} |\n`;
             }
             md += '\n*Aggregated across all models per provider (last 30 days).*';
             return md;

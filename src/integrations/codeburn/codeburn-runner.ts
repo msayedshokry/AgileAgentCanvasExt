@@ -5,6 +5,12 @@ import { CodeburnCliForm, detectCodeburn } from './codeburn-detector';
 
 const logger = createLogger('codeburn-runner');
 
+/**
+ * How long one codeburn run may take. Codeburn reads every agent's logs, and
+ * on a long history a single report takes from 20 seconds to over 2 minutes.
+ */
+export const CODEBURN_TIMEOUT_MS = 300_000;
+
 export interface CodeburnResult {
     success: boolean;
     stdout: string;
@@ -97,13 +103,16 @@ export async function runCodeburn(
             }, 2000);
         });
 
-        const timeout = opts.timeoutMs
+        let timedOut = false;
+        const timeoutMs = opts.timeoutMs ?? CODEBURN_TIMEOUT_MS;
+        const timeout = timeoutMs > 0
             ? setTimeout(() => {
+                timedOut = true;
                 proc.kill('SIGTERM');
                 setTimeout(() => {
                     if (!proc.killed) { proc.kill('SIGKILL'); }
                 }, 2000);
-            }, opts.timeoutMs)
+            }, timeoutMs)
             : undefined;
 
         proc.stdout?.on('data', (chunk: Buffer) => {
@@ -139,7 +148,11 @@ export async function runCodeburn(
             if (timeout) { clearTimeout(timeout); }
             onCancelled?.dispose();
             const exitCode = code ?? -1;
-            const success = exitCode === 0;
+            const success = exitCode === 0 && !timedOut;
+            if (timedOut) {
+                stderr = `codeburn did not finish within ${Math.round(timeoutMs / 1000)} seconds.` + (stderr ? `
+${stderr}` : '');
+            }
 
             let json: unknown | undefined;
             if (success && args.includes('--format') && args.includes('json')) {

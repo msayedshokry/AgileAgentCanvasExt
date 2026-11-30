@@ -4814,7 +4814,7 @@ Engage the user in collaborative discussion — ask clarifying questions when us
             }
 
             if (sub === 'week' || sub === '7days') {
-                const summary = await cb.getChatSummary('7days');
+                const summary = await cb.getChatSummary('week');
                 stream.markdown(summary);
                 return { metadata: { command: 'codeburn', subcommand: 'week' } };
             }

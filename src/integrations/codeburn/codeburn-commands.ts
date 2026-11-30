@@ -1,9 +1,10 @@
 /**
  * Central registry of codeburn CLI command arguments.
  *
- * All callers use CB.* rather than hardcoded string arrays.
- * Tested against codeburn 0.8.x.
+ * All callers use CB.* rather than hardcoded string arrays, and read the
+ * JSON through ./codeburn-json. Checked against codeburn 0.9.8 and 0.9.28.
  */
+import { normalizePeriod } from './codeburn-json';
 
 export const CB = {
     /** Interactive dashboard (default: 7 days) */
@@ -18,12 +19,12 @@ export const CB = {
     /** Full report with optional period, as JSON */
     report: (period?: string): string[] => {
         const args = ['report', '--format', 'json'];
-        if (period) { args.push('-p', period); }
+        if (period) { args.push('-p', normalizePeriod(period)); }
         return args;
     },
 
-    /** Export data (today, 7d, 30d) as JSON */
-    export: (): string[] => ['export', '-f', 'json'],
+    /** Export today, 7 days and 30 days as JSON to `outputPath` (codeburn writes a file, not stdout). */
+    export: (outputPath: string): string[] => ['export', '-f', 'json', '-o', outputPath],
 
     /** Model breakdown (last 30 days) as JSON */
     models: (top?: number, byTask?: boolean, provider?: string): string[] => {
@@ -43,13 +44,6 @@ export const CB = {
 
     /** Compare models */
     compare: (): string[] => ['compare'],
-
-    /** Yield analysis as JSON */
-    yield: (period?: string): string[] => {
-        const args = ['yield', '--format', 'json'];
-        if (period) { args.push('-p', period); }
-        return args;
-    },
 
     /** Refresh rate for dashboard (seconds) */
     dashboardRefresh: (seconds: number): string[] => ['--refresh', String(seconds)],

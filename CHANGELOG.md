@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: Codeburn with codeburn 0.9
+
+Cost Report, Model Breakdown, Export and the `/codeburn` chat answers showed $0 or errors with codeburn 0.9: they now read its current JSON (and still the 0.8 one). Cost Report gets today, 7 and 30 days from one run, and `week` replaces the `7days` period codeburn rejects. Export writes outside the workspace and opens the file. Codeburn runs get 5 minutes instead of 15 to 90 seconds, so the status bar and chat finish on a long history. The provider comparison adds up every model, not just the top one. Removed a call to a Codeburn command that never existed.
+
 ### Feature: Trustworthy traces
 
 - **CI records runs.** `aac import-results` writes JUnit results into the test-case files.

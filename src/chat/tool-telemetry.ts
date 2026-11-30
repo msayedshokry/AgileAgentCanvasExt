@@ -1,4 +1,3 @@
-import * as vscode from 'vscode';
 import { createLogger } from '../utils/logger';
 
 const logger = createLogger('tool-telemetry');
@@ -17,8 +16,6 @@ export class ToolTelemetry {
     private calls: ToolCall[] = [];
     private maxBuffer = 1000;
     private persistenceDir: string | null = null;
-    private codeburnBuffer: ToolCall[] = [];
-    private codeburnFlushTimer: NodeJS.Timeout | null = null;
 
     setPersistenceDir(dir: string) {
         this.persistenceDir = dir;
@@ -38,28 +35,12 @@ export class ToolTelemetry {
         }
     }
 
-    private queueCodeburn(call: ToolCall) {
-        this.codeburnBuffer.push(call);
-        if (this.codeburnFlushTimer) return;
-        this.codeburnFlushTimer = setTimeout(() => this.flushCodeburn(), 5000);
-    }
-
-    private flushCodeburn() {
-        this.codeburnFlushTimer = null;
-        const buffer = this.codeburnBuffer;
-        this.codeburnBuffer = [];
-        for (const call of buffer) {
-            this.emitToCodeburn(call);
-        }
-    }
-
     record(call: ToolCall) {
         this.calls.push(call);
         if (this.calls.length > this.maxBuffer) {
             this.calls.shift();
         }
         this.persistToDisk(call);
-        this.queueCodeburn(call);
     }
 
     getStats(periodMs = 7 * 24 * 60 * 60 * 1000) {
@@ -79,18 +60,6 @@ export class ToolTelemetry {
                 byTool[call.tool].count;
         }
         return { totalCalls: recent.length, byTool };
-    }
-
-    private emitToCodeburn(call: ToolCall) {
-        const config = vscode.workspace.getConfiguration('agileagentcanvas');
-        if (config.get<boolean>('codeburn.enabled')) {
-            Promise.resolve(
-                vscode.commands.executeCommand('agileagentcanvas.codeburn.recordEvent', {
-                    type: 'tool-call',
-                    ...call,
-                })
-            ).catch((err: unknown) => logger.debug(`[tool-telemetry] Codeburn emit failed: ${err instanceof Error ? err.message : String(err)}`));
-        }
     }
 }
 
