@@ -3,7 +3,7 @@
  * needs attention and its epics. Long lists show the first few and expand.
  */
 import type { Artifact } from '../../types';
-import type { ProjectHome } from './thread-model';
+import { nextUpRoles, type HomeFilter, type ProjectHome } from './thread-model';
 import { act, Bar, Expandable, RefButton } from './thread-parts';
 
 const NEXT_LIMIT = 3;
@@ -41,8 +41,38 @@ function Activity({ h, artifacts, agentStatuses, onSelect }: {
   );
 }
 
-export function ThreadHome({ h, onSelect, artifacts = [], agentStatuses }: {
+/** Narrow the page to one epic and / or one role. */
+function Filters({ artifacts, filter, onFilter }: { artifacts: Artifact[]; filter: HomeFilter; onFilter: (f: HomeFilter) => void }) {
+  const epics = artifacts.filter(a => a.type === 'epic');
+  const roles = nextUpRoles(artifacts);
+  if (epics.length < 2 && roles.length < 2) return null;
+  return (
+    <div className="thread-filters" role="group" aria-label="Filter the project page">
+      {epics.length > 1 && (
+        <label>
+          <span className="thread-muted">Epic</span>
+          <select value={filter.epic ?? ''} onChange={e => onFilter({ ...filter, epic: e.target.value || undefined })}>
+            <option value="">All epics</option>
+            {epics.map(e => <option key={e.id} value={e.id}>{e.id} — {e.title}</option>)}
+          </select>
+        </label>
+      )}
+      {roles.length > 1 && (
+        <label>
+          <span className="thread-muted">Next steps for</span>
+          <select value={filter.role ?? ''} onChange={e => onFilter({ ...filter, role: e.target.value || undefined })}>
+            <option value="">Every role</option>
+            {roles.map(r => <option key={r} value={r}>{r}</option>)}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
+export function ThreadHome({ h, onSelect, artifacts = [], agentStatuses, filter = {}, onFilter }: {
   h: ProjectHome; onSelect: (id: string) => void; artifacts?: Artifact[]; agentStatuses?: ReadonlyMap<string, string>;
+  filter?: HomeFilter; onFilter?: (f: HomeFilter) => void;
 }) {
   return (
     <article className="thread-page" aria-label="Project overview">
@@ -58,6 +88,8 @@ export function ThreadHome({ h, onSelect, artifacts = [], agentStatuses }: {
           <span className={h.counts.blocked ? 'is-blocked' : undefined}><b>{h.counts.blocked}</b> blocked</span>
         </p>
       </header>
+
+      {onFilter && <Filters artifacts={artifacts} filter={filter} onFilter={onFilter} />}
 
       <div className="thread-columns">
         <section className="thread-list">

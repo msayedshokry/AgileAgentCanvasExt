@@ -57,10 +57,11 @@ The **Thread** tab (next to Plan and Agents) tells one card's story on a single 
 
 - **Where it sits and why:** its path from the brief, its description, and what it's made of, depends on, blocks and traces to. Click any name to follow the thread there; **Back** returns.
 - **Proof:** acceptance criteria verified, tests (failing, flaky and stale ones named, each test case with its last runs), code files and commits, UX coverage and the Definition of Done.
-- **Act in place:** change the status; tick criteria, tasks and Definition of Done items; add or remove dependencies and requirements; add a story or test case; **Fix** a validation gap or **Draft test** for an untested criterion; **Start** the next step and watch the agent run live.
-- **With no card selected** it shows the project: next steps, what needs attention, recent activity and epics with progress.
+- **Act in place:** change the status; tick criteria, tasks and Definition of Done items; add or remove dependencies and requirement links on stories, epics and requirements; add a story or test case; **Fix** a validation gap or **Draft test** for an untested criterion; **Start** the next step and watch the agent run live, with its questions and last note.
+- **Share:** **Copy as Markdown** for a pull request or ticket, or **Export image**.
+- **With no card selected** it shows the project: next steps, what needs attention, recent activity and epics with progress, narrowed to one epic or role if you like.
 
-Open it from the tab, with **Show Thread** in the sidebar tree, Next Up and a card's page, from any card's hover actions, or press `G` with a card selected.
+Open it from the tab, with **Show Thread** in the sidebar tree, Next Up and a card's page (it uses the sidebar canvas when that is open), from any card's hover actions, or press `G` with a card selected.
 
 ![Canvas cards for the product brief, vision, PRD, risks and requirements, with the Next Up view in the sidebar](images/canvas-cards.png)
 

@@ -3,6 +3,7 @@ import { useEvent } from './agentic-kanban/useEvent';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Canvas } from './components/Canvas';
 import { ThreadView } from './components/thread/ThreadView';
+import { attentionByCard, type ThreadAttention } from './components/thread/thread-attention';
 import type { LayoutMode } from './components/Canvas';
 import { AICursor } from './components/AICursor';
 import { Toolbar } from './components/Toolbar';
@@ -136,6 +137,8 @@ function App() {
   // Live agent activity for the header's Agents tab (the board may not be mounted).
   const [agentStatuses, setAgentStatuses] = useState<ReadonlyMap<string, string>>(new Map());
   const [needsYouCount, setNeedsYouCount] = useState<number>(0);
+  // What waits on the user, per card (questions, approvals, stopped runs), for the Thread.
+  const [attention, setAttention] = useState<ReadonlyMap<string, ThreadAttention>>(new Map());
   const runningCount = useMemo(
     () => [...agentStatuses.values()].filter((s) => s === 'running' || s === 'queued').length,
     [agentStatuses],
@@ -456,7 +459,10 @@ function App() {
         }
         break;
       case 'kanban:inbox':
-        if (Array.isArray(message.items)) setNeedsYouCount(message.items.length);
+        if (Array.isArray(message.items)) {
+          setNeedsYouCount(message.items.length);
+          setAttention(attentionByCard(message.items));
+        }
         break;
       case 'kanban:focusCard':
         // "Needs you" from the status bar: the card lives on the Agents board.
@@ -1443,6 +1449,7 @@ function App() {
                   onOpenDetail={handleOpenDetailPanel}
                   onUpdate={handleArtifactUpdate}
                   agentStatuses={agentStatuses}
+                  attention={attention}
                   onOpenSearch={handleOpenSearch}
                 />
               </ErrorBoundary>

@@ -1,6 +1,7 @@
 // ─── Fields the canvas adds to a card that the artifact must not store ──────
-// The canvas builds a story card's metadata from the story plus a few
-// computed fields (its epic's title, the test cases that cover it).
+// The canvas builds a card's metadata from the artifact plus a few computed
+// fields: a story's epic title and covering test cases; an epic's story
+// roll-ups and the canvas geometry of its sub-groups.
 // The card page and the Thread send that metadata back on save; without this
 // filter the computed fields were written into the story's JSON file.
 
@@ -8,6 +9,7 @@ import type { ArtifactChanges } from './reducer-types';
 
 const CARD_ONLY: Readonly<Record<string, readonly string[]>> = {
   story: ['epicTitle', 'testCases'],
+  epic: ['totalStoryPoints', 'doneStoryCount', 'totalStoryCount', 'subGroups'],
 };
 
 /** `changes` without the card-only metadata fields of its type (a new object; unchanged when there are none). */

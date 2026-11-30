@@ -24,6 +24,8 @@ export interface CardTests {
   total: number;
   /** The failing test cases (first few), for the thread view. */
   failing?: { id: string; title: string }[];
+  /** The covering test cases themselves (first few), for the thread's list. */
+  cases?: CardTestCase[];
   /** Covering test cases whose recent runs flip between pass and fail. */
   flaky?: string[];
   /** Covering test cases that passed before the code last changed. */
@@ -39,6 +41,24 @@ export interface CardSignalExtras {
 }
 
 const MAX_FAILING_LISTED = 5;
+const MAX_CASES_LISTED = 20;
+
+export interface CardTestCase {
+  id: string; title: string; status: string;
+  /** Last recorded runs, oldest first. */
+  runs: ('passed' | 'failed')[];
+  /** Requirement / criterion ids it names. */
+  covers: string[];
+}
+
+function caseOf(tc: { id: string; title?: string; status?: string; relatedRequirements?: string[]; runHistory?: { status?: string }[] }): CardTestCase {
+  const runs = (Array.isArray(tc.runHistory) ? tc.runHistory : [])
+    .map(r => r?.status).filter((s): s is 'passed' | 'failed' => s === 'passed' || s === 'failed');
+  return {
+    id: tc.id, title: tc.title ?? '', status: tc.status ?? 'draft', runs,
+    covers: Array.isArray(tc.relatedRequirements) ? tc.relatedRequirements.filter(r => typeof r === 'string') : [],
+  };
+}
 export interface CardNextUp { rank: number; step: string; role: string }
 
 export interface CardSignals {
@@ -64,9 +84,14 @@ type CardLike = { id: string; type: string };
 /** Test cases → the stories, epics and requirements they cover. */
 function testsByTarget(index: ProjectIndex): Map<string, CardTests> {
   const out = new Map<string, CardTests>();
+  const seen = new Set<string>();
   for (const edge of index.edges) {
     const tc = index.testCases.get(edge.from);
     if (!tc) continue;
+    // Two edges from the same test case to the same card count once.
+    const key = `${edge.to} ${tc.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     const t = out.get(edge.to) ?? { passed: 0, failed: 0, total: 0 };
     const failed = testFailed(tc);
     const failing = failed && (t.failing?.length ?? 0) < MAX_FAILING_LISTED
@@ -77,6 +102,7 @@ function testsByTarget(index: ProjectIndex): Map<string, CardTests> {
       failed: t.failed + (failed ? 1 : 0),
       total: t.total + 1,
       ...(failing ? { failing } : {}),
+      cases: (t.cases?.length ?? 0) < MAX_CASES_LISTED ? [...(t.cases ?? []), caseOf(tc)] : t.cases,
     });
   }
   return out;

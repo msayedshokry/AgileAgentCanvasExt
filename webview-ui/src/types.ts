@@ -1392,6 +1392,8 @@ export interface Artifact {
   tests?: {
     passed: number; failed: number; total: number;
     failing?: { id: string; title: string }[];
+    /** The covering test cases (first few): status, last runs (oldest first), ids they name. */
+    cases?: { id: string; title: string; status: string; runs: ('passed' | 'failed')[]; covers: string[] }[];
     /** Covering test cases whose recent runs flip between pass and fail. */
     flaky?: string[];
     /** Covering test cases that passed before the code last changed. */

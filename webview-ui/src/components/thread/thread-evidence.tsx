@@ -17,7 +17,8 @@ function RunStrip({ runs }: { runs: ThreadTestCase['runs'] }) {
 }
 
 function TestCases({ t }: { t: CardThread }) {
-  if (t.card.type !== 'story') return null;
+  const isStory = t.card.type === 'story';
+  if (!isStory && t.testCases.length === 0) return null;
   return (
     <section className="thread-list">
       <h3 className="thread-kicker">Test cases</h3>
@@ -39,7 +40,7 @@ function TestCases({ t }: { t: CardThread }) {
           </li>
         ))}
       </ul>
-      <button type="button" className="thread-more" onClick={() => addChild('test-case', t.card.id)}>+ Add test case</button>
+      {isStory && <button type="button" className="thread-more" onClick={() => addChild('test-case', t.card.id)}>+ Add test case</button>}
     </section>
   );
 }

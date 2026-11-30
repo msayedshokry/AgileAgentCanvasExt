@@ -36,8 +36,10 @@ describe('attachCardSignals', () => {
 
   it('rolls up test results onto the cards the test cases cover', () => {
     const out = byId(attachCardSignals(cards, index, {}, []));
-    expect(out.get('S-1.1')!.tests).toEqual({ passed: 1, failed: 1, total: 2, failing: [{ id: 'TC-2', title: 'Order bad card' }] });
-    expect(out.get('FR-2')!.tests).toEqual({ passed: 0, failed: 0, total: 1 });
+    expect(out.get('S-1.1')!.tests).toMatchObject({ passed: 1, failed: 1, total: 2, failing: [{ id: 'TC-2', title: 'Order bad card' }] });
+    expect(out.get('S-1.1')!.tests!.cases!.map(c => [c.id, c.status])).toEqual([['TC-1', 'passed'], ['TC-2', 'failed']]);
+    expect(out.get('FR-2')!.tests).toMatchObject({ passed: 0, failed: 0, total: 1 });
+    expect(out.get('FR-2')!.tests!.cases).toEqual([{ id: 'TC-3', title: 'Pay', status: 'draft', runs: [], covers: ['FR-2'] }]);
     expect(out.get('S-1.2')!.tests).toBeUndefined();
   });
 

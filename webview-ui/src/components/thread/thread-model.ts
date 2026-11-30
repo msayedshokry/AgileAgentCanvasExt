@@ -45,8 +45,6 @@ export interface ThreadTestCase {
   runs: ('passed' | 'failed')[]; covers: string[]; flaky: boolean; stale: boolean;
 }
 export interface ThreadNote { author: string; text: string; at: string }
-/** A story's own relation lists, which the thread can edit (ids as stored). */
-export interface ThreadEditable { blockedBy: string[]; requirementRefs: string[] }
 
 export interface CardThread {
   card: ThreadRef;
@@ -79,7 +77,6 @@ export interface CardThread {
   /** The latest notes agents left on the card, newest first. */
   notes: ThreadNote[];
   commits: NonNullable<Artifact['recentCommits']>;
-  editable?: ThreadEditable;
 }
 
 const MAX_NOTES = 3;
@@ -88,6 +85,14 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 
 function testCasesOf(meta: Record<string, unknown>, criteria: readonly ThreadCriterion[], tests: Artifact['tests']): ThreadTestCase[] {
   const acIds = new Set(criteria.map(c => c.id));
+  // The extension's list covers every test case linked to the card (by story, criterion or requirement).
+  if (tests?.cases) {
+    return tests.cases.map(tc => ({
+      id: tc.id, title: tc.title, status: tc.status, runs: tc.runs,
+      covers: acIds.size ? tc.covers.filter(r => acIds.has(r)) : tc.covers,
+      flaky: !!tests.flaky?.includes(tc.id), stale: !!tests.stale?.includes(tc.id),
+    }));
+  }
   const list = Array.isArray(meta.testCases) ? meta.testCases as Record<string, unknown>[] : [];
   return list.filter(tc => tc && str(tc.id)).map(tc => {
     const id = str(tc.id);
@@ -105,13 +110,6 @@ function notesOf(meta: Record<string, unknown>): ThreadNote[] {
   const list = Array.isArray(meta.agentNotes) ? meta.agentNotes as Record<string, unknown>[] : [];
   return list.filter(n => n && str(n.text)).slice(-MAX_NOTES).reverse()
     .map(n => ({ author: str(n.author) || 'Agent', text: str(n.text), at: str(n.at) }));
-}
-
-function editableOf(meta: Record<string, unknown>): ThreadEditable {
-  const deps = (meta.dependencies && typeof meta.dependencies === 'object' ? meta.dependencies : {}) as { blockedBy?: unknown };
-  const blockedBy = (Array.isArray(deps.blockedBy) ? deps.blockedBy : [])
-    .map(d => (typeof d === 'string' ? d : str((d as { storyId?: unknown } | null)?.storyId))).filter(Boolean);
-  return { blockedBy, requirementRefs: strings(meta.requirementRefs) };
 }
 
 const WHY_MAX = 220;
@@ -204,15 +202,14 @@ export function buildThread(artifacts: readonly Artifact[], id: string): CardThr
   };
 }
 
-function storyExtras(card: Artifact): Pick<CardThread, 'testCases' | 'notes' | 'commits' | 'editable'> {
-  if (card.type !== 'story') return { testCases: [], notes: [], commits: [] };
+function storyExtras(card: Artifact): Pick<CardThread, 'testCases' | 'notes' | 'commits'> {
+  if (card.type !== 'story') return { testCases: testCasesOf({}, [], card.tests), notes: [], commits: [] };
   const meta = (card.metadata ?? {}) as Record<string, unknown>;
   const criteria = criteriaOf(meta as StoryMetadata, card.untestedAcs ?? []);
   return {
     testCases: testCasesOf(meta, criteria, card.tests),
     notes: notesOf(meta),
     commits: card.recentCommits ?? [],
-    editable: editableOf(meta),
   };
 }
 
@@ -231,6 +228,43 @@ export interface ProjectHome {
 
 const HOME_ACTIVITY = 8;
 
+
+export interface HomeFilter {
+  /** Only this epic and the cards under it. */
+  epic?: string;
+  /** Only next steps for this role. */
+  role?: string;
+}
+
+/** The card and everything under it (parent links), cycle-safe. */
+export function subtree(artifacts: readonly Artifact[], rootId: string): Artifact[] {
+  const keep = new Set([rootId]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const a of artifacts) {
+      if (a.parentId && keep.has(a.parentId) && !keep.has(a.id)) { keep.add(a.id); grew = true; }
+    }
+  }
+  return artifacts.filter(a => keep.has(a.id));
+}
+
+/** The roles that have a next step, for the role filter. */
+export function nextUpRoles(artifacts: readonly Artifact[]): string[] {
+  return [...new Set(artifacts.flatMap(a => (a.nextUp ? [a.nextUp.role] : [])))].sort();
+}
+
+/** The project home, optionally narrowed to one epic and / or one role. The title stays the project's. */
+export function buildFilteredHome(artifacts: readonly Artifact[], filter: HomeFilter): ProjectHome {
+  const whole = buildHome(artifacts);
+  const scoped = filter.epic ? subtree(artifacts, filter.epic) : artifacts;
+  const home = filter.epic ? buildHome(scoped) : whole;
+  return {
+    ...home,
+    title: whole.title,
+    why: whole.why,
+    nextUp: filter.role ? home.nextUp.filter(n => n.nextUp.role === filter.role) : home.nextUp,
+  };
+}
 
 export function buildHome(artifacts: readonly Artifact[]): ProjectHome {
   const anchor = artifacts.find(a => a.type === 'vision') ?? artifacts.find(a => a.type === 'prd')

@@ -13,9 +13,10 @@
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Artifact } from '../../types';
-import { buildHome, buildThread } from './thread-model';
+import { buildFilteredHome, buildThread, type HomeFilter } from './thread-model';
 import { ThreadCard } from './ThreadCard';
 import { ThreadHome } from './ThreadHome';
+import type { ThreadAttention } from './thread-attention';
 import { act } from './thread-parts';
 import { vscode } from '../../vscodeApi';
 import './thread.css';
@@ -28,6 +29,8 @@ interface ThreadViewProps {
   onUpdate?: (id: string, updates: Partial<Artifact>) => void;
   /** Live agent run status by card id. */
   agentStatuses?: ReadonlyMap<string, string>;
+  /** What waits on you, by card (board inbox). */
+  attention?: ReadonlyMap<string, ThreadAttention>;
   /** `/`: find a card to follow. */
   onOpenSearch?: () => void;
 }
@@ -79,9 +82,10 @@ function moveFocus(root: HTMLElement, step: 1 | -1) {
   items[next].focus();
 }
 
-export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUpdate, agentStatuses, onOpenSearch }: ThreadViewProps) {
+export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUpdate, agentStatuses, attention, onOpenSearch }: ThreadViewProps) {
   const thread = useMemo(() => (selectedId ? buildThread(artifacts, selectedId) : null), [artifacts, selectedId]);
-  const home = useMemo(() => (thread ? null : buildHome(artifacts)), [thread, artifacts]);
+  const [filter, setFilter] = useState<HomeFilter>({});
+  const home = useMemo(() => (thread ? null : buildFilteredHome(artifacts, filter)), [thread, artifacts, filter]);
   const artifact = thread ? artifacts.find(a => a.id === thread.card.id) : undefined;
   const { canGoBack, back } = useHistory(selectedId, onSelect);
   const root = useRef<HTMLDivElement>(null);
@@ -107,9 +111,10 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
   return (
     <div className="thread-view" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       {thread && artifact
-        ? <ThreadCard t={thread} artifact={artifact} artifacts={artifacts} agentStatus={agentStatuses?.get(thread.card.id)}
+        ? <ThreadCard t={thread} artifact={artifact} artifacts={artifacts} agentStatus={agentStatuses?.get(thread.card.id)} attention={attention?.get(thread.card.id)}
             canGoBack={canGoBack} onBack={back} onSelect={onSelect} onOpenDetail={onOpenDetail} onUpdate={onUpdate} />
-        : home && <ThreadHome h={home} onSelect={id => onSelect(id)} artifacts={artifacts} agentStatuses={agentStatuses} />}
+        : home && <ThreadHome h={home} onSelect={id => onSelect(id)} artifacts={artifacts} agentStatuses={agentStatuses}
+            filter={filter} onFilter={setFilter} />}
       <p className="thread-keys" aria-hidden="true">
         <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>⌫</kbd> back · <kbd>S</kbd> start · <kbd>O</kbd> open card · <kbd>Esc</kbd> project · <kbd>/</kbd> find a card
       </p>

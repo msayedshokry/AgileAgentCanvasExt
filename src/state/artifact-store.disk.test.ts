@@ -247,6 +247,15 @@ describe('ArtifactStore saving a loaded project', { timeout: 30_000 }, () => {
     expect(saved.storyPoints).toBe(5);
   });
 
+  it('does not store an epic card’s roll-ups, but saves its dependencies', async () => {
+    const epic = store.getEpics()[0];
+    const metadata = { totalStoryCount: 9, doneStoryCount: 1, subGroups: { stories: { x: 1 } }, dependencies: ['EPIC-9'] };
+    await store.updateArtifact('epic', epic.id, { metadata } as never);
+    const saved = store.findArtifactById(epic.id)?.artifact as Record<string, unknown>;
+    expect(Object.keys(saved).filter(k => ['totalStoryCount', 'doneStoryCount', 'subGroups'].includes(k))).toEqual([]);
+    expect(saved.dependencies).toEqual(['EPIC-9']);
+  });
+
   it('leaves loaded stories valid against the story schema, notes and all', async () => {
     schemaValidator.init(path.resolve(__dirname, '../../resources/_aac'));
     expect(schemaValidator.isInitialized()).toBe(true);

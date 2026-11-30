@@ -3,7 +3,8 @@
  * "Traces to" (requirementRefs) entries can be removed and added in place;
  * epics and stories can get a new child (story, test case).
  */
-import type { Artifact, StoryMetadata } from '../../types';
+import type { Artifact } from '../../types';
+import { linkEditors, type LinkEditor } from './thread-links';
 import { Icon } from '../Icon';
 import { vscode } from '../../vscodeApi';
 import type { CardThread, ThreadRef } from './thread-model';
@@ -68,11 +69,12 @@ export function Relations({ t, artifact, artifacts, onSelect, onUpdate }: {
   t: CardThread; artifact: Artifact; artifacts: Artifact[];
   onSelect: (id: string) => void; onUpdate?: (id: string, updates: Partial<Artifact>) => void;
 }) {
-  const meta = (artifact.metadata ?? {}) as StoryMetadata & { dependencies?: Record<string, unknown>; requirementRefs?: string[] };
-  const edit = t.editable && onUpdate;
-  // Only the changed field (the card's metadata also carries computed fields).
-  const setBlockedBy = (next: string[]) => onUpdate?.(artifact.id, { metadata: { dependencies: { ...(meta.dependencies ?? {}), blockedBy: next } } as Artifact['metadata'] });
-  const setRefs = (next: string[]) => onUpdate?.(artifact.id, { metadata: { requirementRefs: next } as Artifact['metadata'] });
+  const editors = onUpdate ? linkEditors(artifact, artifacts) : {};
+  const apply = (editor?: LinkEditor) => editor && ((next: string[]) => editor.save(next).forEach(u => onUpdate!(u.id, u.updates)));
+  const list = (title: string, refs: ThreadRef[], editor?: LinkEditor) => (
+    <EditableRefList title={title} refs={refs} removable={editor?.ids ?? []} candidates={editor?.candidates ?? []}
+      addLabel={editor?.addLabel ?? ''} onSelect={onSelect} onChange={apply(editor)} />
+  );
   const child = CHILD_OF[artifact.type];
   return (
     <>
@@ -87,14 +89,10 @@ export function Relations({ t, artifact, artifacts, onSelect, onUpdate }: {
           )}
         </section>
       )}
-      <EditableRefList title="Depends on" refs={t.dependsOn} removable={t.editable?.blockedBy ?? []}
-        candidates={artifacts.filter(a => a.type === 'story' && a.id !== artifact.id)} addLabel="Add a story it depends on"
-        onSelect={onSelect} onChange={edit ? setBlockedBy : undefined} />
-      <EditableRefList title="Blocks" refs={t.blocks} removable={[]} candidates={[]} addLabel="" onSelect={onSelect} />
-      <EditableRefList title="Traces to" refs={t.tracesTo} removable={t.editable?.requirementRefs ?? []}
-        candidates={artifacts.filter(a => a.type === 'requirement')} addLabel="Add a requirement it implements"
-        onSelect={onSelect} onChange={edit ? setRefs : undefined} />
-      <EditableRefList title="Traced by" refs={t.tracedBy} removable={[]} candidates={[]} addLabel="" onSelect={onSelect} />
+      {list('Depends on', t.dependsOn, editors.dependsOn)}
+      {list('Blocks', t.blocks)}
+      {list('Traces to', t.tracesTo, editors.tracesTo)}
+      {list('Traced by', t.tracedBy, editors.tracedBy)}
     </>
   );
 }

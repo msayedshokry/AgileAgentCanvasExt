@@ -142,6 +142,14 @@ export async function handleCommonWebviewMessage(
             return true;
         }
 
+        case 'copyText': {
+            // Thread view: "Copy as Markdown".
+            if (typeof message.text !== 'string' || !message.text) return true;
+            await vscode.env.clipboard.writeText(message.text.slice(0, 200_000));
+            void vscode.window.showInformationMessage(typeof message.label === 'string' && message.label ? message.label : 'Copied.');
+            return true;
+        }
+
         case 'applyCardFix': {
             // Thread view: a gap's one-click fix (or a draft test for a criterion).
             const { applyCardFix } = await import('../validation/quick-fixes.js');

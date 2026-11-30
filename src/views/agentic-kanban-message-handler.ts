@@ -288,11 +288,14 @@ export async function handleAgenticKanbanMessage(
     }
 
     case 'kanban:setDodConfirmed': {
+      let failed = false;
       const saved = await setDodConfirmed(store, message.artifactId, message.id, message.checked).catch((err: unknown) => {
+        failed = true;
         void vscode.window.showErrorMessage(`Could not save the Definition of Done: ${errMsg(err)}`);
         return false;
       });
-      // Not saved: send the board the artifacts as stored, so the checkbox shows the truth again.
+      // Not saved: say so (once), and send the artifacts as stored so the checkbox shows the truth again.
+      if (!saved && !failed) void vscode.window.showWarningMessage(`The Definition of Done item for ${String(message.artifactId)} was not saved: the card or the item no longer exists.`);
       if (!saved && webview) {
         webview.postMessage({ type: 'updateArtifacts', artifacts: buildArtifacts(store, vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath, visualPlanService.list()) });
       }

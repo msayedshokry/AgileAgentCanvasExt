@@ -363,6 +363,12 @@ export function activate(context: vscode.ExtensionContext) {
                 id = (await vscode.window.showInputBox({ prompt: 'Show the thread of which card?', placeHolder: 'S-1.2, EPIC-1, FR-3…' }))?.trim() || null;
             }
             if (!id) return;
+            // Working in the sidebar canvas: show it there rather than open a second canvas.
+            const sidebar = sidebarCanvasProvider.current;
+            if (sidebar?.isVisible()) {
+                sidebar.postMessage({ type: 'showThread', id });
+                if (openCanvasPanels.length === 0) return;
+            }
             if (openCanvasPanels.length === 0) {
                 // Shown when the new panel's React app says it is ready.
                 pendingThreadId = id;

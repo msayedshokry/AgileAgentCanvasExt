@@ -1012,6 +1012,7 @@ export function buildArtifacts(store: ArtifactStore, workspaceRoot?: string, pla
                     acceptanceSummary: epic.acceptanceSummary,
                     effortEstimate: epic.effortEstimate,
                     epicDependencies: epic.epicDependencies,
+                    dependencies: epic.dependencies,
                     implementationNotes: epic.implementationNotes,
                     technicalSummary: epic.technicalSummary,
                     // Requirements links

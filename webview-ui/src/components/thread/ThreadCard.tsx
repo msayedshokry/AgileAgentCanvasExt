@@ -4,7 +4,7 @@
  * a live agent run and the next step.
  */
 import type React from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Artifact, ArtifactStatus, StoryMetadata } from '../../types';
 import { ARTIFACT_STATUS_OPTIONS } from '../../types';
 import { Icon, ARTIFACT_TYPE_ICON } from '../Icon';
@@ -14,6 +14,9 @@ import type { CardThread } from './thread-model';
 import { act, Checklist, KIND_LABEL, Tile } from './thread-parts';
 import { Relations } from './thread-relations';
 import { Evidence } from './thread-evidence';
+import { threadMarkdown } from './thread-export';
+import type { ThreadAttention } from './thread-attention';
+import html2canvas from 'html2canvas';
 
 export interface ThreadCardProps {
   t: CardThread;
@@ -21,6 +24,8 @@ export interface ThreadCardProps {
   /** Every card, for adding dependencies and trace links. */
   artifacts: Artifact[];
   agentStatus?: string;
+  /** What waits on you for this card (board inbox). */
+  attention?: ThreadAttention;
   canGoBack: boolean;
   onBack: () => void;
   onSelect: (id: string | null) => void;
@@ -89,8 +94,13 @@ function Checklists({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'arti
   const setTask = (key: string, checked: boolean) => saveMeta({
     tasks: (meta.tasks ?? []).map((task, i) => (String(i) === key ? { ...task, status: checked ? 'done' : 'todo' } : task)),
   });
-  const setDod = (key: string, checked: boolean) =>
+  // Shown ticked at once; the extension's copy replaces it when it arrives (or reverts it if the save failed).
+  const [pendingDod, setPendingDod] = useState<ReadonlyMap<string, boolean>>(new Map());
+  useEffect(() => setPendingDod(new Map()), [t.dod]);
+  const setDod = (key: string, checked: boolean) => {
+    setPendingDod(prev => new Map(prev).set(key, checked));
     vscode.postMessage({ type: 'kanban:setDodConfirmed', artifactId: artifact.id, id: key, checked });
+  };
   const untested = t.criteria.filter(c => c.untested).length;
   return (
     <>
@@ -107,9 +117,26 @@ function Checklists({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'arti
       <Checklist title="Tasks" onToggle={setTask}
         items={t.taskList.map(task => ({ key: String(task.index), label: task.id, detail: task.text, checked: task.done }))} />
       <Checklist title="Definition of Done" onToggle={setDod}
-        items={(t.dod ?? []).map(d => ({ key: d.id, detail: d.item, checked: d.confirmed, badge: d.required ? undefined : 'optional' }))} />
+        items={(t.dod ?? []).map(d => ({ key: d.id, detail: d.item, checked: pendingDod.get(d.id) ?? d.confirmed, badge: d.required ? undefined : 'optional' }))} />
     </>
   );
+}
+
+function copyThread(t: CardThread) {
+  vscode.postMessage({ type: 'copyText', text: threadMarkdown(t), label: `Copied the thread of ${t.card.id} as Markdown.` });
+}
+
+/** The page as a PNG, saved by the extension like a canvas screenshot. */
+async function exportImage(from: HTMLElement) {
+  const page = from.closest('.thread-page') as HTMLElement | null;
+  if (!page) return;
+  const bg = getComputedStyle(document.body).getPropertyValue('--vscode-editor-background').trim() || '#1e1e1e';
+  try {
+    const canvas = await html2canvas(page, { backgroundColor: bg, scale: 2, logging: false });
+    vscode.postMessage({ type: 'canvasScreenshot', dataUrl: canvas.toDataURL('image/png', 1.0), format: 'png' });
+  } catch (err) {
+    vscode.postMessage({ type: 'canvasScreenshotError', message: `Could not capture the thread: ${err instanceof Error ? err.message : String(err)}` });
+  }
 }
 
 function applyFix(id: string, fix: CardThread['fixes'][number]) {
@@ -189,18 +216,31 @@ function Header({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'artifact
   );
 }
 
-function RunBanner({ id, status }: { id: string; status?: string }) {
-  const terminal = status === 'running';
-  if (!status || status === 'idle' || !RUN_LABEL[status]) return null;
+/**
+ * The card's agent run: live state, what waits on you (questions, approval,
+ * a stopped run) and, once it ended, the latest note it left.
+ */
+function RunBanner({ id, status, attention, lastNote }: { id: string; status?: string; attention?: ThreadAttention; lastNote?: CardThread['notes'][number] }) {
+  const known = !!status && status !== 'idle' && !!RUN_LABEL[status];
+  if (!known && !attention) return null;
   const live = status === 'running' || status === 'queued';
+  const ended = status === 'completed' || status === 'failed' || status === 'interrupted';
   return (
-    <div className={`thread-run is-${status}`} role="status">
-      <span className={`thread-run-dot${live ? ' is-live' : ''}`} aria-hidden="true" />
-      <span>{RUN_LABEL[status]}</span>
-      {terminal && (
-        <button type="button" className="thread-btn is-small" onClick={() => vscode.postMessage({ type: 'kanban:jumpToTerminal', artifactId: id })}>Terminal</button>
+    <div className={`thread-run is-${attention ? 'needs-you' : status}`} role="status">
+      <div className="thread-run-row">
+        <span className={`thread-run-dot${live ? ' is-live' : ''}`} aria-hidden="true" />
+        <span className="thread-run-label">{attention ? attention.reason : RUN_LABEL[status!]}</span>
+        {status === 'running' && (
+          <button type="button" className="thread-btn is-small" onClick={() => vscode.postMessage({ type: 'kanban:jumpToTerminal', artifactId: id })}>Terminal</button>
+        )}
+        <button type="button" className="thread-btn is-small" onClick={() => act(id, 'board')}>{attention ? 'Answer on board' : 'See on board'}</button>
+      </div>
+      {attention && attention.details.length > 0 && (
+        <ul className="thread-run-details">{attention.details.map((d, i) => <li key={i}>{d}</li>)}</ul>
       )}
-      <button type="button" className="thread-btn is-small" onClick={() => act(id, 'board')}>See on board</button>
+      {!attention && ended && lastNote && (
+        <p className="thread-run-note"><span className="thread-log-who">{lastNote.author}{lastNote.at && <> · {lastNote.at}</>}</span>{lastNote.text}</p>
+      )}
     </div>
   );
 }
@@ -224,13 +264,13 @@ function Path({ t, canGoBack, onBack, onSelect }: Pick<ThreadCardProps, 't' | 'c
   );
 }
 
-export function ThreadCard({ t, artifact, artifacts, agentStatus, canGoBack, onBack, onSelect, onOpenDetail, onUpdate }: ThreadCardProps) {
+export function ThreadCard({ t, artifact, artifacts, agentStatus, attention, canGoBack, onBack, onSelect, onOpenDetail, onUpdate }: ThreadCardProps) {
   const select = (id: string) => onSelect(id);
   return (
     <article className="thread-page" aria-label={`Thread for ${t.card.id}`}>
       <Path t={t} canGoBack={canGoBack} onBack={onBack} onSelect={onSelect} />
       <Header t={t} artifact={artifact} onUpdate={onUpdate} />
-      <RunBanner id={t.card.id} status={agentStatus} />
+      <RunBanner id={t.card.id} status={agentStatus} attention={attention} lastNote={t.notes[0]} />
       <ProofTiles t={t} />
       <div className="thread-columns">
         <Checklists t={t} artifact={artifact} onUpdate={onUpdate} />
@@ -247,6 +287,8 @@ export function ThreadCard({ t, artifact, artifacts, agentStatus, canGoBack, onB
             : <span className="thread-muted">Nothing waiting on this card in Next Up.</span>}
         </p>
         <div className="thread-actions">
+          <button type="button" className="thread-btn" onClick={() => copyThread(t)} title="Copy this thread as Markdown, for a pull request or a ticket">Copy as Markdown</button>
+          <button type="button" className="thread-btn" onClick={e => void exportImage(e.currentTarget)} title="Save this thread as an image">Export image</button>
           <button type="button" className="thread-btn" onClick={() => onOpenDetail(t.card.id)} title="Open card (O)">Open card</button>
           {t.nextUp && (
             <button type="button" className="thread-btn is-primary" onClick={() => act(t.card.id, 'next-up')}

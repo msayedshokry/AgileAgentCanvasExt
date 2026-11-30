@@ -377,7 +377,6 @@ button.thread-tile:hover {
   border-radius: 10px;
   background: var(--paper-raised);
 }
-.thread-run > span:nth-child(2) { flex: 1; }
 .thread-run.is-failed { border-color: color-mix(in srgb, var(--danger) 55%, transparent); color: var(--danger); }
 .thread-run-dot {
   width: 8px;
@@ -527,4 +526,25 @@ button.thread-tile:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .thread-remove { transition: none; }
+}
+
+/* Run banner: a row, then questions or the run's last note */
+.thread-run { display: grid; gap: 6px; }
+.thread-run-row { display: flex; align-items: center; gap: 10px; }
+.thread-run-label { flex: 1; }
+.thread-run.is-needs-you { border-color: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 60%, transparent); }
+.thread-run.is-needs-you .thread-run-dot { background: var(--vscode-editorWarning-foreground, #cca700); }
+.thread-run-details { margin: 0 0 0 18px; padding: 0 0 0 14px; color: var(--ink-2); }
+.thread-run-note { margin: 0 0 0 18px; color: var(--ink-2); }
+
+/* Project page filters */
+.thread-filters { display: flex; flex-wrap: wrap; gap: 16px; margin-top: -12px; }
+.thread-filters label { display: inline-flex; align-items: center; gap: 8px; font-size: var(--text-small); }
+.thread-filters select {
+  padding: 2px 6px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  background: var(--vscode-dropdown-background, transparent);
+  color: var(--vscode-dropdown-foreground, var(--ink));
+  font: inherit;
 }

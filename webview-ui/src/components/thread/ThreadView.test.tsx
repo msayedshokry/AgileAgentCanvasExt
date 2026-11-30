@@ -116,9 +116,12 @@ describe('ThreadView — a card', () => {
 });
 
 /** Mirrors Canvas: selection lives outside the view. */
-function Live({ start = 'S-2', onUpdate = vi.fn(), statuses }: { start?: string | null; onUpdate?: (id: string, u: Partial<Artifact>) => void; statuses?: Map<string, string> }) {
+function Live({ start = 'S-2', onUpdate = vi.fn(), statuses, attention, cards = items }: {
+  start?: string | null; onUpdate?: (id: string, u: Partial<Artifact>) => void; statuses?: Map<string, string>;
+  attention?: Map<string, { kind: string; reason: string; details: string[] }>; cards?: Artifact[];
+}) {
   const [sel, setSel] = useState<string | null>(start);
-  return <ThreadView artifacts={items} selectedId={sel} onSelect={setSel} onOpenDetail={vi.fn()} onUpdate={onUpdate} agentStatuses={statuses} />;
+  return <ThreadView artifacts={cards} selectedId={sel} onSelect={setSel} onOpenDetail={vi.fn()} onUpdate={onUpdate} agentStatuses={statuses} attention={attention} />;
 }
 
 describe('ThreadView — working from the thread', () => {
@@ -260,5 +263,51 @@ describe('ThreadView — fixing and linking from the thread', () => {
     render(<Live />);
     fireEvent.click(screen.getByRole('button', { name: /^S-1s*Title S-1/ }));
     expect(setState).toHaveBeenLastCalledWith(expect.objectContaining({ threadHistory: ['S-2'] }));
+  });
+});
+
+describe('ThreadView — sharing, waiting and filtering', () => {
+  it('copies the thread as Markdown', () => {
+    render(<Live />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy as Markdown' }));
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'copyText', label: 'Copied the thread of S-2 as Markdown.', text: expect.stringContaining('## S-2: Title S-2'),
+    }));
+  });
+
+  it('ticks a Definition of Done item at once, before the extension answers', () => {
+    render(<Live />);
+    const box = screen.getByRole('checkbox', { name: /Code reviewed/ });
+    fireEvent.click(box);
+    expect(box).toBeChecked();
+  });
+
+  it('shows what an agent asks and sends you to the board to answer', () => {
+    render(<Live attention={new Map([['S-2', { kind: 'question', reason: 'Dev asks a question', details: ['8 or 12 columns?'] }]])} />);
+    const banner = screen.getByRole('status');
+    expect(banner).toHaveTextContent('Dev asks a question');
+    expect(banner).toHaveTextContent('8 or 12 columns?');
+    fireEvent.click(within(banner).getByRole('button', { name: 'Answer on board' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'board' });
+  });
+
+  it('shows the last note of a finished run', () => {
+    render(<Live statuses={new Map([['S-2', 'completed']])} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Used dnd-kit');
+  });
+
+  it('links a story to a requirement from the requirement', () => {
+    const onUpdate = vi.fn();
+    render(<Live start="FR-1" onUpdate={onUpdate} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Add a story that implements it' }), { target: { value: 'S-1' } });
+    expect(onUpdate).toHaveBeenLastCalledWith('S-1', { metadata: { requirementRefs: ['FR-1'] } });
+  });
+
+  it('filters the project page by epic', () => {
+    const cards = [...items, art('E-2', 'epic', 'vision'), art('S-9', 'story', 'E-2', { nextUp: { rank: 2, step: 'implement', role: 'developer' } })];
+    render(<Live start={null} cards={cards} />);
+    fireEvent.change(screen.getByRole('combobox', { name: /Epic/ }), { target: { value: 'E-2' } });
+    expect(screen.getByRole('button', { name: 'Start implement for S-9' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start fix for S-2' })).toBeNull();
   });
 });

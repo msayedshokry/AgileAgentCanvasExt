@@ -2,7 +2,7 @@
  * Tests for thread-model.ts — a card's thread and the project home.
  */
 import { describe, it, expect } from 'vitest';
-import { buildHome, buildThread, statusKind } from './thread-model';
+import { buildFilteredHome, buildHome, buildThread, nextUpRoles, statusKind, subtree } from './thread-model';
 import type { Artifact } from '../../types';
 
 function art(id: string, type: Artifact['type'], parentId?: string, extra: Partial<Artifact> = {}): Artifact {
@@ -131,5 +131,31 @@ describe('statusKind', () => {
   it('groups statuses', () => {
     expect(['done', 'verified', 'in-progress', 'blocked', 'draft', undefined].map(statusKind))
       .toEqual(['done', 'done', 'active', 'blocked', 'open', 'open']);
+  });
+});
+
+describe('project page filters', () => {
+  it('narrows to one epic and its cards, keeping the project title', () => {
+    expect(subtree(project(), 'E-1').map(a => a.id)).toEqual(['E-1', 'S-1', 'S-2']);
+    const h = buildFilteredHome(project(), { epic: 'E-2' });
+    expect(h.title).toBe('TaskFlow');
+    expect(h.epics.map(e => e.ref.id)).toEqual(['E-2']);
+    expect(h.nextUp).toEqual([]);
+    expect(h.counts).toEqual({ cards: 2, done: 0, blocked: 1 });
+  });
+
+  it('narrows next steps to one role', () => {
+    expect(nextUpRoles(project())).toEqual(['developer']);
+    expect(buildFilteredHome(project(), { role: 'tester' }).nextUp).toEqual([]);
+    expect(buildFilteredHome(project(), { role: 'developer' }).nextUp.map(n => n.ref.id)).toEqual(['S-2']);
+  });
+
+  it('lists the test cases the extension found for any card', () => {
+    const items = project().map(a => (a.id === 'FR-1'
+      ? { ...a, tests: { passed: 1, failed: 0, total: 1, cases: [{ id: 'TC-9', title: 'Boards', status: 'passed', runs: ['passed' as const], covers: ['FR-1'] }] } }
+      : a));
+    expect(buildThread(items, 'FR-1')!.testCases).toEqual([
+      { id: 'TC-9', title: 'Boards', status: 'passed', runs: ['passed'], covers: ['FR-1'], flaky: false, stale: false },
+    ]);
   });
 });
