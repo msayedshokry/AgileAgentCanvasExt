@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: graphify code communities and lookups
+
+The canvas Codebase lane, the community summary given to chat and the community pages were always empty: graphify 0.9 stores each node's community and name on the node itself, and its file as `source_file`, which the extension did not read. Communities now load from that, still from the older layout, and in half a second on a 39,000-node graph. Graph queries, paths and explanations now show the candidates for an ambiguous name and say when nothing matches, instead of "failed". Checked against graphify 0.9.121 to 0.9.124.
+
 ### Fixed: Codeburn with codeburn 0.9
 
 Cost Report, Model Breakdown, Export and the `/codeburn` chat answers showed $0 or errors with codeburn 0.9: they now read its current JSON (and still the 0.8 one). Cost Report gets today, 7 and 30 days from one run, and `week` replaces the `7days` period codeburn rejects. Export writes outside the workspace and opens the file. Codeburn runs get 5 minutes instead of 15 to 90 seconds, so the status bar and chat finish on a long history. The provider comparison adds up every model, not just the top one. Removed a call to a Codeburn command that never existed.

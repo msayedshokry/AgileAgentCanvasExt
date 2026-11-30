@@ -15,6 +15,27 @@ export interface GraphQueryResult {
     text: string;
 }
 
+/** graphify's exit codes for query, path and explain that still carry an answer on stdout. */
+const ANSWER_EXIT_CODES = new Set([
+    3, // the name is ambiguous: the candidates are listed
+    4, // no node matches
+]);
+
+/**
+ * A query/path/explain run as an answer. Exits 3 (ambiguous, with the
+ * candidates) and 4 (no match) are answers too, printed on stdout, not
+ * failures. Pure.
+ */
+export function toQueryResult(
+    run: { readonly success: boolean; readonly stdout: string; readonly stderr: string; readonly exitCode: number },
+    failure: string
+): GraphQueryResult {
+    if (run.success || (ANSWER_EXIT_CODES.has(run.exitCode) && run.stdout.trim())) {
+        return { success: true, text: run.stdout.trim() };
+    }
+    return { success: false, text: run.stderr.trim() || run.stdout.trim() || failure };
+}
+
 /**
  * Run a natural-language query against the graph.
  * Wraps: python -m graphify query "<question>" --graph graphify-out/graph.json --budget N
@@ -34,15 +55,7 @@ export async function graphQuery(
         GFY.query(question, GRAPH_JSON_REL, budget),
         { cwd: workspaceRoot, timeoutMs: 60_000 }
     );
-
-    if (!result.success) {
-        return {
-            success: false,
-            text: result.stderr || 'graphify query failed. Run "Bootstrap graphify" if no graph exists.'
-        };
-    }
-
-    return { success: true, text: result.stdout.trim() };
+    return toQueryResult(result, 'graphify query failed. Run "Bootstrap graphify" if no graph exists.');
 }
 
 /**
@@ -64,15 +77,7 @@ export async function graphPath(
         GFY.path(nodeA, nodeB, GRAPH_JSON_REL),
         { cwd: workspaceRoot, timeoutMs: 60_000 }
     );
-
-    if (!result.success) {
-        return {
-            success: false,
-            text: result.stderr || 'graphify path failed.'
-        };
-    }
-
-    return { success: true, text: result.stdout.trim() };
+    return toQueryResult(result, 'graphify path failed.');
 }
 
 /**
@@ -93,15 +98,7 @@ export async function graphExplain(
         GFY.explain(node, GRAPH_JSON_REL),
         { cwd: workspaceRoot, timeoutMs: 60_000 }
     );
-
-    if (!result.success) {
-        return {
-            success: false,
-            text: result.stderr || 'graphify explain failed.'
-        };
-    }
-
-    return { success: true, text: result.stdout.trim() };
+    return toQueryResult(result, 'graphify explain failed.');
 }
 
 // ─── Community wiki loader ────────────────────────────────────────────────────

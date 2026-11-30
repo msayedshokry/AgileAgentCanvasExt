@@ -6,7 +6,12 @@ export interface GraphNode {
     id: string;
     label: string;
     type?: string;          // 'code' | 'concept' | 'rationale' | 'doc' | ...
-    community?: number;
+    community?: number | null;
+    /** The community's name (graphify 0.9 writes it on every node). */
+    community_name?: string;
+    /** The node's file as graphify writes it. */
+    source_file?: string;
+    /** The node's file in older graphs. */
     file?: string;
     line?: number;
     docstring?: string;

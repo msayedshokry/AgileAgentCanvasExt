@@ -73,91 +73,94 @@ export function loadCommunities(workspaceRoot: string): GraphCommunity[] {
     return _cache.get(workspaceRoot)?.communities ?? [];
 }
 
-function extractCommunities(graph: GraphJson): GraphCommunity[] {
-    if (!graph.communities) { return []; }
+interface CommunityMembers {
+    label?: string;
+    nodes: string[];
+}
 
-    const communities: GraphCommunity[] = [];
-
-    // Build a map: raw community id (e.g. "3") → files from nodes
-    const communityFiles = new Map<string, Set<string>>();
+/**
+ * Each community's name and node ids. graphify (0.9.x) writes the community
+ * on every node (`community`, `community_name`); older graphs carried a
+ * top-level `communities` map, which wins when present.
+ */
+function communityMembers(graph: GraphJson): Map<string, CommunityMembers> {
+    const members = new Map<string, CommunityMembers>();
+    if (graph.communities) {
+        for (const [id, meta] of Object.entries(graph.communities)) {
+            members.set(id, { label: meta.label, nodes: meta.nodes ?? [] });
+        }
+        return members;
+    }
     for (const node of graph.nodes ?? []) {
-        if (node.community === undefined || !node.file) { continue; }
-        const key = String(node.community);  // "3" to match Object.entries keys
-        if (!communityFiles.has(key)) { communityFiles.set(key, new Set()); }
-        communityFiles.get(key)!.add(node.file);
+        if (node.community === undefined || node.community === null) { continue; }
+        const id = String(node.community);
+        const entry = members.get(id) ?? { label: node.community_name, nodes: [] };
+        members.set(id, { label: entry.label ?? node.community_name, nodes: [...entry.nodes, node.id] });
     }
-
-    for (const [commId, meta] of Object.entries(graph.communities)) {
-        const nodeIds: string[] = meta.nodes ?? [];
-        const files = communityFiles.get(commId) ?? new Set<string>(); // commId is raw key ("3")
-
-        // God nodes = nodes in this community with the highest degree
-        const godNodes = findGodNodes(graph, nodeIds, 5);
-
-        // Neighbours = other communities connected to this one
-        const neighbors = findNeighborCommunities(graph, commId, nodeIds);
-
-        communities.push({
-            kind: 'code-community',
-            id: `comm-${commId}`,   // canonical form: "comm-3"
-            label: meta.label ?? commId,
-            godNodes,
-            files: [...files].sort(),
-            size: nodeIds.length,
-            neighbors
-        });
-    }
-
-    return communities;
+    return new Map([...members.entries()].sort(([a], [b]) => Number(a) - Number(b) || a.localeCompare(b)));
 }
 
-function findGodNodes(graph: GraphJson, nodeIds: string[], topN: number): string[] {
-    const nodeSet = new Set(nodeIds);
-    const degree = new Map<string, number>();
-
-    for (const edge of graph.edges ?? []) {
-        if (nodeSet.has(edge.source)) {
-            degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
-        }
-        if (nodeSet.has(edge.target)) {
-            degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
-        }
-    }
-
-    return [...degree.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, topN)
-        .map(([id]) => {
-            const node = graph.nodes?.find(n => n.id === id);
-            return node?.label ?? id;
-        });
-}
-
-function findNeighborCommunities(graph: GraphJson, commId: string, nodeIds: string[]): string[] {
-    const nodeSet = new Set(nodeIds);
-    const neighbors = new Set<string>();
+function extractCommunities(graph: GraphJson): GraphCommunity[] {
+    const members = communityMembers(graph);
+    if (members.size === 0) { return []; }
 
     const nodeToComm = new Map<string, string>();
-    if (graph.communities) {
-        for (const [cid, meta] of Object.entries(graph.communities)) {
-            for (const nid of meta.nodes ?? []) {
-                nodeToComm.set(nid, cid);
-            }
-        }
+    for (const [id, meta] of members) {
+        for (const nid of meta.nodes) { nodeToComm.set(nid, id); }
     }
 
+    // Files per community: graphify writes source_file; older graphs used file.
+    const communityFiles = new Map<string, Set<string>>();
+    for (const node of graph.nodes ?? []) {
+        const commId = nodeToComm.get(node.id);
+        const file = node.source_file ?? node.file;
+        if (commId === undefined || !file) { continue; }
+        const files = communityFiles.get(commId) ?? new Set<string>();
+        files.add(file);
+        communityFiles.set(commId, files);
+    }
+
+    // One pass over the edges for every community: node degrees, and which
+    // communities touch which. (Per-community scans took 24 s on a 39k-node graph.)
+    const degree = new Map<string, number>();
+    const neighbors = new Map<string, Set<string>>();
+    const link = (from: string | undefined, to: string | undefined) => {
+        if (from === undefined || to === undefined || from === to) { return; }
+        const set = neighbors.get(from) ?? new Set<string>();
+        set.add(to);
+        neighbors.set(from, set);
+    };
     for (const edge of graph.edges ?? []) {
-        if (nodeSet.has(edge.source)) {
-            const targetComm = nodeToComm.get(edge.target);
-            if (targetComm && targetComm !== commId) { neighbors.add(targetComm); }
-        }
-        if (nodeSet.has(edge.target)) {
-            const sourceComm = nodeToComm.get(edge.source);
-            if (sourceComm && sourceComm !== commId) { neighbors.add(sourceComm); }
-        }
+        degree.set(edge.source, (degree.get(edge.source) ?? 0) + 1);
+        degree.set(edge.target, (degree.get(edge.target) ?? 0) + 1);
+        const sourceComm = nodeToComm.get(edge.source);
+        const targetComm = nodeToComm.get(edge.target);
+        link(sourceComm, targetComm);
+        link(targetComm, sourceComm);
     }
+    const labelOf = new Map((graph.nodes ?? []).map((n) => [n.id, n.label ?? n.id]));
 
-    return [...neighbors];
+    return [...members.entries()].map(([commId, meta]) => ({
+        kind: 'code-community' as const,
+        id: `comm-${commId}`,   // canonical form: "comm-3"
+        label: meta.label || `Community ${commId}`,
+        // God nodes = the community's most connected nodes
+        godNodes: topByDegree(meta.nodes, degree, GOD_NODES_PER_COMMUNITY).map((id) => labelOf.get(id) ?? id),
+        files: [...(communityFiles.get(commId) ?? [])].sort(),
+        size: meta.nodes.length,
+        // Neighbours = other communities connected to this one
+        neighbors: [...(neighbors.get(commId) ?? [])],
+    }));
+}
+
+const GOD_NODES_PER_COMMUNITY = 5;
+
+/** The `topN` ids with the most edges (ids without edges are left out). */
+function topByDegree(ids: readonly string[], degree: ReadonlyMap<string, number>, topN: number): string[] {
+    return ids
+        .filter((id) => (degree.get(id) ?? 0) > 0)
+        .sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0))
+        .slice(0, topN);
 }
 
 // ─── Report reader ───────────────────────────────────────────────────────────
