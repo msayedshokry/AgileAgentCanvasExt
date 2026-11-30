@@ -11,7 +11,7 @@ import type { ArtifactStore } from '../state/artifact-store';
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 import { storeUpdate } from './fix-plans';
-import { matchResults, parseJUnit } from './test-results';
+import { matchResults, mergeAutomatedIn, parseJUnit } from './test-results';
 import type { TestRunResult } from './test-results';
 
 const logger = createLogger('validation');
@@ -37,12 +37,13 @@ export async function importResults(store: ArtifactStore, files: readonly vscode
     results.push(...parseJUnit(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8')));
   }
   const testCases = store.getState().testCases ?? [];
-  const { statuses, unmatched } = matchResults(testCases, results);
+  const { statuses, unmatched, files: testFiles } = matchResults(testCases, results);
   const lastRunAt = now().toISOString();
   let updated = 0, passed = 0, failed = 0;
   for (const [id, status] of statuses) {
     if (status === 'passed') passed++; else failed++;
-    await store.updateArtifact('test-case', id, storeUpdate('test-case', { status, lastRunAt }));
+    const automatedIn = mergeAutomatedIn(testCases.find(tc => tc.id === id)?.automatedIn, testFiles.get(id));
+    await store.updateArtifact('test-case', id, storeUpdate('test-case', { status, lastRunAt, ...(automatedIn ? { automatedIn } : {}) }));
     updated++;
   }
   return { results: results.length, updated, passed, failed, unmatched };
