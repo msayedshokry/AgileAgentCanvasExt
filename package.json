@@ -661,6 +661,7 @@
                 "nfr-without-decision",
                 "untested-acceptance-criterion",
                 "stale-test-result",
+                "flaky-test-case",
                 "definition-of-done-unconfirmed"
               ],
               "description": "Only return findings of this rule"
@@ -1720,6 +1721,7 @@
               "nfr-without-decision": { "type": "string", "enum": ["error", "warning", "off"] },
               "untested-acceptance-criterion": { "type": "string", "enum": ["error", "warning", "off"] },
               "stale-test-result": { "type": "string", "enum": ["error", "warning", "off"] },
+              "flaky-test-case": { "type": "string", "enum": ["error", "warning", "off"] },
               "definition-of-done-unconfirmed": { "type": "string", "enum": ["error", "warning", "off"] }
             },
             "additionalProperties": false

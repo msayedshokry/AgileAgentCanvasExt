@@ -6,7 +6,7 @@
 // statuses out; reading files and saving artifacts is the caller's job.
 
 import * as path from 'path';
-import type { BmadArtifacts, TestCase } from '../types';
+import type { BmadArtifacts, TestCase, TestRun } from '../types';
 import { workspaceRelative } from './config';
 
 export type RunOutcome = 'passed' | 'failed' | 'skipped';
@@ -129,9 +129,24 @@ export function mergeAutomatedIn(existing: unknown, found: readonly string[] | u
   return had.length ? had : undefined;
 }
 
-/** What one run's result changes on a test case: its status and when it last ran. */
-export function resultChanges(_testCase: unknown, status: 'passed' | 'failed', ranAt: string): { status: 'passed' | 'failed'; lastRunAt: string } {
-  return { status, lastRunAt: ranAt };
+/** Runs kept per test case. */
+export const RUN_HISTORY_LIMIT = 10;
+
+/** A test case's recorded runs, tolerant of junk (hand-edited files). */
+export function readRunHistory(v: unknown): TestRun[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((r): TestRun[] => {
+    const rec = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
+    return (rec.status === 'passed' || rec.status === 'failed') && typeof rec.at === 'string' ? [{ status: rec.status, at: rec.at }] : [];
+  });
+}
+
+export type ResultChanges = { status: 'passed' | 'failed'; lastRunAt: string; runHistory: TestRun[] };
+
+/** What one run's result changes on a test case: its status, when it last ran, and its run history. */
+export function resultChanges(testCase: unknown, status: 'passed' | 'failed', ranAt: string): ResultChanges {
+  const history = readRunHistory((testCase as { runHistory?: unknown } | undefined)?.runHistory);
+  return { status, lastRunAt: ranAt, runHistory: [...history, { status, at: ranAt }].slice(-RUN_HISTORY_LIMIT) };
 }
 
 /** The project with these results applied to its test cases (new objects; for read-only use, e.g. the CLI). */

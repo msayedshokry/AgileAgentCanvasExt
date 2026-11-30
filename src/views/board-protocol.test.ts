@@ -59,7 +59,7 @@ describe('applyAgentVerdict', () => {
   it('records reported test results and DoD items, and notes what it ignored', async () => {
     const board = { questions: [], proposals: [], testResults: [{ id: 'TC-1', status: 'failed' as const }, { id: 'TC-9', status: 'passed' as const }], dodConfirmed: ['DOD-1', 'DOD-7'] };
     await applyAgentVerdict(ctx.deps, { artifactId: 'S-1', workflowId: 'w', agent: dev, verdict: verdict(board) });
-    expect(ctx.deps.store.updateArtifact).toHaveBeenCalledWith('test-case', 'TC-1', { status: 'failed', metadata: { lastRunAt: '2026-11-25T10:00:00.000Z' } });
+    expect(ctx.deps.store.updateArtifact).toHaveBeenCalledWith('test-case', 'TC-1', { status: 'failed', metadata: { lastRunAt: '2026-11-25T10:00:00.000Z', runHistory: [{ status: 'failed', at: '2026-11-25T10:00:00.000Z' }] } });
     expect(ctx.deps.store.updateArtifact).toHaveBeenCalledWith('story', 'S-1', { dodConfirmed: ['DOD-1'] });
     expect(notes(ctx.cards).at(-1)?.text).toBe("Recorded from Dev's run: test results TC-1 failed; Definition of Done DOD-1. Ignored TC-9, DOD-7: not in this project.");
   });

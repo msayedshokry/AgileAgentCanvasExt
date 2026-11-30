@@ -529,6 +529,14 @@ export interface TestCase {
     lastRunAt?: string;
     /** Source files of the automated tests that run this test case (from imported reports). */
     automatedIn?: string[];
+    /** The latest recorded runs, oldest first (at most 10). */
+    runHistory?: TestRun[];
+}
+
+export interface TestRun {
+    status: 'passed' | 'failed';
+    /** ISO time of the run. */
+    at: string;
 }
 
 export interface TestStrategy {
