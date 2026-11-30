@@ -673,7 +673,7 @@
       {
         "name": "agileagentcanvas_trace",
         "displayName": "Agile Agent Canvas Trace Element",
-        "modelDescription": "Trace a requirement, epic, story, test case or architecture decision through the project: upstream lists everything it traces to (e.g. a test case → its story, epic and requirements), downstream lists everything that traces to it (e.g. a requirement → the epics, stories, test cases and decisions that implement, verify or address it, then the files those stories changed, as rows of type \"file\"), transitively. Accepts short story/epic ids such as \"1.1\" or \"1\".",
+        "modelDescription": "Trace a requirement, epic, story, test case, architecture decision, use case or risk through the project, or a file path (which stories and requirements that file implements): upstream lists everything it traces to (e.g. a test case → its story, epic and requirements), downstream lists everything that traces to it (e.g. a requirement → the epics, stories, test cases and decisions that implement, verify or address it, then the files those stories changed, as rows of type \"file\"), transitively. Accepts short story/epic ids such as \"1.1\" or \"1\".",
         "inputSchema": {
           "type": "object",
           "properties": {

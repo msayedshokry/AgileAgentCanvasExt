@@ -4,6 +4,18 @@
 
 Brings the bundled BMAD content up to upstream v6.12.4 where it helps the canvas, makes sprint planning deterministic, and fixes many bundled paths that pointed at nothing. Full detail: [docs/changelog/unreleased.md](docs/changelog/unreleased.md).
 
+### Feature: Validation reads real results and drives the work
+
+- **Real test results.** **Import Test Results** reads JUnit XML reports, and `validation.testResults` re-imports them after every run. Test cases named in a test's name or class name become passed or failed. The bundled `aac` command-line tool counts reports for one run with `--results`.
+- **Code links from git.** Commits that name a story count their files as its code (`validation.gitLinks`). Tracing a file path lists the stories and requirements it implements.
+- **Start from Next Up.** Each row can run its step's skill in chat (tester, developer, reviewer, PM, architect), and stories open on the board.
+- **Edits outside VS Code.** Artifact files changed by an agent, git or another editor reload by themselves when nothing is unsaved (`autoReloadExternalChanges`).
+- **No stale epics file.** The first save in the per-epic layout renames the old single epics file to a `.pre-migration.bak` backup, so a reload reads one copy.
+- **Kanban gates on by default.** The order guard and the Done gate now start on; turn either off in settings.
+- **More quick fixes.** Move a story back to the status it may have, remove broken references from decisions and use cases, and drop a missing file from a story.
+- **Use cases and risks** join the model: their links are traced and checked.
+- **The pre-commit hook follows user settings,** not only the workspace's.
+
 ### Feature: Project validation follows the process end to end
 
 Validation now checks test results, links stories to code and architecture decisions to requirements, and drives the board.
