@@ -231,6 +231,18 @@ export async function handleCommonWebviewMessage(
                 }
             }
 
+            // Ask before an edit that outdates a sign-off or makes checked tests / stories suspect.
+            const { changeImpact, describeImpact } = await import('../validation/change-impact.js');
+            const impact = changeImpact(store.getState(), artType, message.id, message.updates);
+            if (impact) {
+                const { message: question, detail } = describeImpact(message.id, impact);
+                const choice = await vscode.window.showWarningMessage(question, { modal: true, detail }, 'Save anyway');
+                if (choice !== 'Save anyway') {
+                    store.refreshViews(); // put the view back to the saved text
+                    return true;
+                }
+            }
+
             // Typed: changes is a per-type Partial via BmadArtifactTypeMap[artType]
         const typedChanges = message.updates as ArtifactChanges;
         await store.updateArtifact(artType, message.id, typedChanges);
