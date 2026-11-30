@@ -224,3 +224,36 @@ describe('Corpus3DView', () => {
     expect(graph.calls.height?.length).toBeGreaterThan(0);
   });
 });
+
+describe('Corpus3DView — shared filters, signals and accessibility', () => {
+  it('fades everything outside the shared Problems-only set', async () => {
+    await renderView({ problemIds: new Set(['S-1']), problemsOnly: true, onToggleProblems: vi.fn() });
+    expect(meshColor('E-1')).toBe('3c3c3c');
+    expect(meshColor('S-1')).not.toBe('3c3c3c');
+    expect(screen.getByRole('button', { name: 'Problems only' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('toggles the shared Problems-only filter from the legend', async () => {
+    const onToggleProblems = vi.fn();
+    await renderView({ onToggleProblems });
+    fireEvent.click(screen.getByRole('button', { name: 'Problems only' }));
+    expect(onToggleProblems).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces the selected card for screen readers', async () => {
+    await renderView({ selectedId: 'S-1' });
+    expect(screen.getByRole('status', { name: '' })).toHaveTextContent('Title S-1 (S-1), draft');
+  });
+
+  it('draws relation links as trace links', async () => {
+    await renderView({ artifacts: [art('FR-1', 'requirement'), art('S-1', 'story', { links: ['FR-1'] })] });
+    expect(graph.state.data.links).toEqual([{ source: 'S-1', target: 'FR-1', kind: 'trace' }]);
+  });
+
+  it('keeps the drawing buffer so the scene can be exported', async () => {
+    let config: unknown;
+    (window as any).ForceGraph3D = (c: unknown) => { config = c; return () => graph; };
+    await renderView();
+    expect(config).toMatchObject({ rendererConfig: { preserveDrawingBuffer: true } });
+  });
+});

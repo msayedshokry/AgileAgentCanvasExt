@@ -77,11 +77,19 @@ export interface CorpusNode {
   statusKind: StatusKind;
   gap: GapLevel;
   gapMessages: string[];
+  /** Imported test results covering the card. */
+  tests?: Artifact['tests'];
+  /** Files implementing a story. */
+  codeFiles: number;
+  /** UX journeys / wireframes covering the card. */
+  ux: string[];
+  /** The card's Next Up step, if the process says it is next. */
+  nextUp?: Artifact['nextUp'];
   /** Relative size: structural artifacts are larger. */
   val: number;
 }
 
-export type LinkKind = 'hierarchy' | 'dependency';
+export type LinkKind = 'hierarchy' | 'dependency' | 'trace';
 
 export interface CorpusLink {
   source: string;
@@ -116,6 +124,10 @@ export function buildCorpusGraph(
       statusKind: kind,
       gap,
       gapMessages: v?.messages ?? [],
+      tests: a.tests,
+      codeFiles: a.code?.files ?? 0,
+      ux: a.ux ?? [],
+      nextUp: a.nextUp,
       val: BIG_TYPES.has(a.type) ? 14 : 6,
     };
   });
@@ -133,6 +145,8 @@ export function buildCorpusGraph(
   // Hierarchy first, so a dependency that duplicates a parent link is dropped.
   for (const a of artifacts) if (a.parentId) add(a.parentId, a.id, 'hierarchy');
   for (const a of artifacts) for (const dep of a.dependencies ?? []) add(dep, a.id, 'dependency');
+  // Relation fields (story → requirement, test → story, …) the extension traced.
+  for (const a of artifacts) for (const target of a.links ?? []) add(a.id, target, 'trace');
   return { nodes, links };
 }
 
@@ -174,28 +188,37 @@ export function nodeLook(
 export function linkColor(kind: LinkKind, srcMatched: boolean, tgtMatched: boolean, searching: boolean, light = false): string {
   if (searching && !srcMatched && !tgtMatched) return light ? 'rgba(160,160,160,0.15)' : 'rgba(90,90,90,0.12)';
   const alpha = searching && !(srcMatched && tgtMatched) ? 0.3 : kind === 'hierarchy' ? 0.55 : 0.8;
+  if (kind === 'trace') return light ? `rgba(14,116,144,${alpha * 0.7})` : `rgba(79,195,247,${alpha * 0.6})`;
   if (light) return kind === 'hierarchy' ? `rgba(90,90,90,${alpha})` : `rgba(180,83,9,${alpha})`;
   return kind === 'hierarchy' ? `rgba(190,190,190,${alpha})` : `rgba(255,179,0,${alpha})`;
 }
+
+export type ExtraFlag = 'next-up' | 'failing-tests';
 
 export interface LegendFilter {
   phases: ReadonlySet<number>;
   statuses: ReadonlySet<StatusKind>;
   gaps: ReadonlySet<Exclude<GapLevel, null>>;
+  extras: ReadonlySet<ExtraFlag>;
 }
 
-export const EMPTY_LEGEND_FILTER: LegendFilter = { phases: new Set(), statuses: new Set(), gaps: new Set() };
+export const EMPTY_LEGEND_FILTER: LegendFilter = { phases: new Set(), statuses: new Set(), gaps: new Set(), extras: new Set() };
+
+function hasFlag(n: CorpusNode, flag: ExtraFlag): boolean {
+  return flag === 'next-up' ? !!n.nextUp : (n.tests?.failed ?? 0) > 0;
+}
 
 /**
  * Nodes picked by the clickable legend: OR within a group (Done or Blocked),
  * AND across groups (Blocked in Implementation). Null when nothing is picked.
  */
 export function legendMatches(nodes: readonly CorpusNode[], f: LegendFilter): Set<string> | null {
-  if (f.phases.size + f.statuses.size + f.gaps.size === 0) return null;
+  if (f.phases.size + f.statuses.size + f.gaps.size + f.extras.size === 0) return null;
   return new Set(nodes.filter(n =>
     (f.phases.size === 0 || f.phases.has(n.phase))
     && (f.statuses.size === 0 || f.statuses.has(n.statusKind))
-    && (f.gaps.size === 0 || (n.gap !== null && f.gaps.has(n.gap)))).map(n => n.id));
+    && (f.gaps.size === 0 || (n.gap !== null && f.gaps.has(n.gap)))
+    && (f.extras.size === 0 || [...f.extras].some(x => hasFlag(n, x)))).map(n => n.id));
 }
 
 /** Intersection of optional id sets (null means "no constraint"). */
@@ -208,6 +231,10 @@ export function intersectMatches(a: ReadonlySet<string> | null, b: ReadonlySet<s
 /** Text for the hover tooltip (title, type, status, validation findings). */
 export function nodeTooltip(node: CorpusNode): string {
   const lines = [node.name, `${node.type} · ${STATUS_NAMES[node.statusKind]} (${node.status})`];
+  if (node.nextUp) lines.push(`Next up #${node.nextUp.rank}: ${node.nextUp.step} (${node.nextUp.role})`);
+  if (node.tests) lines.push(`Tests: ${node.tests.passed} passed, ${node.tests.failed} failed of ${node.tests.total}`);
+  if (node.codeFiles > 0) lines.push(`Code: ${node.codeFiles} file${node.codeFiles === 1 ? '' : 's'}`);
+  if (node.ux.length > 0) lines.push(`UX: ${node.ux.join(', ')}`);
   if (node.gapMessages.length > 0) lines.push(...node.gapMessages.map(m => `• ${m}`));
   return lines.join('\n');
 }

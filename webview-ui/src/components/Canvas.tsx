@@ -7,6 +7,8 @@ import { Minimap } from './Minimap';
 import type { MindmapColumn, MindmapGroup } from './mindmap-layout';
 import { MindmapHeaders, PinnedMindmapHeaders, headersArePinned } from './MindmapHeaders';
 import { useMindmapInteraction } from './useMindmapInteraction';
+import { computeMindmap } from './mindmap-layout';
+import { problemBranches, treeMove, type TreeKey } from './mindmap-nav';
 import { MindmapToolbar } from './MindmapToolbar';
 import { MindmapCard, mindmapNodeDomId } from './MindmapCard';
 import { Corpus3DView } from './Corpus3DView';
@@ -139,6 +141,7 @@ const LINE_CATEGORIES: { key: string; label: string; color: string }[] = [
   { key: 'peer',       label: 'Peer',       color: 'var(--vscode-charts-yellow)' },
   { key: 'default',    label: 'Other',      color: 'var(--vscode-editorWidget-border)' },
   { key: 'tree',       label: 'Tree',       color: 'var(--vscode-editorWidget-border)' },
+  { key: 'trace',      label: 'Traces',     color: 'var(--vscode-charts-blue)' },
 ];
 
 // Short labels for filter buttons
@@ -335,6 +338,28 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     const trigger = screenshotTrigger ?? 0;
     if (trigger === prevTriggerRef.current) return;
     prevTriggerRef.current = trigger;
+
+    // 3D corpus: the scene is one WebGL canvas (kept readable with
+    // preserveDrawingBuffer); flatten it onto the editor background.
+    if (layoutMode === 'corpus3d') {
+      if (!onScreenshotReady) return;
+      const gl = canvasRef.current?.querySelector('.corpus-3d-canvas-host canvas') as HTMLCanvasElement | null;
+      try {
+        if (!gl) throw new Error('The 3D view is still loading.');
+        const out = document.createElement('canvas');
+        out.width = gl.width;
+        out.height = gl.height;
+        const ctx = out.getContext('2d');
+        if (!ctx) throw new Error('Canvas 2D context unavailable.');
+        ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--vscode-editor-background').trim() || '#1e1e1e';
+        ctx.fillRect(0, 0, out.width, out.height);
+        ctx.drawImage(gl, 0, 0);
+        onScreenshotReady(out.toDataURL('image/png', 1.0), screenshotFormat ?? 'png');
+      } catch (err) {
+        onScreenshotError?.(`Could not capture the 3D view: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      return;
+    }
 
     const el = contentRef.current;
     if (!el || !onScreenshotReady) return;
@@ -1453,7 +1478,23 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     // Mind map: arrows walk the tree while a card is selected.
     if (layoutMode === 'mindmap' && mindmapUi.handleKey(e)) return;
     // 3D corpus owns its camera: 2D pan/zoom/minimap keys would only move the hidden canvas.
-    if (layoutMode === 'corpus3d' && CORPUS_IGNORED_KEYS.has(e.key)) return;
+    if (layoutMode === 'corpus3d') {
+      // Arrow keys walk the hierarchy here too (no folds); Enter opens.
+      if (selectedId && corpusTree?.info.has(selectedId)) {
+        if (e.key.startsWith('Arrow')) {
+          e.preventDefault();
+          const next = treeMove(selectedId, e.key as TreeKey, corpusTree).select;
+          if (next) onSelect(next);
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          onOpenDetail(selectedId);
+          return;
+        }
+      }
+      if (CORPUS_IGNORED_KEYS.has(e.key)) return;
+    }
 
     const PAN_STEP = 60;
     switch (e.key) {
@@ -1747,11 +1788,26 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     centerOnId,
     onSelect,
     onOpenDetail,
+    onRefineWithAI,
+    onElicit,
     zoom,
     pan,
     setPan,
     viewport: viewportSize,
   });
+  // "Problems only" is shared: the mind map prunes to problem paths, the
+  // 3D corpus fades everything else.
+  const problemIds = useMemo(
+    () => (mindmapUi.problemsOnly && layoutMode === 'corpus3d'
+      ? new Set(problemBranches(mindmapSource).map(a => a.id))
+      : null),
+    [mindmapUi.problemsOnly, layoutMode, mindmapSource],
+  );
+  // Tree structure for keyboard moves in the 3D view (no folds).
+  const corpusTree = useMemo(
+    () => (layoutMode === 'corpus3d' ? computeMindmap(mindmapSource) : null),
+    [layoutMode, mindmapSource],
+  );
   const mindmap = mindmapUi.layout;
   const finalArtifacts = mindmap ? mindmap.nodes : displayArtifacts;
   const mindmapColumns = mindmap?.columns ?? EMPTY_COLUMNS;
@@ -1924,6 +1980,9 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
           selectedId={selectedId}
           searchMatchIds={effectiveSearchMatchIds}
           centerOnId={centerOnId}
+          problemIds={problemIds}
+          problemsOnly={mindmapUi.problemsOnly}
+          onToggleProblems={() => mindmapUi.setProblemsOnly(!mindmapUi.problemsOnly)}
         />
       ) : (
       <div
@@ -1965,6 +2024,9 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
             onElicit={onElicit}
             onToggleFold={mindmapUi.toggleFold}
             onHover={mindmapUi.setHovered}
+            isPicked={mindmapUi.picked.has(artifact.id)}
+            onTogglePick={mindmapUi.togglePick}
+            onDropStory={mindmapUi.dropStory}
           />
         ))}
         {!mindmap && finalArtifacts.map(artifact => (
@@ -2365,6 +2427,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
             <span className="canvas-hint-item"><kbd>Scroll</kbd> Zoom</span>
             <span className="canvas-hint-item"><kbd>Click</kbd> Select</span>
             <span className="canvas-hint-item"><kbd>Double-click</kbd> Open</span>
+            <span className="canvas-hint-item"><kbd>Arrows</kbd> Move selection</span>
             <span className="canvas-hint-item"><kbd>L</kbd> Lanes</span>
             <span className="canvas-hint-item"><kbd>/</kbd> Search</span>
             <span className="canvas-hint-item"><kbd>Esc</kbd> Deselect</span>
@@ -2375,7 +2438,12 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
             <span className="canvas-hint-item"><kbd>Drag</kbd> Pan</span>
             <span className="canvas-hint-item"><kbd>Scroll</kbd> Pan</span>
             <span className="canvas-hint-item"><kbd>Ctrl+Scroll</kbd> Zoom</span>
-            <span className="canvas-hint-item"><kbd>Arrows</kbd> Pan</span>
+            <span className="canvas-hint-item"><kbd>Arrows</kbd> {layoutMode === 'mindmap' && selectedId ? 'Move in tree' : 'Pan'}</span>
+            {layoutMode === 'mindmap' && (<>
+              <span className="canvas-hint-item"><kbd>Space</kbd> Fold</span>
+              <span className="canvas-hint-item"><kbd>R</kbd>/<kbd>E</kbd>/<kbd>D</kbd> Refine/Elicit/Docs</span>
+              <span className="canvas-hint-item"><kbd>Ctrl+Click</kbd> Pick</span>
+            </>)}
             <span className="canvas-hint-item"><kbd>+/−</kbd> Zoom</span>
             <span className="canvas-hint-item"><kbd>0</kbd> Reset</span>
             <span className="canvas-hint-item"><kbd>M</kbd> Minimap</span>

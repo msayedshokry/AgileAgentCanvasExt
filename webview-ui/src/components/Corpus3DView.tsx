@@ -24,6 +24,10 @@ interface Corpus3DViewProps {
   searchMatchIds?: Set<string>;
   /** Card the app asked to centre on (search result, deep link). */
   centerOnId?: string | null;
+  /** Shared "Problems only" filter: problem cards and their ancestors (null when off). */
+  problemIds?: ReadonlySet<string> | null;
+  problemsOnly?: boolean;
+  onToggleProblems?: () => void;
 }
 
 /** Node as stored inside the force graph (the library adds coordinates). */
@@ -99,7 +103,9 @@ function bandForce(strength = 0.15) {
   return force;
 }
 
-export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, searchMatchIds, centerOnId }: Corpus3DViewProps) {
+export function Corpus3DView({
+  artifacts, onSelect, onOpenDetail, selectedId, searchMatchIds, centerOnId, problemIds = null, problemsOnly = false, onToggleProblems,
+}: Corpus3DViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const graphRef = useRef<ForceGraph | null>(null);
   const ownedRef = useRef<Disposable[]>([]);
@@ -118,8 +124,12 @@ export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, se
   const localMatches = useMemo(() => searchMatches(artifacts, searchQuery), [artifacts, searchQuery]);
   const textMatches = localMatches ?? (searchMatchIds && searchMatchIds.size > 0 ? searchMatchIds : null);
   const legendHits = useMemo(() => legendMatches(buildCorpusGraph(artifacts).nodes, legend), [artifacts, legend]);
-  const matches = useMemo(() => intersectMatches(textMatches, legendHits), [textMatches, legendHits]);
+  const matches = useMemo(
+    () => intersectMatches(intersectMatches(textMatches, legendHits), problemIds),
+    [textMatches, legendHits, problemIds],
+  );
   const legendActive = legendHits !== null;
+  const selectedArtifact = selectedId ? artifacts.find(a => a.id === selectedId) : undefined;
   // Accessors run inside the library; give them current state.
   const matchesRef = useRef(matches);
   matchesRef.current = matches;
@@ -176,17 +186,18 @@ export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, se
         return;
       }
       try {
-        const graph: ForceGraph = FG()(container)
+        // preserveDrawingBuffer keeps the last frame readable for "export screenshot".
+        const graph: ForceGraph = FG({ rendererConfig: { antialias: true, alpha: true, preserveDrawingBuffer: true } })(container)
           .graphData({ nodes: [], links: [] })
           .backgroundColor('rgba(0,0,0,0)')
           .nodeLabel((n: GraphNode) => escapeHtml(nodeTooltip(n)).replace(/\n/g, '<br>'))
           .nodeVal((n: GraphNode) => n.val)
-          .linkWidth((l: GraphLink) => (l.kind === 'hierarchy' ? 0.6 : 0.35))
+          .linkWidth((l: GraphLink) => (l.kind === 'hierarchy' ? 0.6 : l.kind === 'trace' ? 0.25 : 0.35))
           .linkColor((l: GraphLink) => {
             const m = matchesRef.current;
             return linkColor(l.kind, !!m?.has(linkEnd(l.source)), !!m?.has(linkEnd(l.target)), !!m, lightRef.current);
           })
-          .linkDirectionalArrowLength((l: GraphLink) => (l.kind === 'dependency' ? 2.5 : 0))
+          .linkDirectionalArrowLength((l: GraphLink) => (l.kind === 'dependency' ? 2.5 : l.kind === 'trace' ? 1.5 : 0))
           .linkDirectionalArrowRelPos(1)
           .linkDirectionalParticleSpeed(0.004)
           .linkDirectionalParticleWidth(1.2)
@@ -311,6 +322,11 @@ export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, se
         </div>
       )}
 
+      {/* Announces the selected card for keyboard and screen-reader users. */}
+      <div className="corpus-3d-sr-only" role="status" aria-live="polite">
+        {selectedArtifact ? `${selectedArtifact.title} (${selectedArtifact.id}), ${selectedArtifact.status}` : ''}
+      </div>
+
       {hasArtifacts && loadState === 'ready' && (
         <>
           <div className="corpus-3d-search-box">
@@ -384,6 +400,35 @@ export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, se
               <span aria-hidden="true" className="corpus-3d-link-swatch corpus-3d-link-swatch--dependency" />
               <span>Dependency</span>
             </div>
+            <div className="corpus-3d-phase-legend-row">
+              <span aria-hidden="true" className="corpus-3d-link-swatch corpus-3d-link-swatch--trace" />
+              <span>Traces to</span>
+            </div>
+            <div className="corpus-3d-legend-heading">Process</div>
+            {([['next-up', 'Next up'], ['failing-tests', 'Failing tests']] as const).map(([flag, label]) => (
+              <button
+                key={flag}
+                type="button"
+                className="corpus-3d-phase-legend-row corpus-3d-legend-toggle"
+                aria-pressed={pressed('extras', flag)}
+                onClick={() => toggleLegend('extras', flag)}
+              >
+                <span aria-hidden="true" className={`corpus-3d-flag-swatch corpus-3d-flag-swatch--${flag}`} />
+                <span>{label}</span>
+              </button>
+            ))}
+            {onToggleProblems && (
+              <button
+                type="button"
+                className="corpus-3d-phase-legend-row corpus-3d-legend-toggle"
+                aria-pressed={problemsOnly}
+                title="Blocked or failed cards, validation gaps and failing tests, with their parents (shared with the mind map)"
+                onClick={onToggleProblems}
+              >
+                <span aria-hidden="true" className="corpus-3d-flag-swatch corpus-3d-flag-swatch--problems" />
+                <span>Problems only</span>
+              </button>
+            )}
             {legendActive && (
               <button type="button" className="corpus-3d-legend-clear" onClick={() => setLegend(EMPTY_LEGEND_FILTER)}>
                 Show all

@@ -1,0 +1,79 @@
+// ─── Unit tests: per-card signals for the mind map and 3D views ─────────────
+
+import { describe, it, expect } from 'vitest';
+import type { BmadArtifacts } from '../types';
+import { buildProjectIndex } from '../validation/project-index';
+import type { CommitInfo } from '../validation/code-links';
+import { attachCardSignals } from './card-signals';
+
+const state = {
+  projectName: 'T', currentStep: 'vision',
+  requirements: { functional: [{ id: 'FR-1', title: 'Order' }, { id: 'FR-2', title: 'Pay' }], nonFunctional: [], additional: [] },
+  epics: [{ id: 'EPIC-1', title: 'E', status: 'in-progress', functionalRequirements: ['FR-1', 'FR-2'], stories: [
+    { id: 'S-1.1', title: 'Place order', status: 'done', acceptanceCriteria: [{ id: 'AC-1' }], requirementRefs: ['FR-1'],
+      devAgentRecord: { filesModified: ['src/order.ts', 'src/cart.ts'] } },
+    { id: 'S-1.2', title: 'Refund', status: 'draft', acceptanceCriteria: [{ id: 'AC-1' }] },
+  ] }],
+  testCases: [
+    { id: 'TC-1', title: 'Order ok', status: 'passed', storyId: 'S-1.1' },
+    { id: 'TC-2', title: 'Order bad card', status: 'failed', storyId: 'S-1.1' },
+    { id: 'TC-3', title: 'Pay', status: 'draft', relatedRequirements: ['FR-2'] },
+  ],
+  uxDesigns: [{ id: 'ux-1', content: {
+    userJourneys: [{ id: 'UJ-1', name: 'Checkout', relatedRequirements: ['FR-1'], relatedStories: ['S-1.1'] }],
+  } }],
+} as unknown as BmadArtifacts;
+
+const cards = ['FR-1', 'FR-2', 'EPIC-1', 'S-1.1', 'S-1.2'].map(id => ({
+  id, type: id.startsWith('FR') ? 'requirement' : id.startsWith('EPIC') ? 'epic' : 'story',
+}));
+
+const byId = <T extends { id: string }>(list: T[]) => new Map(list.map(c => [c.id, c]));
+
+describe('attachCardSignals', () => {
+  const index = buildProjectIndex(state);
+
+  it('rolls up test results onto the cards the test cases cover', () => {
+    const out = byId(attachCardSignals(cards, index, {}, []));
+    expect(out.get('S-1.1')!.tests).toEqual({ passed: 1, failed: 1, total: 2 });
+    expect(out.get('FR-2')!.tests).toEqual({ passed: 0, failed: 0, total: 1 });
+    expect(out.get('S-1.2')!.tests).toBeUndefined();
+  });
+
+  it('counts code files from the dev record and from commits naming the story', () => {
+    const commits: CommitInfo[] = [{ sha: 'a1', message: 'S-1.2: refunds', files: ['src/refund.ts'] }];
+    const out = byId(attachCardSignals(cards, index, { commits }, []));
+    expect(out.get('S-1.1')!.code).toEqual({ files: 2 });
+    expect(out.get('S-1.2')!.code).toEqual({ files: 1 });
+    expect(out.get('FR-1')!.code).toBeUndefined();
+  });
+
+  it('lists the UX journeys covering a requirement or story', () => {
+    const out = byId(attachCardSignals(cards, index, {}, []));
+    expect(out.get('FR-1')!.ux).toEqual(['UJ-1']);
+    expect(out.get('S-1.1')!.ux).toEqual(['UJ-1']);
+    expect(out.get('FR-2')!.ux).toBeUndefined();
+  });
+
+  it('adds trace links between shown cards, but not parent containment', () => {
+    const out = byId(attachCardSignals(cards, index, {}, []));
+    expect(out.get('S-1.1')!.links).toEqual(['FR-1']);
+    expect(out.get('EPIC-1')!.links).toEqual(['FR-1', 'FR-2']);
+    expect(out.get('S-1.2')!.links).toBeUndefined(); // only "contains" EPIC-1
+  });
+
+  it('marks cards with their best-ranked Next Up row', () => {
+    const rows = [
+      { rank: 3, gap: 'test', role: 'tester', id: 'S-1.2' },
+      { rank: 1, gap: 'implement', role: 'developer', id: 'S-1.2' },
+    ];
+    const out = byId(attachCardSignals(cards, index, {}, rows));
+    expect(out.get('S-1.2')!.nextUp).toEqual({ rank: 1, step: 'implement', role: 'developer' });
+    expect(out.get('S-1.1')!.nextUp).toBeUndefined();
+  });
+
+  it('returns cards with no signals unchanged', () => {
+    const plain = [{ id: 'X', type: 'vision' }];
+    expect(attachCardSignals(plain, index, {}, [])[0]).toBe(plain[0]);
+  });
+});

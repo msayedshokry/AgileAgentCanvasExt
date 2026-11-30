@@ -1785,6 +1785,29 @@
 }
 .corpus-3d-link-swatch--hierarchy { border-top-color: #bdbdbd; }
 .corpus-3d-link-swatch--dependency { border-top-color: #ffb300; }
+.corpus-3d-link-swatch--trace { border-top: 1px dashed #4fc3f7; }
+
+.corpus-3d-flag-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  display: inline-block;
+  border: 2px solid;
+  box-sizing: border-box;
+}
+.corpus-3d-flag-swatch--next-up { border-color: #29b6f6; }
+.corpus-3d-flag-swatch--failing-tests { border-color: #ef5350; }
+.corpus-3d-flag-swatch--problems { border-color: #ffb300; }
+
+/* Visually hidden, still announced (selected-card live region). */
+.corpus-3d-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 @media (prefers-color-scheme: light) {
   /* Cluster D-3 #1.a Light+ override: switch chrome tiles to opaque editor-bg
@@ -1818,9 +1841,21 @@
   .corpus-3d-status-swatch--blocked { border-color: #b91c1c; }
   .corpus-3d-link-swatch--hierarchy { border-top-color: #6b6b6b; }
   .corpus-3d-link-swatch--dependency { border-top-color: #b45309; }
+  .corpus-3d-link-swatch--trace { border-top-color: #0e7490; }
+  .corpus-3d-flag-swatch--next-up { border-color: #0e7490; }
+  .corpus-3d-flag-swatch--failing-tests { border-color: #b91c1c; }
+  .corpus-3d-flag-swatch--problems { border-color: #b45309; }
 }
 /* Same Light+ overrides keyed on VS Code's theme body class, which is set
    even when the OS colour scheme (prefers-color-scheme) is dark. */
+body.vscode-light .corpus-3d-link-swatch--trace,
+body.vscode-high-contrast-light .corpus-3d-link-swatch--trace { border-top-color: #0e7490; }
+body.vscode-light .corpus-3d-flag-swatch--next-up,
+body.vscode-high-contrast-light .corpus-3d-flag-swatch--next-up { border-color: #0e7490; }
+body.vscode-light .corpus-3d-flag-swatch--failing-tests,
+body.vscode-high-contrast-light .corpus-3d-flag-swatch--failing-tests { border-color: #b91c1c; }
+body.vscode-light .corpus-3d-flag-swatch--problems,
+body.vscode-high-contrast-light .corpus-3d-flag-swatch--problems { border-color: #b45309; }
 body.vscode-light .corpus-3d-search-box,
 body.vscode-high-contrast-light .corpus-3d-search-box,
 body.vscode-light .corpus-3d-match-count,

@@ -2189,6 +2189,49 @@ body.ac-force-dark {
   border-radius: 999px;
 }
 
+/* Status chips: tests, code, UX, Next Up. Mono, compact, coloured only where
+   the colour carries meaning (failing tests, all passing, next up). */
+.mindmap-chip {
+  padding: 0 4px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.mindmap-tests-chip.has-failures {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.mindmap-tests-chip.all-passed {
+  border-color: var(--phase-implementation);
+}
+.mindmap-nextup-chip {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--paper));
+  color: var(--ink);
+}
+.mindmap-card-footer {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+/* Multi-selection (Ctrl/Cmd-click) and story drop targets. */
+.artifact-card.mindmap-card.picked {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.artifact-card.mindmap-card[draggable="true"] {
+  cursor: grab;
+}
+.artifact-card.mindmap-card.drop-ready {
+  outline: 2px dashed var(--accent);
+  outline-offset: 3px;
+}
+.canvas.mindmap-lod-far .mindmap-card .mindmap-chip:not(.mindmap-nextup-chip) {
+  display: none;
+}
+
 .mindmap-fold-toggle {
   position: absolute;
   top: 50%;

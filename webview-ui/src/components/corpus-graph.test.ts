@@ -162,3 +162,37 @@ describe('light theme palette', () => {
     expect(linkColor('dependency', false, false, false, true)).toBe('rgba(180,83,9,0.8)');
   });
 });
+
+describe('project signals', () => {
+  const list = [
+    art('FR-1', 'requirement', { ux: ['UJ-1'] }),
+    art('S-1', 'story', {
+      parentId: 'E-1', links: ['FR-1'], tests: { passed: 1, failed: 1, total: 3 }, code: { files: 2 },
+      nextUp: { rank: 2, step: 'test', role: 'tester' },
+    }),
+    art('E-1', 'epic'),
+  ];
+  const { nodes, links } = buildCorpusGraph(list);
+  const s1 = nodes.find(n => n.id === 'S-1')!;
+
+  it('draws relation links as their own kind, after hierarchy', () => {
+    expect(links).toContainEqual({ source: 'S-1', target: 'FR-1', kind: 'trace' });
+    expect(links).toContainEqual({ source: 'E-1', target: 'S-1', kind: 'hierarchy' });
+    expect(linkColor('trace', false, false, false)).toMatch(/^rgba\(79,195,247,/);
+  });
+
+  it('carries tests, code, UX and Next Up into the tooltip', () => {
+    expect(nodeTooltip(s1)).toBe([
+      'Title S-1', 'story · Not started (draft)', 'Next up #2: test (tester)',
+      'Tests: 1 passed, 1 failed of 3', 'Code: 2 files',
+    ].join('\n'));
+    expect(nodeTooltip(nodes.find(n => n.id === 'FR-1')!)).toContain('UX: UJ-1');
+  });
+
+  it('filters by Next up and failing tests from the legend', () => {
+    const f = { ...EMPTY_LEGEND_FILTER, extras: new Set(['next-up'] as const) };
+    expect([...legendMatches(nodes, f)!]).toEqual(['S-1']);
+    const g = { ...EMPTY_LEGEND_FILTER, extras: new Set(['failing-tests'] as const) };
+    expect([...legendMatches(nodes, g)!]).toEqual(['S-1']);
+  });
+});

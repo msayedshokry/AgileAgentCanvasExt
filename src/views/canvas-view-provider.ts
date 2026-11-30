@@ -13,6 +13,7 @@ import { handleAgenticKanbanMessage } from './agentic-kanban-message-handler';
 import { buildArtifacts } from '../canvas/artifact-transformer';
 import { IdeaStore } from '../state/idea-store';
 import { webviewAssetUri } from './webview-asset-uri';
+import { onLatestNextUpRows } from '../validation/next-up-latest';
 
 /**
  * Webview provider for the AgileAgentCanvas - Full panel view
@@ -45,6 +46,8 @@ export class AgileAgentCanvasViewProvider implements vscode.WebviewViewProvider 
             this.sendArtifacts();
             this.sendArtifactsToDetailTabs();
         });
+        // Next Up recomputes after each change; re-send so its chips stay current.
+        onLatestNextUpRows(() => this.sendArtifacts());
 
         // Forward idea changes to the webview (drawer subscribes for free).
         if (this.ideaStore) {

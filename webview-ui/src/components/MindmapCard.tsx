@@ -6,11 +6,12 @@
  * The card is an ARIA treeitem; the canvas is the tree.
  */
 import React, { useState } from 'react';
-import type { Artifact, EpicMetadata } from '../types';
+import type { Artifact } from '../types';
 import type { MindmapNodeInfo } from './mindmap-layout';
 import { Icon, ARTIFACT_TYPE_ICON } from './Icon';
 import { STATUS_BADGES, TYPE_LABELS } from './ArtifactCard';
 import { vscode } from '../vscodeApi';
+import { MindmapCardFooter } from './MindmapCardFooter';
 
 export interface MindmapCardProps {
   artifact: Artifact;
@@ -30,17 +31,32 @@ export interface MindmapCardProps {
   onElicit?: (artifact: Artifact) => void;
   onToggleFold: (id: string) => void;
   onHover: (id: string | null) => void;
+  /** Part of the Ctrl/Cmd-click multi-selection. */
+  isPicked?: boolean;
+  /** Ctrl/Cmd-click: add to or remove from the multi-selection. */
+  onTogglePick?: (id: string) => void;
+  /** Story dragged onto an epic: move it (and any picked stories) there. */
+  onDropStory?: (epicId: string, storyId: string) => void;
+}
+
+/** Drag payload type for moving stories between epics. */
+const STORY_DRAG_TYPE = 'application/x-aac-story';
+
+/** Ask the extension to write documentation for a card (same payload as lane cards). */
+export function startDocumentation(artifact: Artifact): void {
+  vscode.postMessage({
+    type: 'startDocumentation',
+    artifact: {
+      id: artifact.id, type: artifact.type, title: artifact.title,
+      description: artifact.description, status: artifact.status, metadata: artifact.metadata,
+    },
+  });
 }
 
 /** DOM id of a node, referenced by the tree's aria-activedescendant. */
 export const mindmapNodeDomId = (id: string) => `mm-node-${id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
 
-/** Requirements an epic traces to besides the one it sits under. */
-export function otherTracedRequirements(artifact: Artifact): string[] {
-  if (artifact.type !== 'epic') return [];
-  const reqs = (artifact.metadata as EpicMetadata | undefined)?.functionalRequirements ?? [];
-  return reqs.filter(r => r && r !== artifact.parentId);
-}
+export { otherTracedRequirements } from './MindmapCardFooter';
 
 function FoldToggle({ id, info, onToggleFold }: { id: string; info: MindmapNodeInfo; onToggleFold: (id: string) => void }) {
   const hidden = info.descendantCount;
@@ -63,13 +79,7 @@ function FoldToggle({ id, info, onToggleFold }: { id: string; info: MindmapNodeI
 
 function CardActions({ artifact, onOpenDetail, onRefineWithAI, onElicit }: Pick<MindmapCardProps, 'artifact' | 'onOpenDetail' | 'onRefineWithAI' | 'onElicit'>) {
   const act = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); e.preventDefault(); fn(); };
-  const startDocs = () => vscode.postMessage({
-    type: 'startDocumentation',
-    artifact: {
-      id: artifact.id, type: artifact.type, title: artifact.title,
-      description: artifact.description, status: artifact.status, metadata: artifact.metadata,
-    },
-  });
+  const startDocs = () => startDocumentation(artifact);
   return (
     <span className="artifact-header-actions">
       <button type="button" className="card-info-btn" tabIndex={-1} title="View details" aria-label="View details" onClick={act(() => onOpenDetail(artifact.id))}>
@@ -89,43 +99,6 @@ function CardActions({ artifact, onOpenDetail, onRefineWithAI, onElicit }: Pick<
         </button>
       )}
     </span>
-  );
-}
-
-function CardFooter({ artifact, info }: { artifact: Artifact; info?: MindmapNodeInfo }) {
-  const traced = otherTracedRequirements(artifact);
-  const progress = info?.progress;
-  const validation = artifact.validation;
-  const hasGap = !!validation && (validation.errors > 0 || validation.warnings > 0);
-  if (!progress && traced.length === 0 && !hasGap) return null;
-  const progressText = progress ? `${progress.done} of ${progress.total} ${progress.unit} done` : '';
-  const gapCount = validation ? validation.errors + validation.warnings : 0;
-  return (
-    <div className="mindmap-card-footer">
-      {progress && (
-        <span className="mindmap-progress" title={progressText} aria-label={progressText}>
-          <span className="mindmap-progress-track">
-            <span
-              className="mindmap-progress-fill"
-              style={{ transform: `scaleX(${progress.total ? progress.done / progress.total : 0})` }}
-            />
-          </span>
-          <span className="mindmap-progress-label">{progress.done}/{progress.total}</span>
-        </span>
-      )}
-      {traced.length > 0 && (
-        <span className="mindmap-trace-chip" title={`Also traces to ${traced.join(', ')}`}>+{traced.length} FR</span>
-      )}
-      {hasGap && validation && (
-        <span
-          className={`validation-badge mindmap-gap-badge${validation.errors > 0 ? ' has-errors' : ''}`}
-          title={validation.messages.join('\n')}
-          aria-label={`${validation.errors} validation error${validation.errors === 1 ? '' : 's'}, ${validation.warnings} warning${validation.warnings === 1 ? '' : 's'}`}
-        >
-          <Icon name="risk" size={10} /> {gapCount}
-        </span>
-      )}
-    </div>
   );
 }
 
@@ -176,13 +149,21 @@ export const MindmapCard = React.memo(function MindmapCard(props: MindmapCardPro
   const {
     artifact, info, isSelected, isDimmed, isSearchMatch, isFlashing, inBranch, childPlanId,
     onSelect, onOpenDetail, onUpdate, onShowPlan, onRefineWithAI, onElicit, onToggleFold, onHover,
+    isPicked, onTogglePick, onDropStory,
   } = props;
+  const [dropReady, setDropReady] = useState(false);
+  const isStory = artifact.type === 'story';
+  const acceptsStories = artifact.type === 'epic' && !!onDropStory;
   const status = STATUS_BADGES[artifact.status] ?? { label: artifact.status || 'Unknown', className: 'status-draft' };
   const hasChildren = !!info && info.childIds.length > 0;
 
   const handleClick = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('button, input')) return;
     e.stopPropagation();
+    if ((e.ctrlKey || e.metaKey) && onTogglePick) {
+      onTogglePick(artifact.id);
+      return;
+    }
     if (artifact.type === 'visual-plan' && onShowPlan) onShowPlan(artifact.id);
     else onSelect(artifact.id);
   };
@@ -190,8 +171,32 @@ export const MindmapCard = React.memo(function MindmapCard(props: MindmapCardPro
   const classes = [
     'artifact-card', 'compact', 'mindmap-card', artifact.type, `status-tint-${artifact.status}`,
     isSelected && 'selected', isFlashing && 'flashing', isDimmed && 'dimmed',
-    isSearchMatch && 'search-match', inBranch && 'in-branch',
+    isSearchMatch && 'search-match', inBranch && 'in-branch', isPicked && 'picked', dropReady && 'drop-ready',
   ].filter(Boolean).join(' ');
+
+  const dragProps = isStory && onDropStory ? {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData(STORY_DRAG_TYPE, artifact.id);
+      e.dataTransfer.effectAllowed = 'move';
+    },
+  } : {};
+  const dropProps = acceptsStories ? {
+    onDragOver: (e: React.DragEvent) => {
+      if (!e.dataTransfer.types.includes(STORY_DRAG_TYPE)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      setDropReady(true);
+    },
+    onDragLeave: () => setDropReady(false),
+    onDrop: (e: React.DragEvent) => {
+      setDropReady(false);
+      const storyId = e.dataTransfer.getData(STORY_DRAG_TYPE);
+      if (!storyId) return;
+      e.preventDefault();
+      onDropStory!(artifact.id, storyId);
+    },
+  } : {};
 
   return (
     <div
@@ -214,6 +219,8 @@ export const MindmapCard = React.memo(function MindmapCard(props: MindmapCardPro
       onDoubleClick={e => { e.stopPropagation(); onOpenDetail(artifact.id); }}
       onMouseEnter={() => onHover(artifact.id)}
       onMouseLeave={() => onHover(null)}
+      {...dragProps}
+      {...dropProps}
     >
       <div className="artifact-header">
         <span className="artifact-icon"><Icon name={ARTIFACT_TYPE_ICON[artifact.type] || 'story'} size={12} /></span>
@@ -224,7 +231,7 @@ export const MindmapCard = React.memo(function MindmapCard(props: MindmapCardPro
         <CardActions artifact={artifact} onOpenDetail={onOpenDetail} onRefineWithAI={onRefineWithAI} onElicit={onElicit} />
       </div>
       <CardTitle artifact={artifact} isSelected={isSelected} onUpdate={onUpdate} />
-      <CardFooter artifact={artifact} info={info} />
+      <MindmapCardFooter artifact={artifact} info={info} />
       {hasChildren && <FoldToggle id={artifact.id} info={info!} onToggleFold={onToggleFold} />}
     </div>
   );

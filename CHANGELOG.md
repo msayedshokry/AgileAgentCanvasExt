@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Feature: Mind map and 3D graph show the process
+
+- **Mind map as a hierarchy.** One column per level (brief → vision → PRD → requirements → epics → stories → tasks), parents centred on their children. Fold any branch, or use **Fold all**, **Unfold all** and **Show to** (requirements, epics or stories); folds are kept across reloads. Large projects open with epics folded.
+- **Status at a glance.** Cards show story progress, test results, code files, UX coverage, validation gaps and their **Next up** step. **Problems only** keeps blocked or failed cards, gaps and failing tests with their parents; it applies to the 3D graph too.
+- **Work from the map.** Hover a card for details, docs, Refine with AI and Elicit, or press `R`, `E`, `D`. Click a selected card's title to rename it. Drag a story onto another epic to move it; `Ctrl`/`Cmd`+click picks several stories to move together.
+- **Keyboard and screen readers.** With a card selected, arrow keys walk the tree, `Space` folds and `Enter` opens; the map is announced as a tree.
+- **3D graph that reads.** Nodes run left to right by level, with status rings, `!` badges for gaps, and grey, amber and blue links for parents, dependencies and traces. Legend entries filter the scene (phase, status, gaps, Next up, failing tests). Click selects, double-click opens, arrow keys move the selection; it follows edits live, follows the light theme, and exports with **Export screenshot**.
+
 ### Feature: Links and results connect by themselves
 
 - **Board cards link their code.** Code links read the main line with each merge commit's files, so a card merged as `Merge card/...: agent: ... (S-1.2)` links everything it changed.

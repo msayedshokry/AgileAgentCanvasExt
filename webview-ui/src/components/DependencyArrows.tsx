@@ -201,6 +201,28 @@ export const DependencyArrows = React.memo(function DependencyArrows({ artifacts
     });
   });
 
+  // ── Mind map: relation links (story → requirement, test → story, …) ──
+  // Traced by the extension from relation fields; drawn faint and dashed
+  // like other cross-links, skipping any edge already drawn.
+  if (isMindmap && !hiddenLineCategories?.has('trace')) {
+    artifacts.forEach(artifact => {
+      for (const targetId of artifact.links ?? []) {
+        const key = `${artifact.id}-${targetId}`;
+        if (drawnEdges.has(key) || drawnEdges.has(`${targetId}-${artifact.id}`)) continue;
+        if (arrows.some(a => (a.fromId === artifact.id && a.toId === targetId) || (a.fromId === targetId && a.toId === artifact.id))) continue;
+        const from = infoMap.get(artifact.id);
+        const to = infoMap.get(targetId);
+        if (!from || !to) continue;
+        drawnEdges.add(key);
+        arrows.push({
+          key: `trace:${key}`, fromId: artifact.id, toId: targetId, path: computePath(from, to),
+          stroke: 'var(--vscode-charts-blue)', strokeWidth: 1, opacity: 0.22,
+          markerId: 'arrowhead-default', isCrossLink: true,
+        });
+      }
+    });
+  }
+
   return (
     <svg className="dependency-arrows">
       <defs>

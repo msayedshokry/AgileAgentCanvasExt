@@ -143,6 +143,22 @@ const reduceEpic: ArtifactReducerFn<'epic'> = (ctx, artifactId, changes) => {
 // create a new standalone story file + add it to the matching epic.
 // On success, it also recalculates parent epic status.
 
+/**
+ * Move a story from `source` to the epic `targetEpicId`, appending it there.
+ * Refuses to empty the source epic: the file writer deliberately leaves an
+ * epic with no stories untouched on disk (so a failed load can't wipe files),
+ * which would leave the moved story's old file behind and load it twice.
+ */
+export function moveStoryToEpic(epics: Epic[], source: Epic, index: number, story: Story, targetEpicId: string): void {
+    const target = epics.find(e => e.id === targetEpicId);
+    if (!target) throw new Error(`Cannot move ${story.id}: epic ${targetEpicId} does not exist.`);
+    if ((source.stories?.length ?? 0) <= 1) {
+        throw new Error(`Cannot move ${story.id}: it is the last story in ${source.id}. Add another story to ${source.id} first, or delete the epic.`);
+    }
+    source.stories = source.stories!.filter((_s, i) => i !== index);
+    target.stories = [...(target.stories ?? []), story];
+}
+
 const reduceStory: ArtifactReducerFn<'story'> = async (ctx, artifactId, changes) => {
     const allEpics: Epic[] = ctx.artifacts.get('epics') || [];
     let storyFound = false;
@@ -157,7 +173,8 @@ const reduceStory: ArtifactReducerFn<'story'> = async (ctx, artifactId, changes)
                 Object.assign(updatedStory, changes.metadata);
             }
 
-            const { metadata: _meta, ...topFields } = changes;
+            // `epicId` is a move request, not a story field (the writer derives it from the epic).
+            const { metadata: _meta, epicId: requestedEpicId, ...topFields } = changes as typeof changes & { epicId?: unknown };
             Object.assign(updatedStory, topFields);
 
             // Dynamic status: downgrade to in-progress if there are open tasks
@@ -168,7 +185,13 @@ const reduceStory: ArtifactReducerFn<'story'> = async (ctx, artifactId, changes)
                 logDebug(`[l1-reductions] Story ${updatedStory.id} status downgraded to in-progress due to open tasks.`);
             }
 
-            epic.stories![storyIndex] = updatedStory;
+            const targetEpicId = typeof requestedEpicId === 'string' ? requestedEpicId : undefined;
+            if (targetEpicId && targetEpicId !== epic.id) {
+                // Re-parent: move the story into another epic (mind map drag).
+                moveStoryToEpic(allEpics, epic, storyIndex, updatedStory, targetEpicId);
+            } else {
+                epic.stories![storyIndex] = updatedStory;
+            }
             storyFound = true;
             logDebug('[l1-reductions] Updated story:', updatedStory.id, updatedStory.title);
             break;

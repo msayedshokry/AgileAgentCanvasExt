@@ -91,6 +91,7 @@ import { USER_CATALOGUE_SETTING } from './state/constants';
 import { IdeaStore } from './state/idea-store';
 import { errMsg } from './utils/error';
 import { webviewAssetUri } from './views/webview-asset-uri';
+import { onLatestNextUpRows } from './validation/next-up-latest';
 
 const logger = createLogger('extension');
 
@@ -622,6 +623,15 @@ export function activate(context: vscode.ExtensionContext) {
             try { sendArtifactsToPanel(panel, artifactStore); } catch { /* panel disposed */ }
         }
     });
+
+    // Next Up recomputes on a timer after each change; re-send so the
+    // canvas's Next up chips match it.
+    const stopNextUpRefresh = onLatestNextUpRows(() => {
+        for (const panel of openCanvasPanels) {
+            try { sendArtifactsToPanel(panel, artifactStore); } catch { /* panel disposed */ }
+        }
+    });
+    context.subscriptions.push({ dispose: stopNextUpRefresh });
 
     // Watch the plans/ dir so plan files written by an EXTERNAL terminal agent
     // (the dropdown "Plan" path for Claude Code / OMP / …) are ingested and

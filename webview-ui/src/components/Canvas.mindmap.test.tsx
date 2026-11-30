@@ -10,7 +10,16 @@ import { Canvas } from './Canvas';
 import type { Artifact } from '../types';
 
 vi.mock('html2canvas', () => ({ default: vi.fn() }));
-vi.mock('./Corpus3DView', () => ({ Corpus3DView: () => <div data-testid="corpus3d" /> }));
+// The 3D view is WebGL; the mock exposes what Canvas wires into it.
+vi.mock('./Corpus3DView', () => ({
+  Corpus3DView: (p: { problemsOnly?: boolean; onToggleProblems?: () => void; problemIds?: Set<string> | null }) => (
+    <div data-testid="corpus3d" className="corpus-3d-canvas-host">
+      <canvas width={8} height={6} />
+      <button type="button" onClick={p.onToggleProblems}>corpus problems</button>
+      <span data-testid="corpus-problem-ids">{p.problemIds ? [...p.problemIds].sort().join(',') : 'off'}</span>
+    </div>
+  ),
+}));
 
 // In-memory webview state + message spy (folds persist through vscode.setState).
 const vscodeMock = vi.hoisted(() => {
@@ -56,10 +65,16 @@ interface HarnessProps {
   onRefineWithAI?: (a: Artifact) => void;
   onElicit?: (a: Artifact) => void;
   mode?: 'mindmap' | 'corpus3d';
+  initialSelected?: string | null;
+  screenshotTrigger?: number;
+  onScreenshotReady?: (dataUrl: string, format: 'png' | 'pdf') => void;
 }
 
-function Harness({ items = artifacts, onOpenDetail = vi.fn(), onUpdate = vi.fn(), onRefineWithAI = vi.fn(), onElicit = vi.fn(), mode = 'mindmap' }: HarnessProps) {
-  const [selected, setSelected] = useState<string | null>(null);
+function Harness({
+  items = artifacts, onOpenDetail = vi.fn(), onUpdate = vi.fn(), onRefineWithAI = vi.fn(), onElicit = vi.fn(),
+  mode = 'mindmap', initialSelected = null, screenshotTrigger, onScreenshotReady,
+}: HarnessProps) {
+  const [selected, setSelected] = useState<string | null>(initialSelected);
   return (
     <Canvas
       artifacts={items}
@@ -76,6 +91,9 @@ function Harness({ items = artifacts, onOpenDetail = vi.fn(), onUpdate = vi.fn()
       onExpandLane={vi.fn()}
       onCollapseLane={vi.fn()}
       initialLayoutMode={mode}
+      screenshotTrigger={screenshotTrigger}
+      screenshotFormat="png"
+      onScreenshotReady={onScreenshotReady}
     />
   );
 }
@@ -266,5 +284,109 @@ describe('Canvas mind map', () => {
     expect(screen.queryByText('Reset')).toBeNull();
     expect(screen.queryByText(/\d+%/)).toBeNull();
     expect(screen.getByText('Rotate')).toBeInTheDocument();
+  });
+
+  it('shows tests, code, UX and Next Up on cards', () => {
+    const items = artifacts.map(a => (a.id === 'S-2'
+      ? {
+        ...a, tests: { passed: 2, failed: 1, total: 4 }, code: { files: 3 }, ux: ['UJ-1'],
+        nextUp: { rank: 1, step: 'implement', role: 'developer' },
+      }
+      : a));
+    render(<Harness items={items} />);
+    const s2 = within(card('S-2')!);
+    expect(s2.getByLabelText('Tests: 2 passed, 1 failed, 1 not run')).toHaveTextContent('✗1/4');
+    expect(s2.getByLabelText('Code: 3 files implement this story')).toBeInTheDocument();
+    expect(s2.getByLabelText('UX: covered by UJ-1')).toHaveTextContent('UX 1');
+    expect(s2.getByLabelText('Next up #1: implement (developer)')).toHaveTextContent('Next: implement');
+  });
+
+  it('counts failing tests as a problem', () => {
+    const items = artifacts.map(a => (a.id === 'S-1' ? { ...a, tests: { passed: 0, failed: 2, total: 2 } } : a));
+    render(<Harness items={items} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Problems only' }));
+    expect(card('S-1')).not.toBeNull();
+    expect(card('S-2')).toBeNull();
+  });
+
+  it('runs card actions from the keyboard on the selected card', () => {
+    const onRefineWithAI = vi.fn();
+    const onElicit = vi.fn();
+    render(<Harness onRefineWithAI={onRefineWithAI} onElicit={onElicit} />);
+    fireEvent.click(card('E-1')!);
+    fireEvent.keyDown(canvas(), { key: 'r' });
+    expect(onRefineWithAI).toHaveBeenCalledWith(expect.objectContaining({ id: 'E-1' }));
+    fireEvent.keyDown(canvas(), { key: 'e' });
+    expect(onElicit).toHaveBeenCalledWith(expect.objectContaining({ id: 'E-1' }));
+    fireEvent.keyDown(canvas(), { key: 'd' });
+    expect(vscodeMock.api.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'startDocumentation' }));
+  });
+
+  it('moves a dragged story to the epic it is dropped on, with the other picked stories', () => {
+    const items = [
+      ...artifacts,
+      art('FR-3', 'requirement', 'prd'),
+      art('E-2', 'epic', 'FR-3'),
+      art('S-3', 'story', 'E-2'),
+    ];
+    render(<Harness items={items} />);
+    // Ctrl-click picks S-1 and S-2 (multi-select); Esc would clear them.
+    fireEvent.click(card('S-1')!, { ctrlKey: true });
+    fireEvent.click(card('S-2')!, { ctrlKey: true });
+    expect(card('S-1')).toHaveClass('picked');
+    expect(card('S-2')).toHaveClass('picked');
+
+    const data = new Map<string, string>();
+    const dataTransfer = {
+      setData: (t: string, v: string) => data.set(t, v),
+      getData: (t: string) => data.get(t) ?? '',
+      get types() { return [...data.keys()]; },
+      effectAllowed: '', dropEffect: '',
+    };
+    fireEvent.dragStart(card('S-1')!, { dataTransfer });
+    fireEvent.dragOver(card('E-2')!, { dataTransfer });
+    expect(card('E-2')).toHaveClass('drop-ready');
+    fireEvent.drop(card('E-2')!, { dataTransfer });
+
+    expect(vscodeMock.api.postMessage).toHaveBeenCalledWith({ type: 'moveStory', id: 'S-1', epicId: 'E-2' });
+    expect(vscodeMock.api.postMessage).toHaveBeenCalledWith({ type: 'moveStory', id: 'S-2', epicId: 'E-2' });
+    expect(card('S-1')).not.toHaveClass('picked');
+  });
+
+  it('clears the multi-selection with Escape', () => {
+    render(<Harness />);
+    fireEvent.click(card('S-1')!, { ctrlKey: true });
+    expect(card('S-1')).toHaveClass('picked');
+    fireEvent.keyDown(canvas(), { key: 'Escape' });
+    expect(card('S-1')).not.toHaveClass('picked');
+  });
+
+  it('draws relation links between mind-map cards', () => {
+    const items = artifacts.map(a => (a.id === 'S-2' ? { ...a, links: ['FR-2'] } : a));
+    render(<Harness items={items} />);
+    expect(document.querySelectorAll('.dependency-arrows path[stroke-dasharray]').length).toBeGreaterThan(0);
+  });
+
+  it('shares Problems only with the 3D view', () => {
+    const items = artifacts.map(a => (a.id === 'S-2' ? { ...a, status: 'blocked' as const } : a));
+    render(<Harness items={items} mode="corpus3d" />);
+    expect(screen.getByTestId('corpus-problem-ids')).toHaveTextContent('off');
+    fireEvent.click(screen.getByRole('button', { name: 'corpus problems' }));
+    expect(screen.getByTestId('corpus-problem-ids')).toHaveTextContent('E-1,FR-1,S-2,prd');
+  });
+
+  it('walks the hierarchy with arrow keys in the 3D view', () => {
+    const onOpenDetail = vi.fn();
+    render(<Harness mode="corpus3d" initialSelected="E-1" onOpenDetail={onOpenDetail} />);
+    fireEvent.keyDown(canvas(), { key: 'ArrowLeft' });
+    fireEvent.keyDown(canvas(), { key: 'Enter' });
+    expect(onOpenDetail).toHaveBeenCalledWith('FR-1');
+  });
+
+  it('exports a screenshot of the 3D view', () => {
+    const onScreenshotReady = vi.fn();
+    const { rerender } = render(<Harness mode="corpus3d" screenshotTrigger={0} onScreenshotReady={onScreenshotReady} />);
+    rerender(<Harness mode="corpus3d" screenshotTrigger={1} onScreenshotReady={onScreenshotReady} />);
+    expect(onScreenshotReady).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/png/), 'png');
   });
 });

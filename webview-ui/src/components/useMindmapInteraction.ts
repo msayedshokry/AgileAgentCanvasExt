@@ -18,6 +18,7 @@ import {
   allFoldable, branchOf, defaultFolds, foldedAncestors, foldsAtLevel, problemBranches, treeMove, type TreeKey,
 } from './mindmap-nav';
 import { vscode } from '../vscodeApi';
+import { startDocumentation } from './MindmapCard';
 
 const TREE_KEYS = new Set<string>(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
 const VISIBLE_MARGIN = 60; // keep a moved-to card at least this far inside the viewport
@@ -47,6 +48,8 @@ interface Options {
   centerOnId?: string | null;
   onSelect: (id: string | null) => void;
   onOpenDetail: (id: string) => void;
+  onRefineWithAI?: (a: Artifact) => void;
+  onElicit?: (a: Artifact) => void;
   zoom: number;
   pan: { x: number; y: number };
   setPan: (pan: { x: number; y: number }) => void;
@@ -70,12 +73,30 @@ export interface MindmapInteraction {
   setHovered: (id: string | null) => void;
   /** Handles tree keys; returns true when the event was consumed. */
   handleKey: (e: React.KeyboardEvent) => boolean;
+  /** Ctrl/Cmd-click multi-selection. */
+  picked: ReadonlySet<string>;
+  togglePick: (id: string) => void;
+  /** Move a dropped story — and every picked story with it — into an epic. */
+  dropStory: (epicId: string, storyId: string) => void;
 }
 
 export function useMindmapInteraction(o: Options): MindmapInteraction {
   // null = still on the defaults; a Set once the user has folded/unfolded.
   const [explicitFolds, setExplicitFolds] = useState<Set<string> | null>(loadSavedFolds);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  const togglePick = useEvent((id: string) => {
+    setPicked(prev => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  });
+  const dropStory = useEvent((epicId: string, storyId: string) => {
+    const isStory = (id: string) => o.artifacts.some(a => a.id === id && a.type === 'story');
+    const ids = picked.has(storyId) ? [...picked].filter(isStory) : [storyId];
+    for (const id of ids) {
+      if (o.artifacts.find(a => a.id === id)?.parentId === epicId) continue;
+      vscode.postMessage({ type: 'moveStory', id, epicId });
+    }
+    setPicked(new Set());
+  });
   const [problemsOnly, setProblemsOnlyState] = useState(false);
   // Problem view starts fully open and keeps its own folds (not persisted).
   const [problemFolds, setProblemFolds] = useState<Set<string>>(() => new Set());
@@ -163,8 +184,22 @@ export function useMindmapInteraction(o: Options): MindmapInteraction {
   };
 
   const handleKey = useEvent((e: React.KeyboardEvent): boolean => {
+    if (e.key === 'Escape' && picked.size > 0) {
+      e.preventDefault();
+      setPicked(new Set());
+      return true;
+    }
     if (!layout || !o.selectedId || !layout.info.has(o.selectedId)) return false;
     const id = o.selectedId;
+    const card = o.artifacts.find(a => a.id === id);
+    const action = card && card.type !== 'visual-plan' && !e.ctrlKey && !e.metaKey && !e.altKey
+      ? { r: o.onRefineWithAI, e: o.onElicit, d: startDocumentation }[e.key.toLowerCase()]
+      : undefined;
+    if (action && card) {
+      e.preventDefault();
+      action(card);
+      return true;
+    }
     if (TREE_KEYS.has(e.key)) {
       e.preventDefault();
       const move = treeMove(id, e.key as TreeKey, layout);
@@ -191,6 +226,6 @@ export function useMindmapInteraction(o: Options): MindmapInteraction {
   return {
     layout, branchIds, hiddenCount, toggleFold, foldAll, unfoldAll, showToLevel,
     problemsOnly, setProblemsOnly, problemCount: problemSource?.length ?? 0,
-    setHovered: setHoveredId, handleKey,
+    setHovered: setHoveredId, handleKey, picked, togglePick, dropStory,
   };
 }

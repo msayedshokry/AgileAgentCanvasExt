@@ -118,3 +118,10 @@ describe('bulk folds', () => {
     expect([...foldsAtLevel(tree(), info, 3, hierarchyLevel)].sort()).toEqual(['FR-1', 'FR-2']);
   });
 });
+
+describe('problem filter — failing tests', () => {
+  it('counts a card with failing tests as a problem', () => {
+    expect(isProblem({ ...art('a', 'story'), tests: { passed: 2, failed: 1, total: 3 } })).toBe(true);
+    expect(isProblem({ ...art('a', 'story'), tests: { passed: 3, failed: 0, total: 3 } })).toBe(false);
+  });
+});

@@ -5,6 +5,7 @@
 // skill in chat for that element; Open on Board shows a story's card. Filter
 // by role from the view's title bar.
 
+import { setLatestNextUpRows } from './next-up-latest';
 import * as vscode from 'vscode';
 import type { ArtifactStore } from '../state/artifact-store';
 import { createLogger } from '../utils/logger';
@@ -107,6 +108,7 @@ const rowListeners = new Set<(rows: readonly NextUpRow[]) => void>();
 function publishRows(rows: NextUpRow[]): void {
   latestRows = rows;
   rowListeners.forEach(fn => fn(rows));
+  setLatestNextUpRows(rows);
 }
 
 /** Called with every role's rows whenever Next Up recomputes. */

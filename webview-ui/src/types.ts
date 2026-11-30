@@ -1388,6 +1388,16 @@ export interface Artifact {
   rowHeight?: number;
   /** Project-validation findings on this artifact (set by the extension). */
   validation?: { errors: number; warnings: number; messages: string[] };
+  /** Test cases covering this card, from imported results (set by the extension). */
+  tests?: { passed: number; failed: number; total: number };
+  /** Files implementing a story: dev record + commits naming it (set by the extension). */
+  code?: { files: number };
+  /** UX journeys / wireframes covering this card (set by the extension). */
+  ux?: string[];
+  /** Other cards this one traces to — relation fields, not parentage (set by the extension). */
+  links?: string[];
+  /** This card's best Next Up row (set by the extension). */
+  nextUp?: { rank: number; step: string; role: string };
 }
 
 // =============================================================================

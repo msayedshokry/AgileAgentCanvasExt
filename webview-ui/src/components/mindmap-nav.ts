@@ -50,9 +50,11 @@ export function foldedAncestors(id: string, info: InfoMap): string[] {
 
 const PROBLEM_STATUSES = new Set<string>(['blocked', 'failed', 'rejected']);
 
-/** A card needs attention: blocked/failed, or project validation found gaps. */
+/** A card needs attention: blocked/failed, validation found gaps, or its tests fail. */
 export function isProblem(a: Artifact): boolean {
-  return PROBLEM_STATUSES.has(a.status) || (!!a.validation && (a.validation.errors > 0 || a.validation.warnings > 0));
+  return PROBLEM_STATUSES.has(a.status)
+    || (!!a.validation && (a.validation.errors > 0 || a.validation.warnings > 0))
+    || (a.tests?.failed ?? 0) > 0;
 }
 
 /** Problem cards plus every ancestor, so each problem keeps its path to the root. */

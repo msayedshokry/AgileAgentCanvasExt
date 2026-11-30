@@ -115,6 +115,18 @@ export async function handleCommonWebviewMessage(
     webview?: vscode.Webview
 ): Promise<boolean> {
     switch (message.type) {
+        case 'moveStory': {
+            // Mind map drag: move a story into another epic. The store refuses
+            // moves that would empty the source epic; say why instead of failing silently.
+            if (typeof message.id !== 'string' || typeof message.epicId !== 'string') return true;
+            try {
+                await store.updateArtifact('story', message.id, { epicId: message.epicId } as ArtifactChanges);
+            } catch (err: unknown) {
+                void vscode.window.showWarningMessage(errMsg(err));
+            }
+            return true;
+        }
+
         case 'updateArtifact': {
             const artType = message.artifactType || 'epic';
 
