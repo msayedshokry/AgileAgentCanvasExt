@@ -66,8 +66,8 @@ export interface ProjectIndex {
   decisions: ReadonlyMap<string, Readonly<ArchitectureDecision>>;
   /** Use cases and risks by id. */
   linked: ReadonlyMap<string, LinkedEntry>;
-  /** Acceptance criterion id → the story it belongs to (criteria with an id only). */
-  acceptanceCriteria: ReadonlyMap<string, string>;
+  /** Acceptance criterion id → the stories that have a criterion with that id (ids repeat across stories: "AC-1"). */
+  acceptanceCriteria: ReadonlyMap<string, readonly string[]>;
   /** The project's required Definition of Done items (definition-of-done.json), id → text. */
   requiredDod: ReadonlyMap<string, string>;
   edges: readonly TraceEdge[];
@@ -187,12 +187,34 @@ export function requiredDodItems(state: Readonly<BmadArtifacts>): Map<string, st
   return out;
 }
 
-function indexAcceptanceCriteria(stories: ReadonlyMap<string, StoryEntry>): Map<string, string> {
-  const out = new Map<string, string>();
+function indexAcceptanceCriteria(stories: ReadonlyMap<string, StoryEntry>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
   for (const [storyId, { story }] of stories) {
-    for (const id of acceptanceCriterionIds(story)) if (!out.has(id)) out.set(id, storyId);
+    for (const id of acceptanceCriterionIds(story)) {
+      const list = out.get(id) ?? [];
+      if (!list.includes(storyId)) out.set(id, [...list, storyId]);
+    }
   }
   return out;
+}
+
+/**
+ * The story whose acceptance criterion a test case names by `acId`: the test
+ * case's own story when it has that criterion, else the only story that does.
+ * 'ambiguous' when several stories have it and the test case names no story
+ * (set storyId); null when no story has it, or it is a requirement id.
+ */
+export function criterionStory(
+  src: { acceptanceCriteria: ReadonlyMap<string, readonly string[]>; requirements: ReadonlyMap<string, unknown>; resolveStoryId(raw: string): string | null },
+  tc: { storyId?: unknown },
+  acId: string,
+): string | null | 'ambiguous' {
+  if (src.requirements.has(acId)) return null;
+  const stories = src.acceptanceCriteria.get(acId);
+  if (!stories?.length) return null;
+  const own = typeof tc.storyId === 'string' ? src.resolveStoryId(tc.storyId) : null;
+  if (own && stories.includes(own)) return own;
+  return stories.length === 1 ? stories[0] : 'ambiguous';
 }
 
 function indexRequirements(state: Readonly<BmadArtifacts>): Map<string, RequirementEntry> {
@@ -297,7 +319,7 @@ interface EdgeSources {
   testCases: ReadonlyMap<string, Readonly<TestCase>>;
   decisions: ReadonlyMap<string, Readonly<ArchitectureDecision>>;
   linked: ReadonlyMap<string, LinkedEntry>;
-  acceptanceCriteria: ReadonlyMap<string, string>;
+  acceptanceCriteria: ReadonlyMap<string, readonly string[]>;
   resolveEpicId(raw: string): string | null;
   resolveStoryId(raw: string): string | null;
 }
@@ -335,7 +357,10 @@ function buildEdges(src: EdgeSources): TraceEdge[] {
     for (const s of stringList(r.data.relatedStories)) add(src.resolveStoryId(s) ?? '', r.id, 'traces');
   }
   for (const tc of src.testCases.values()) {
-    for (const id of stringList(tc.relatedRequirements)) add(tc.id, req(id) ?? src.acceptanceCriteria.get(id) ?? null, 'traces');
+    for (const id of stringList(tc.relatedRequirements)) {
+      const story = criterionStory(src, tc, id);
+      add(tc.id, req(id) ?? (story && story !== 'ambiguous' ? story : null), 'traces');
+    }
     if (typeof tc.storyId === 'string') add(tc.id, src.resolveStoryId(tc.storyId), 'traces');
     const epicId = tc.epicId ?? tc.epicInfo?.epicId;
     if (typeof epicId === 'string') add(tc.id, src.resolveEpicId(epicId), 'contains');

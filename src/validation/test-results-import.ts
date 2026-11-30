@@ -31,7 +31,9 @@ export function describeImport(s: ImportSummary): string {
   return `${changed} from ${s.results} test result${s.results === 1 ? '' : 's'}${s.unmatched ? `; ${s.unmatched} named no test case` : ''}.`;
 }
 
-export async function importResults(store: ArtifactStore, files: readonly vscode.Uri[], now: () => Date = () => new Date()): Promise<ImportSummary> {
+export async function importResults(
+  store: ArtifactStore, files: readonly vscode.Uri[], now: () => Date = () => new Date(), root?: string,
+): Promise<ImportSummary> {
   const results: TestRunResult[] = [];
   for (const uri of files) {
     results.push(...parseJUnit(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8')));
@@ -42,7 +44,7 @@ export async function importResults(store: ArtifactStore, files: readonly vscode
   let updated = 0, passed = 0, failed = 0;
   for (const [id, status] of statuses) {
     if (status === 'passed') passed++; else failed++;
-    const automatedIn = mergeAutomatedIn(testCases.find(tc => tc.id === id)?.automatedIn, testFiles.get(id));
+    const automatedIn = mergeAutomatedIn(testCases.find(tc => tc.id === id)?.automatedIn, testFiles.get(id), root);
     await store.updateArtifact('test-case', id, storeUpdate('test-case', { status, lastRunAt, ...(automatedIn ? { automatedIn } : {}) }));
     updated++;
   }
@@ -65,7 +67,7 @@ function watchReports(store: ArtifactStore, projectFolder: () => string | null):
     const files = [...pending.values()];
     pending.clear();
     try {
-      const summary = await importResults(store, files);
+      const summary = await importResults(store, files, undefined, projectFolder() ?? undefined);
       vscode.window.setStatusBarMessage(`Agile Agent Canvas: ${describeImport(summary)}`, 8000);
     } catch (err) {
       logger.warn(`[validation] Test results import failed: ${errMsg(err)}`);
@@ -105,7 +107,7 @@ export function registerTestResultsImport(context: vscode.ExtensionContext, stor
       });
       if (!files?.length) return;
       try {
-        void vscode.window.showInformationMessage(describeImport(await importResults(store, files)));
+        void vscode.window.showInformationMessage(describeImport(await importResults(store, files, undefined, projectFolder() ?? undefined)));
       } catch (err) {
         void vscode.window.showErrorMessage(`Could not import test results: ${errMsg(err)}`);
       }

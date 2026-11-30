@@ -7,7 +7,7 @@
 
 import type { BmadArtifacts } from '../types';
 import { COMMITTED_STATUSES, DONE_STATUSES, EPIC_NOT_READY_STATUSES, STARTED_STATUSES } from '../harness/relational-guards';
-import { acceptanceCriterionIds, blockerIds, buildProjectIndex, epicRequirementIds, looksLikeId, storyFiles, stringList, testPassed } from './project-index';
+import { acceptanceCriterionIds, blockerIds, buildProjectIndex, criterionStory, epicRequirementIds, looksLikeId, storyFiles, stringList, testPassed } from './project-index';
 import type { ProjectIndex } from './project-index';
 import { failingTestCases, nfrsWithoutDecision, unimplementedRequirements, unprovenRequirements, unverifiedRequirements } from './queries';
 import { getValidationConfig, workspaceRelative } from './config';
@@ -50,7 +50,18 @@ const danglingReferences: Rule = (index) => {
   for (const tc of index.testCases.values()) {
     // relatedRequirements may also name acceptance criteria (the test-cases schema says so).
     for (const id of stringList(tc.relatedRequirements)) {
-      if (!index.requirements.has(id) && !index.acceptanceCriteria.has(id)) dangling(tc.id, 'test-case', 'relatedRequirements', id);
+      if (index.requirements.has(id)) continue;
+      const story = criterionStory(index, tc, id);
+      if (story === 'ambiguous') {
+        findings.push({
+          ruleId: 'dangling-reference', severity: 'error', artifactId: tc.id, artifactType: 'test-case',
+          message: `relatedRequirements names ${id}, which several stories have`,
+          hint: `Set ${tc.id}.storyId to the story whose ${id} it checks.`,
+          ref: { field: 'relatedRequirements', target: id },
+        });
+      } else if (!story) {
+        dangling(tc.id, 'test-case', 'relatedRequirements', id);
+      }
     }
     if (typeof tc.storyId === 'string' && !index.resolveStoryId(tc.storyId)) dangling(tc.id, 'test-case', 'storyId', tc.storyId);
     if (typeof tc.epicId === 'string' && !index.resolveEpicId(tc.epicId)) dangling(tc.id, 'test-case', 'epicId', tc.epicId);
@@ -205,16 +216,20 @@ const nfrWithoutDecision: Rule = (index) =>
  * flagged at once, which says nothing about where the gaps are.
  */
 const untestedAcceptanceCriteria: Rule = (index) => {
+  // Covered criteria, per story: "S-1.1 AC-1" (ids repeat across stories).
   const covered = new Set<string>();
   for (const tc of index.testCases.values()) {
-    for (const id of stringList(tc.relatedRequirements)) if (index.acceptanceCriteria.has(id)) covered.add(id);
+    for (const id of stringList(tc.relatedRequirements)) {
+      const story = criterionStory(index, tc, id);
+      if (story && story !== 'ambiguous') covered.add(`${story} ${id}`);
+    }
   }
   if (covered.size === 0) return [];
   const findings: ValidationFinding[] = [];
   for (const [storyId, { story }] of index.stories) {
     if (!COMMITTED_STATUSES.has(String(story.status ?? ''))) continue;
     for (const acId of acceptanceCriterionIds(story)) {
-      if (covered.has(acId) || index.acceptanceCriteria.get(acId) !== storyId) continue;
+      if (covered.has(`${storyId} ${acId}`) || index.requirements.has(acId)) continue;
       findings.push({
         ruleId: 'untested-acceptance-criterion', severity: 'warning', artifactId: storyId, artifactType: 'story',
         message: `Acceptance criterion ${acId} is not covered by any test case`,
@@ -232,11 +247,13 @@ function storiesOfTest(index: ProjectIndex, tc: { storyId?: unknown; relatedRequ
   const direct = typeof tc.storyId === 'string' ? index.resolveStoryId(tc.storyId) : null;
   if (direct) out.add(direct);
   for (const id of stringList(tc.relatedRequirements)) {
-    const story = index.acceptanceCriteria.get(id);
-    if (story) out.add(story);
+    const story = criterionStory(index, tc, id);
+    if (story && story !== 'ambiguous') out.add(story);
   }
   return [...out];
 }
+
+const ZONED_TIME = /T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 
 /**
  * A passed test case whose last run (lastRunAt, set by importing results) is
@@ -247,7 +264,8 @@ const staleTestResults: Rule = (index, config) => {
   if (!config.commits?.length) return [];
   const findings: ValidationFinding[] = [];
   for (const tc of index.testCases.values()) {
-    const ranAt = typeof tc.lastRunAt === 'string' ? Date.parse(tc.lastRunAt) : NaN;
+    // Only a full timestamp with a zone compares the same on every machine (imports write UTC).
+    const ranAt = typeof tc.lastRunAt === 'string' && ZONED_TIME.test(tc.lastRunAt) ? Date.parse(tc.lastRunAt) : NaN;
     if (!testPassed(tc) || Number.isNaN(ranAt)) continue;
     for (const storyId of storiesOfTest(index, tc)) {
       const changedAt = storyLastCodeChange(index, storyId, config);
@@ -263,7 +281,7 @@ const staleTestResults: Rule = (index, config) => {
   return findings;
 };
 
-const REVIEW_OR_DONE = new Set(['review', 'in-review', 'done', 'complete']);
+const REVIEW_OR_DONE = new Set(['review', 'in-review', ...DONE_STATUSES]);
 
 /** A story in review or done that has not confirmed every required Definition of Done item. */
 const dodUnconfirmed: Rule = (index) => {

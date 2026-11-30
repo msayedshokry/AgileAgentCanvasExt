@@ -32,7 +32,8 @@ export function DodChecklist({ artifactId, items, confirmed }: { artifactId: str
     const next = new Set(checked);
     if (next.has(id)) next.delete(id); else next.add(id);
     setChecked(next);
-    vscode.postMessage({ type: 'kanban:setDodConfirmed', artifactId, ids: items.map(i => i.id).filter(i => next.has(i)) });
+    // One change at a time: the extension merges it, so other confirmations are never overwritten.
+    vscode.postMessage({ type: 'kanban:setDodConfirmed', artifactId, id, checked: next.has(id) });
   };
 
   return (

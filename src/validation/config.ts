@@ -20,6 +20,8 @@ export interface ValidationConfig {
   fileExists?: (filePath: string) => boolean;
   /** Recent git history: commits naming a story count their files as its code. */
   commits?: readonly CommitInfo[];
+  /** The artifacts folder relative to the project (e.g. ".agileagentcanvas-context"): its files are not code. */
+  artifactsDir?: string;
 }
 
 const SETTINGS: ReadonlySet<string> = new Set<RuleSetting>(['error', 'warning', 'off']);

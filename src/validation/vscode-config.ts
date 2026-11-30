@@ -51,5 +51,6 @@ export function applyValidationSettings(outputUri: vscode.Uri | null): void {
   const folder = localProjectFolder(outputUri);
   const fileExists = folder ? fileExistsUnder(folder) : undefined;
   const commits = gitLinksOn() ? cachedCommits(folder) : undefined;
-  setValidationConfig({ rules, fileExists, commits });
+  const artifactsDir = folder && outputUri?.scheme === 'file' ? path.relative(folder, outputUri.fsPath).replace(/\\/g, '/') : undefined;
+  setValidationConfig({ rules, fileExists, commits, artifactsDir });
 }

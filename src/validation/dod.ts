@@ -35,17 +35,26 @@ export function dodItemsForBoard(state: Readonly<BmadArtifacts>): BoardDodItem[]
   });
 }
 
-/** The confirmed ids to save: known items only, each once, in the project's order. */
-export function sanitizeDodConfirmed(state: Readonly<BmadArtifacts>, ids: unknown): string[] {
-  const wanted = new Set(Array.isArray(ids) ? ids.filter((i): i is string => typeof i === 'string') : []);
-  return [...dodItemIds(state)].filter(id => wanted.has(id));
+/**
+ * The story's confirmations after ticking (or clearing) one item. Only an item
+ * the project defines can change; everything else already confirmed stays —
+ * including ids an agent wrote for items since renamed — so one checkbox can
+ * never wipe other confirmations, even from a stale card page.
+ */
+export function toggleDodConfirmed(state: Readonly<BmadArtifacts>, current: unknown, id: unknown, checked: unknown): string[] | null {
+  if (typeof id !== 'string' || !dodItemIds(state).has(id) || typeof checked !== 'boolean') return null;
+  const had = Array.isArray(current) ? current.filter((i): i is string => typeof i === 'string') : [];
+  const without = had.filter(i => i !== id);
+  return checked ? [...without, id] : without;
 }
 
-/** Save a story's confirmations (from the card page). Returns false when the story is unknown. */
-export async function setDodConfirmed(store: ArtifactStore, storyId: unknown, ids: unknown): Promise<boolean> {
+/** Save one checkbox of a story's checklist (card page). Returns false when nothing was saved. */
+export async function setDodConfirmed(store: ArtifactStore, storyId: unknown, id: unknown, checked: unknown): Promise<boolean> {
   if (typeof storyId !== 'string' || !storyId) return false;
   const found = store.findArtifactById(storyId);
   if (!found || found.type !== 'story') return false;
-  await store.updateArtifact('story', storyId, { dodConfirmed: sanitizeDodConfirmed(store.getState(), ids) });
+  const next = toggleDodConfirmed(store.getState(), (found.artifact as { dodConfirmed?: unknown }).dodConfirmed, id, checked);
+  if (!next) return false;
+  await store.updateArtifact('story', storyId, { dodConfirmed: next });
   return true;
 }

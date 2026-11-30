@@ -23,13 +23,13 @@ describe('Definition of Done checklist', () => {
     expect((screen.getByRole('checkbox', { name: /Types check/ }) as HTMLInputElement).checked).toBe(true);
   });
 
-  it('saves the whole confirmed list, in the project order, when an item is ticked or cleared', () => {
+  it('sends each tick or clear as one change', () => {
     render(<DodChecklist artifactId="S-1.1" items={items} confirmed={['DOD-1']} />);
     fireEvent.click(screen.getByRole('checkbox', { name: /Reviewed/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Types check/ }));
     expect(posted).toEqual([
-      { type: 'kanban:setDodConfirmed', artifactId: 'S-1.1', ids: ['DOD-1', 'DOD-3'] },
-      { type: 'kanban:setDodConfirmed', artifactId: 'S-1.1', ids: ['DOD-3'] },
+      { type: 'kanban:setDodConfirmed', artifactId: 'S-1.1', id: 'DOD-3', checked: true },
+      { type: 'kanban:setDodConfirmed', artifactId: 'S-1.1', id: 'DOD-1', checked: false },
     ]);
   });
 
