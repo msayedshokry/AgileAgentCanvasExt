@@ -116,7 +116,7 @@ export class JiraClient {
      * `apiPath` should start with `/rest/api/3/...`
      * `params` are URL query parameters.
      */
-    private request<T>(apiPath: string, params: Record<string, string | number> = {}): Promise<T> {
+    private request<T>(apiPath: string, params: Record<string, string | number> = {}, send?: { method: 'POST'; body: unknown }): Promise<T> {
         return new Promise((resolve, reject) => {
             const url = new URL(this.config.baseUrl + apiPath);
             for (const [k, v] of Object.entries(params)) {
@@ -128,7 +128,7 @@ export class JiraClient {
                 hostname: url.hostname,
                 port: url.port || (isHttps ? 443 : 80),
                 path: url.pathname + url.search,
-                method: 'GET',
+                method: send?.method ?? 'GET',
                 headers: {
                     'Authorization': this.authHeader(),
                     'Accept': 'application/json',
@@ -210,8 +210,15 @@ export class JiraClient {
                 reject(new JiraClientError('Request to Jira timed out after 15 seconds.'));
             });
 
-            req.end();
+            req.end(send ? JSON.stringify(send.body) : undefined);
         });
+    }
+
+    /** Add a comment (Atlassian Document Format) to an issue. Returns the new comment's id. */
+    async addComment(issueKey: string, body: unknown): Promise<string> {
+        if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(issueKey)) throw new JiraClientError(`Not a Jira issue key: ${issueKey}`);
+        const res = await this.request<{ id?: string }>(`/rest/api/3/issue/${encodeURIComponent(issueKey)}/comment`, {}, { method: 'POST', body: { body } });
+        return String(res.id ?? '');
     }
 
     /**

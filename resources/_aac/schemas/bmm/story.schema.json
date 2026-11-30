@@ -518,6 +518,10 @@
             "type": "string"
           }
         },
+        "jiraKey": {
+          "type": "string",
+          "description": "The Jira issue this story is tracked in (e.g. PROJ-7), for Post Results to Jira. Stories imported from Jira have it in their id."
+        },
         "verifiedAgainst": {
           "type": "object",
           "description": "Requirement ids and story/criterion keys this story was done against, each with a hash of their text then. When the text changes, validation reports a suspect link.",

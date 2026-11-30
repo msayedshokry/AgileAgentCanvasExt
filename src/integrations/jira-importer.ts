@@ -113,7 +113,8 @@ function parseUserStory(summary: string): Story['userStory'] {
 // ─── Jira → BMAD mappers ─────────────────────────────────────────────────────
 
 /** Prefix used to identify artifacts that were originally imported from Jira */
-export const JIRA_ID_PREFIX = 'JIRA:';
+export { JIRA_ID_PREFIX } from './jira-id';
+import { JIRA_ID_PREFIX } from './jira-id';
 
 export function jiraStoryToBmad(js: JiraStory, _epicIndex: number, _storyIndex: number): Story {
     const id = `${JIRA_ID_PREFIX}${js.key}`;
