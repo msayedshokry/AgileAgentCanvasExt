@@ -47,5 +47,6 @@ describe('changeImpact', () => {
 
   it('works for non-functional requirements too', () => {
     expect(changeImpact(project(), 'requirement', 'NFR-1', { description: 'Under 100 ms' })?.suspects).toEqual(['TC-2']);
+    expect(changeImpact(project(), 'nfr', 'NFR-1', { description: 'Under 100 ms' })?.suspects).toEqual(['TC-2']); // the canvas types NFRs as 'nfr'
   });
 });

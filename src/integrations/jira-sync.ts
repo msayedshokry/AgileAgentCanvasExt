@@ -6,7 +6,7 @@
 
 import type { ProjectIndex } from '../validation/project-index';
 import { jiraKeyOf } from './jira-results';
-import { mapStatus } from './jira-id';
+import { knownJiraStatus, sameStage } from './jira-id';
 
 export interface StatusUpdate {
   storyId: string;
@@ -30,8 +30,8 @@ export function statusUpdates(index: ProjectIndex, jiraStatus: ReadonlyMap<strin
   return linkedStories(index).flatMap(s => {
     const jira = jiraStatus.get(s.key);
     if (jira === undefined) return [];
-    const to = mapStatus(jira);
-    return to !== s.status ? [{ storyId: s.storyId, key: s.key, title: s.title, from: s.status || 'none', to, jira }] : [];
+    const to = knownJiraStatus(jira);
+    return to && !sameStage(to, s.status) ? [{ storyId: s.storyId, key: s.key, title: s.title, from: s.status || 'none', to, jira }] : [];
   });
 }
 

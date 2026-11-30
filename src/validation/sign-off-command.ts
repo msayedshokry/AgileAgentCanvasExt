@@ -68,6 +68,17 @@ async function pickAndSignOff(store: ArtifactStore, outputUri: OutputUriGetter, 
   }
   if (!id) return;
   const by = signerName(localProjectFolder(outputUri()));
+  if (preset !== undefined) {
+    // From a card chip or button: one click must not record an approval by itself.
+    const last = items.find(i => i.id === id)?.signed;
+    const changed = last && last.hash !== signOffHash(index, id);
+    const ok = await vscode.window.showWarningMessage(
+      `Sign off ${id} as ${by}?`,
+      { modal: true, detail: changed ? `It changed since ${last.by} signed it off on ${last.at.slice(0, 10)}. Signing off approves the current text.` : 'This records your approval of its current text.' },
+      'Sign off',
+    );
+    if (ok !== 'Sign off') return;
+  }
   if (await signOff(store, id, by)) void vscode.window.showInformationMessage(`${id} signed off by ${by}.`);
   else void vscode.window.showWarningMessage(`${id} is not a requirement or story of this project.`);
 }

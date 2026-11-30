@@ -30,8 +30,12 @@ function flatten(updates: unknown): Loose {
 
 /** The project with the edit applied (a copy); null when the artifact isn't a requirement or story. */
 function withEdit(state: Readonly<BmadArtifacts>, type: string, id: string, updates: Loose): BmadArtifacts | null {
+  const reqLists = Object.values((state.requirements ?? {}) as Record<string, unknown>).filter(Array.isArray) as Loose[][];
+  const isReq = reqLists.some(list => list.some(r => r?.id === id));
+  const isStory = type === 'story' && (state.epics ?? []).some(e => (e.stories ?? []).some(s => s.id === id));
+  if (!isReq && !isStory) return null; // epics, test cases, other types: nothing to clone
   const copy = JSON.parse(JSON.stringify(state)) as BmadArtifacts & { requirements?: Record<string, Loose[]> };
-  if (type === 'requirement' || type === 'requirements') {
+  if (isReq) {
     for (const list of Object.values(copy.requirements ?? {})) {
       const at = Array.isArray(list) ? list.findIndex(r => r?.id === id) : -1;
       if (at >= 0) { list[at] = { ...list[at], ...updates }; return copy; }
@@ -47,8 +51,13 @@ function withEdit(state: Readonly<BmadArtifacts>, type: string, id: string, upda
   return null;
 }
 
+/** Text fields whose change can matter; an edit touching none of them is not checked. */
+const TEXT_FIELDS = new Set(['title', 'description', 'rationale', 'metrics', 'userStory', 'acceptanceCriteria']);
+
 export function changeImpact(state: Readonly<BmadArtifacts>, type: string, id: string, updates: unknown): ChangeImpact | null {
-  const after = withEdit(state, type, id, flatten(updates));
+  const flat = flatten(updates);
+  if (!Object.keys(flat).some(k => TEXT_FIELDS.has(k))) return null;
+  const after = withEdit(state, type, id, flat);
   if (!after) return null;
   const before = buildProjectIndex(state);
   const next = buildProjectIndex(after);

@@ -406,7 +406,8 @@ export class ArtifactStore {
 
     /** Tell the views to redraw from the store (e.g. after an edit was cancelled in a dialog). */
     refreshViews(): void {
-        this.notifyChange();
+        // Not notifyChange: nothing changed, so no save and no reset of the reload's quiet period.
+        this._onDidChangeArtifacts.fire();
     }
 
 

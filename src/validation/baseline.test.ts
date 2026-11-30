@@ -67,3 +67,10 @@ describe('baselines', () => {
     }
   });
 });
+
+describe('baseline files', () => {
+  it('rejects a baseline missing what Compare needs', () => {
+    expect(readBaseline(JSON.stringify({ metadata: { artifactType: 'aac-baseline', name: 'x' }, snapshot: {} }))).toBeNull();
+    expect(readBaseline('not json')).toBeNull();
+  });
+});
