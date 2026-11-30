@@ -139,7 +139,15 @@ export function readRunHistory(v: unknown): TestRun[] {
   if (!Array.isArray(v)) return [];
   return v.flatMap((r): TestRun[] => {
     const rec = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
-    return (rec.status === 'passed' || rec.status === 'failed') && typeof rec.at === 'string' ? [{ status: rec.status, at: rec.at }] : [];
+    if ((rec.status !== 'passed' && rec.status !== 'failed') || typeof rec.at !== 'string') return [];
+    const evidence = Array.isArray(rec.evidence) ? rec.evidence.filter((e): e is string => typeof e === 'string') : [];
+    return [{
+      status: rec.status, at: rec.at,
+      ...(rec.manual === true ? { manual: true } : {}),
+      ...(typeof rec.by === 'string' ? { by: rec.by } : {}),
+      ...(typeof rec.note === 'string' ? { note: rec.note } : {}),
+      ...(evidence.length ? { evidence } : {}),
+    }];
   });
 }
 
@@ -153,11 +161,14 @@ export type ResultChanges = {
  * ran, and its run history. A pass also records the text it passed against
  * (`hashes`, see suspect-links.ts), so a later edit to it shows as suspect.
  */
-export function resultChanges(testCase: unknown, status: 'passed' | 'failed', ranAt: string, hashes?: Record<string, string>): ResultChanges {
+export function resultChanges(
+  testCase: unknown, status: 'passed' | 'failed', ranAt: string, hashes?: Record<string, string>,
+  details: Omit<TestRun, 'status' | 'at'> = {},
+): ResultChanges {
   const tc = testCase as { runHistory?: unknown; verifiedAgainst?: unknown } | undefined;
   // The same run imported again replaces its entry instead of adding one.
   const history = readRunHistory(tc?.runHistory).filter(r => r.at !== ranAt);
-  const base = { status, lastRunAt: ranAt, runHistory: [...history, { status, at: ranAt }].slice(-RUN_HISTORY_LIMIT) };
+  const base = { status, lastRunAt: ranAt, runHistory: [...history, { status, at: ranAt, ...details }].slice(-RUN_HISTORY_LIMIT) };
   if (status !== 'passed' || !hashes || !Object.keys(hashes).length) return base;
   // Only targets not yet recorded: a pass proves the test still passes, not that it still fits
   // reworded text, so replacing a recorded hash is left to a person (suspect-link's quick fix).

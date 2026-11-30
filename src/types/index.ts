@@ -553,6 +553,13 @@ export interface TestRun {
     status: 'passed' | 'failed';
     /** ISO time of the run. */
     at: string;
+    /** A run a person recorded by hand (Record Test Run), not a report. */
+    manual?: boolean;
+    /** Who ran it (manual runs). */
+    by?: string;
+    note?: string;
+    /** Paths or URLs of what shows the result (screenshots, logs). */
+    evidence?: string[];
 }
 
 export interface TestStrategy {
