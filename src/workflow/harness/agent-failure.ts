@@ -29,7 +29,7 @@ export type AgentFailureKind =
   | 'unknown';
 
 /** Fix actions the board offers; the extension knows how to perform each. */
-export type AgentFixAction = 'sign-in' | 'set-api-key' | 'switch-agent' | 'retry' | 'install' | 'open-output' | 'move-back' | 'draft-tests';
+export type AgentFixAction = 'sign-in' | 'set-api-key' | 'switch-agent' | 'retry' | 'install' | 'open-output' | 'move-back' | 'draft-tests' | 'open-failing-tests';
 
 export interface AgentFailure {
   readonly kind: AgentFailureKind;
@@ -78,8 +78,13 @@ export function doneBlockedFailure(error: string): AgentFailure | undefined {
   const m = /^Blocked by policies: ([^—]*?)(?: — (.*))?$/s.exec(error.trim());
   if (!m) return undefined;
   const detail = (m[2] ?? m[1]).trim().slice(0, 600);
-  // The gate's "Requirement X has no test case" reason has a one-click fix: draft the test cases.
-  const actions: AgentFixAction[] = /has no test case/.test(detail) ? ['draft-tests', 'open-output'] : ['open-output'];
+  // Gate reasons with a one-click fix: draft the missing test cases; open the
+  // failing ones (and let the agent try again).
+  const actions: AgentFixAction[] = [
+    ...(/has no test case/.test(detail) ? ['draft-tests' as const] : []),
+    ...(/Test case \S+ .* is failing/.test(detail) ? ['open-failing-tests' as const, 'retry' as const] : []),
+    'open-output',
+  ];
   return { kind: 'done-blocked', title: 'Approved, but Done is blocked', detail, actions };
 }
 
@@ -128,4 +133,5 @@ export const FIX_ACTION_LABELS: Readonly<Record<AgentFixAction, string>> = {
   'open-output': 'Show output',
   'move-back': 'Move back',
   'draft-tests': 'Draft missing test cases',
+  'open-failing-tests': 'Open failing test cases',
 };

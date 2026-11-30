@@ -14,12 +14,18 @@ import { unverifiedRequirements } from './queries';
 import { ruleSetting, validateIndex } from './validate';
 
 /** Failing test cases that verify the story itself or one of its requirements. */
-function failingTestsOf(index: ProjectIndex, storyId: string, refs: ReadonlySet<string>): string[] {
+function failingTestsOf(index: ProjectIndex, storyId: string, refs: ReadonlySet<string>) {
   return [...index.testCases.values()]
     .filter(tc => testFailed(tc) && (
       (typeof tc.storyId === 'string' && index.resolveStoryId(tc.storyId) === storyId)
-      || stringList(tc.relatedRequirements).some(id => refs.has(id))))
-    .map(tc => `Test case ${tc.id} ("${tc.title ?? tc.id}") is failing`);
+      || stringList(tc.relatedRequirements).some(id => refs.has(id))));
+}
+
+/** Ids of the failing test cases that keep the story from Done (the card's "Open failing test cases"). */
+export function failingTestIdsForStory(state: Readonly<BmadArtifacts>, storyId: string): string[] {
+  const index = buildProjectIndex(state);
+  const refs = new Set(stringList(index.stories.get(storyId)?.story.requirementRefs));
+  return failingTestsOf(index, storyId, refs).map(tc => String(tc.id));
 }
 
 /**
@@ -59,7 +65,8 @@ export function createDoneGatePolicy(isEnabled: () => boolean): HarnessPolicy {
       const untested = ruleSetting('unverified-requirement') === 'off' ? [] : unverifiedRequirements(index)
         .filter(r => refs.has(r.id))
         .map(r => `Requirement ${r.id} ("${r.title}") has no test case verifying it`);
-      const failing = ruleSetting('failing-test-case') === 'off' ? [] : failingTestsOf(index, ctx.artifactId, refs);
+      const failing = ruleSetting('failing-test-case') === 'off' ? [] : failingTestsOf(index, ctx.artifactId, refs)
+        .map(tc => `Test case ${tc.id} ("${tc.title ?? tc.id}") is failing`);
 
       const failures = [...new Set([...ownErrors, ...untested, ...failing])];
       return failures.length ? failures : null;

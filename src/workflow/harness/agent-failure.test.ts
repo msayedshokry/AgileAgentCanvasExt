@@ -81,4 +81,9 @@ describe('doneBlockedFailure', () => {
     expect(doneBlockedFailure('Blocked by policies: relational-guards')).toMatchObject({ detail: 'relational-guards', actions: ['open-output'] });
     expect(doneBlockedFailure('git add failed')).toBeUndefined();
   });
+
+  it('offers to open the failing test cases and retry when the gate names failing tests', () => {
+    expect(doneBlockedFailure('Blocked by policies: story-done-validation — Test case TC-3 ("Refund") is failing; Requirement FR-2 ("Refund") has no test case verifying it')?.actions)
+      .toEqual(['draft-tests', 'open-failing-tests', 'retry', 'open-output']);
+  });
 });

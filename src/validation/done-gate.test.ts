@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import type { BmadArtifacts } from '../types';
 import type { EvaluationContext } from '../harness/policy-engine';
-import { createDoneGatePolicy } from './done-gate';
+import { createDoneGatePolicy, failingTestIdsForStory } from './done-gate';
 import { setValidationConfig } from './config';
 
 function state(overrides: { testReqs?: string[]; storyRefs?: string[]; testStatus?: string } = {}): BmadArtifacts {
@@ -97,5 +97,16 @@ describe('createDoneGatePolicy', () => {
   it('passes when disabled or when there is no project state', async () => {
     expect(await createDoneGatePolicy(() => false).evaluate(ctx(state({ storyRefs: ['FR-2'] })))).toBeNull();
     expect(await policy.evaluate({ ...ctx(state({ storyRefs: ['FR-2'] })), projectState: undefined })).toBeNull();
+  });
+});
+
+describe('failingTestIdsForStory', () => {
+  it("lists the failing test cases of the story's requirements", () => {
+    expect(failingTestIdsForStory(state({ testStatus: 'failed' }), 'S-1.1')).toEqual(['TC-1']);
+  });
+
+  it('is empty when the tests pass or verify other requirements', () => {
+    expect(failingTestIdsForStory(state(), 'S-1.1')).toEqual([]);
+    expect(failingTestIdsForStory(state({ testStatus: 'failed', testReqs: ['FR-2'] }), 'S-1.1')).toEqual([]);
   });
 });

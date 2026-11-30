@@ -10,7 +10,7 @@ vi.mock('../vscodeApi', () => ({ vscode: { postMessage: (m: Record<string, unkno
 
 import { AgentStatusBar, type AgentStatus } from './AgentStatusBar';
 import { RunInsights } from './RunInsights';
-import type { KanbanItem } from '../components/kanban/KanbanTypes';
+import type { AgentFixAction, KanbanItem } from '../components/kanban/KanbanTypes';
 
 function deliver(data: unknown) {
   act(() => { window.dispatchEvent(new MessageEvent('message', { data })); });
@@ -90,6 +90,21 @@ describe('RunInsights', () => {
     expect(signIn.className).toMatch(/primary/);
     fireEvent.click(signIn);
     expect(posted).toContainEqual({ type: 'kanban:fixAction', artifactId: 'S-1', action: 'sign-in' });
+  });
+
+  it('offers the Done gate fixes on an approved card whose move to Done was refused', () => {
+    const blocked = { ...ITEM, agentState: { status: 'interrupted' as const, failure: {
+      kind: 'done-blocked', title: 'Approved, but Done is blocked',
+      detail: 'Requirement NFR-2 ("Concurrent Users") has no test case verifying it', actions: ['draft-tests', 'open-failing-tests', 'retry', 'open-output'] as AgentFixAction[],
+    } } };
+    render(<RunInsights item={blocked} />);
+    expect(screen.getByRole('alert').textContent).toMatch(/Done is blocked/);
+    const draft = screen.getByRole('button', { name: 'Draft missing test cases' });
+    expect(draft.className).toMatch(/primary/);
+    fireEvent.click(draft);
+    fireEvent.click(screen.getByRole('button', { name: 'Open failing test cases' }));
+    expect(posted).toContainEqual({ type: 'kanban:fixAction', artifactId: 'S-1', action: 'draft-tests' });
+    expect(posted).toContainEqual({ type: 'kanban:fixAction', artifactId: 'S-1', action: 'open-failing-tests' });
   });
 
   it('shows a message you sent in Activity as soon as it is added to the card', () => {

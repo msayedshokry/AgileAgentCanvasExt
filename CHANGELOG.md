@@ -230,7 +230,7 @@ The "Transition failed" toast lists each failing policy with its reason, instead
 - A card run in your checkout (`agents.isolation: none`) can be reviewed and undone like a chat turn: the card page lists the files it changed, each with **Show**, plus **Undo all**. The project is snapshotted before the agent starts; the board's own saves are left out.
 - A card run's automatic commit in your checkout stages and commits only the project folder, never other files of a larger repository it sits in, and leaves anything you staged alone.
 - When the review approves a card but the Done gate refuses it, the card says **Approved, but Done is blocked** with the gate's reasons, instead of "The last run stopped". Other unexpected stops carry their reason too.
-- When Done is blocked because a requirement has no test case, the card offers **Draft missing test cases**: one click drafts a linked test case for each, then offers **Move to Done**.
+- When Done is blocked because a requirement has no test case, the card offers **Draft missing test cases**: one click drafts a linked test case for each, then offers **Move to Done**. When failing tests block it, the card offers **Open failing test cases** and **Retry**.
 - The Conversation's folded steps name which tool failed ("· 1 failed: Bash") instead of a bare count after the last tool name.
 - An interrupted card offers **Run again**, which starts it on the board's agent. It replaces "Resume (no session)", which needed an `@agileagentcanvas` chat session.
 - A run whose verdict is in is no longer marked interrupted when VS Code restarts with its terminal still listed, and the health monitor stops checking it, so a quiet terminal after the verdict is not reported as a stuck agent.

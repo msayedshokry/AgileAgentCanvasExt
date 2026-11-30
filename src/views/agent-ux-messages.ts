@@ -33,6 +33,8 @@ import { dodItemsForBoard } from '../validation/dod';
 import { readAgentNotes } from '../workflow/harness/agent-brief';
 import { validateProject } from '../validation/validate';
 import { draftTestsForStory } from '../validation/draft-test-case';
+import { failingTestIdsForStory } from '../validation/done-gate';
+import { openArtifactSource } from '../validation/artifact-files';
 
 const logger = createLogger('agent-ux-messages');
 const CONFIG = 'agileagentcanvas';
@@ -230,6 +232,16 @@ async function draftMissingTests(artifactId: string, type: string, store: Artifa
   }
 }
 
+/** Done was refused for failing tests: open each failing test case's file at its entry. */
+async function openFailingTests(artifactId: string, store: ArtifactStore): Promise<void> {
+  const ids = failingTestIdsForStory(store.getState(), artifactId);
+  if (!ids.length) {
+    void vscode.window.showInformationMessage(`${artifactId} has no failing test cases now.`);
+    return;
+  }
+  for (const id of ids) await openArtifactSource(() => store.getSourceFolder(), id);
+}
+
 async function runFixAction(action: AgentFixAction, artifactId: string, store: ArtifactStore, post: Post): Promise<void> {
   const found = store.findArtifactById(artifactId);
   const type = found?.type ?? 'story';
@@ -268,6 +280,9 @@ async function runFixAction(action: AgentFixAction, artifactId: string, store: A
       break;
     case 'draft-tests':
       await draftMissingTests(artifactId, type, store);
+      break;
+    case 'open-failing-tests':
+      await openFailingTests(artifactId, store);
       break;
     case 'retry': {
       const from = status === 'in-progress' || status === 'in-review' || status === 'review' ? 'ready-for-dev' : status;
