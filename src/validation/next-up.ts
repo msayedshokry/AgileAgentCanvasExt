@@ -28,6 +28,8 @@ export interface NextUpRow {
   title: string;
   /** What to do about it. */
   hint: string;
+  /** The bundled skill that does this step (e.g. aac-tester), when there is one. */
+  skill?: string;
 }
 
 interface StepContext {
@@ -48,6 +50,8 @@ export interface ProcessStep {
   gap: string;
   /** The validation rule this step works off, if any. */
   rule?: ValidationRuleId;
+  /** The bundled skill an agent runs to do this step. */
+  skill?: string;
   waiting(ctx: StepContext): Candidate[];
 }
 
@@ -114,24 +118,24 @@ function awaitingReview({ index }: StepContext): Candidate[] {
     .map(([id]) => ({ id, hint: `Review ${id}: approve it to done, or send it back with fixes.` }));
 }
 
-const step = (rank: number, role: ProcessStep['role'], gap: string, rule: ValidationRuleId): ProcessStep =>
-  ({ rank, role, gap, rule, waiting: fromRule(rule) });
+const step = (rank: number, role: ProcessStep['role'], gap: string, rule: ValidationRuleId, skill: string): ProcessStep =>
+  ({ rank, role, gap, rule, skill, waiting: fromRule(rule) });
 
 /** The process, in order. Lower rank = do it first. */
 export const PROCESS_STEPS: readonly ProcessStep[] = [
   { rank: 1, role: 'per-artifact', gap: 'fix the model', waiting: modelErrors },
-  step(2, 'dev', 'fix the failure', 'failing-test-case'),
-  step(3, 'pm', 'plan the delivery', 'unimplemented-requirement'),
-  step(4, 'architect', 'decide the architecture', 'nfr-without-decision'),
-  step(5, 'pm', 'split into stories', 'epic-without-stories'),
-  step(6, 'analyst', 'write acceptance criteria', 'story-without-acceptance-criteria'),
-  step(7, 'tester', 'design the tests', 'unverified-requirement'),
-  { rank: 8, role: 'tester', gap: 'run the tests', rule: 'unproven-requirement', waiting: awaitingTestRun },
-  step(9, 'tester', 'link the test', 'orphan-test-case'),
-  { rank: 10, role: 'dev', gap: 'implement', waiting: readyToImplement },
-  { rank: 11, role: 'reviewer', gap: 'review', waiting: awaitingReview },
-  step(12, 'dev', 'record the code', 'done-story-without-code'),
-  step(13, 'dev', 'fix the code links', 'missing-code-file'),
+  step(2, 'dev', 'fix the failure', 'failing-test-case', 'aac-dev-story'),
+  step(3, 'pm', 'plan the delivery', 'unimplemented-requirement', 'aac-create-epics-and-stories'),
+  step(4, 'architect', 'decide the architecture', 'nfr-without-decision', 'aac-create-architecture'),
+  step(5, 'pm', 'split into stories', 'epic-without-stories', 'aac-create-epics-and-stories'),
+  step(6, 'analyst', 'write acceptance criteria', 'story-without-acceptance-criteria', 'aac-create-story'),
+  step(7, 'tester', 'design the tests', 'unverified-requirement', 'aac-tester'),
+  { rank: 8, role: 'tester', gap: 'run the tests', rule: 'unproven-requirement', skill: 'aac-tester', waiting: awaitingTestRun },
+  step(9, 'tester', 'link the test', 'orphan-test-case', 'aac-tester'),
+  { rank: 10, role: 'dev', gap: 'implement', skill: 'aac-dev-story', waiting: readyToImplement },
+  { rank: 11, role: 'reviewer', gap: 'review', skill: 'aac-code-review', waiting: awaitingReview },
+  step(12, 'dev', 'record the code', 'done-story-without-code', 'aac-dev-story'),
+  step(13, 'dev', 'fix the code links', 'missing-code-file', 'aac-dev-story'),
 ];
 
 /** Rules with a step of their own: their findings are not repeated under "fix the model". */
@@ -162,7 +166,10 @@ export function nextUp(index: ProjectIndex, opts: { role?: string; config?: Vali
       seen.add(c.id);
       const role = s.role === 'per-artifact' ? (c.role ?? 'pm') : s.role;
       if (opts.role && role !== opts.role) continue;
-      rows.push({ rank: s.rank, role, gap: s.gap, id: c.id, kind: index.kindOf(c.id), title: titleOf(index, c.id), hint: c.hint });
+      rows.push({
+        rank: s.rank, role, gap: s.gap, id: c.id, kind: index.kindOf(c.id), title: titleOf(index, c.id), hint: c.hint,
+        ...(s.skill ? { skill: s.skill } : {}),
+      });
     }
   }
   return rows;
@@ -183,4 +190,10 @@ export function groupByStep(rows: readonly NextUpRow[]): NextUpGroup[] {
     else groups.push({ rank: row.rank, gap: row.gap, rows: [row] });
   }
   return groups;
+}
+
+/** The chat request that starts a row's step with its skill. */
+export function startPhrase(row: Readonly<NextUpRow>): string {
+  const title = row.title ? ` ("${row.title}")` : '';
+  return `Use the ${row.skill} skill to ${row.gap} for ${row.id}${title}. ${row.hint}`;
 }
