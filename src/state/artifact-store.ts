@@ -9,7 +9,7 @@ import { ArtifactFileWriter } from './artifact-file-writer';
 import { ArtifactMigrator } from './artifact-migrator';
 import { addEpic, addStory, addRequirement, createEpic, createStory, createRequirement, createOrUpdateVision, createUseCase, createProductBrief, createPRD, createArchitecture, createTestCase, createTestStrategy } from './artifact-factory';
 import { backupArtifactFiles, pruneOldBackups } from './artifact-backup';
-import { findAllJsonFiles, detectArtifactType, loadUiState, loadEpicStoryRefs, removeStoryLinksFromRequirements, syncRequirementLinks, checkForInlineStories, reconcileDerivedState } from './artifact-load-helpers';
+import { findAllJsonFiles, detectArtifactType, loadUiState, loadEpicStoryRefs, removeStoryLinksFromRequirements, syncRequirementLinks, checkForInlineStories, reconcileDerivedState, mergeDuplicatesById } from './artifact-load-helpers';
 import { findArtifactById, mergeFromState } from './artifact-merge';
 import { ArtifactRepairer } from './artifact-repair';
 import { ArtifactReducerDispatcher } from './reducer-registry';
@@ -1426,25 +1426,13 @@ export class ArtifactStore {
                 }
 
                 // Deduplicate requirements by ID (epics.json requirementsInventory
-                // and standalone requirements files can contain overlapping entries)
-                const seenFr = new Set<string>();
-                requirements.functional = requirements.functional.filter(r => {
-                    if (seenFr.has(r.id)) return false;
-                    seenFr.add(r.id);
-                    return true;
-                });
-                const seenNfr = new Set<string>();
-                requirements.nonFunctional = requirements.nonFunctional.filter(r => {
-                    if (seenNfr.has(r.id)) return false;
-                    seenNfr.add(r.id);
-                    return true;
-                });
-                const seenAdd = new Set<string>();
-                requirements.additional = requirements.additional.filter(r => {
-                    if (seenAdd.has(r.id)) return false;
-                    seenAdd.add(r.id);
-                    return true;
-                });
+                // and standalone requirements files can contain overlapping entries).
+                // The first copy wins for fields both have; fields only a later copy
+                // has (sign-offs, written to the standalone file) are kept, so they
+                // survive a reload.
+                requirements.functional = mergeDuplicatesById(requirements.functional);
+                requirements.nonFunctional = mergeDuplicatesById(requirements.nonFunctional);
+                requirements.additional = mergeDuplicatesById(requirements.additional);
 
                 this.artifacts.set('requirements', requirements);
 

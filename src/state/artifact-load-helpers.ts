@@ -578,3 +578,17 @@ export function reconcileDerivedState(artifacts: Map<string, any>): void {
     }
 }
 
+
+/**
+ * One entry per id, in first-seen order. The first copy wins for fields both
+ * copies have; fields only a later copy has are kept (e.g. sign-offs written to
+ * the standalone requirements file while the PRD holds the same requirement).
+ */
+export function mergeDuplicatesById<T extends { id: string }>(items: readonly T[]): T[] {
+    const byId = new Map<string, T>();
+    for (const item of items) {
+        const had = byId.get(item.id);
+        byId.set(item.id, had ? { ...item, ...had } : item);
+    }
+    return [...byId.values()];
+}
