@@ -1225,6 +1225,16 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "agileagentcanvas.linkJiraIssue",
+        "title": "Agile Agent Canvas: Link to Jira Issue",
+        "icon": "$(link)"
+      },
+      {
+        "command": "agileagentcanvas.pullJiraStatus",
+        "title": "Agile Agent Canvas: Pull Jira Status",
+        "icon": "$(sync)"
+      },
+      {
         "command": "agileagentcanvas.postResultsToJira",
         "title": "Agile Agent Canvas: Post Results to Jira",
         "icon": "$(comment)"

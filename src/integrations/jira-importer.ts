@@ -65,16 +65,6 @@ export async function isJiraConfigured(): Promise<boolean> {
 /**
  * Map a Jira issue status name to a BMAD artifact status.
  */
-export function mapStatus(jiraStatus: string): Epic['status'] {
-    const s = jiraStatus.toLowerCase();
-    if (s === 'done' || s === 'closed' || s === 'resolved') { return 'done'; }
-    if (s.includes('progress') || s.includes('active') || s.includes('started')) { return 'in-progress'; }
-    if (s.includes('review') || s.includes('testing') || s.includes('qa')) { return 'in-review'; }
-    if (s.includes('blocked') || s.includes('impediment')) { return 'blocked'; }
-    if (s.includes('ready')) { return 'ready'; }
-    if (s.includes('backlog') || s.includes('open') || s.includes('new') || s.includes('todo')) { return 'backlog'; }
-    return 'draft';
-}
 
 // ─── Story summary → user story heuristic ────────────────────────────────────
 
@@ -113,8 +103,8 @@ function parseUserStory(summary: string): Story['userStory'] {
 // ─── Jira → BMAD mappers ─────────────────────────────────────────────────────
 
 /** Prefix used to identify artifacts that were originally imported from Jira */
-export { JIRA_ID_PREFIX } from './jira-id';
-import { JIRA_ID_PREFIX } from './jira-id';
+export { JIRA_ID_PREFIX, mapStatus } from './jira-id';
+import { JIRA_ID_PREFIX, mapStatus } from './jira-id';
 
 export function jiraStoryToBmad(js: JiraStory, _epicIndex: number, _storyIndex: number): Story {
     const id = `${JIRA_ID_PREFIX}${js.key}`;
