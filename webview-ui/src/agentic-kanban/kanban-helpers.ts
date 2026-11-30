@@ -59,7 +59,22 @@ export function artifactToKanbanItem(a: ArtifactLike): KanbanItem {
     epicKey: a.parentId || a.epicKey,
     isEpic: a.type === 'epic',
     ...cardBrief(a),
+    ...traceState(a),
   };
+}
+
+/** Sign-off and one-click fixes the extension attached to the artifact, tolerant of junk. */
+export function traceState(a: ArtifactLike): Pick<KanbanItem, 'signOff' | 'fixes'> {
+  const raw = a as { signOff?: unknown; fixes?: unknown };
+  const out: Pick<KanbanItem, 'signOff' | 'fixes'> = {};
+  const so = raw.signOff as { by?: unknown; at?: unknown; outdated?: unknown } | undefined;
+  if (so && typeof so.by === 'string' && typeof so.at === 'string') out.signOff = { by: so.by, at: so.at, outdated: so.outdated === true };
+  if (Array.isArray(raw.fixes)) {
+    out.fixes = raw.fixes.filter((f): f is NonNullable<KanbanItem['fixes']>[number] => !!f && typeof f === 'object'
+      && typeof (f as { message?: unknown }).message === 'string' && typeof (f as { title?: unknown }).title === 'string'
+      && ((f as { kind?: unknown }).kind === 'fix' || (f as { kind?: unknown }).kind === 'draft-test'));
+  }
+  return out;
 }
 
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);

@@ -41,6 +41,10 @@ export interface KanbanItem {
   dodConfirmed?: string[];
   /** Who confirmed each item: "you" or "agent:<name>". */
   dodConfirmedBy?: Record<string, string>;
+  /** Latest sign-off and whether the text changed since (set by the extension). */
+  signOff?: { by: string; at: string; outdated: boolean };
+  /** One-click fixes for the card's findings (set by the extension). */
+  fixes?: { message: string; kind: 'fix' | 'draft-test'; title: string; ac?: string }[];
   /** What the running agent is doing now: its latest output line (AgenticKanban only). */
   progressLine?: string;
   /** Named agent this card is assigned to (AgenticKanban only; see agent-team-view.ts). */

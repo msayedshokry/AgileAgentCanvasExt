@@ -9,10 +9,14 @@
 //   dod     — a story's Definition of Done checklist (project items, ticked)
 //   untestedAcs — a story's acceptance criteria no test case covers
 //   recentCommits — the latest commits naming a story (thread activity)
+//   suspect — requirement / criterion keys whose text changed after the card was checked
+//   quarantined — covering test cases set aside as flaky
+//   signOff — a requirement's or story's latest sign-off, and whether it is outdated
 // Pure: index, config and Next Up rows in, new card objects out.
 
 import type { ProjectIndex } from '../validation/project-index';
-import { testFailed, testPassed } from '../validation/project-index';
+import { testFailed, testPassed, testQuarantined } from '../validation/project-index';
+import { readSignOffs } from '../validation/sign-off';
 import type { ValidationConfig } from '../validation/config';
 import { storyCodeFiles, storyCommits } from '../validation/code-links';
 import type { ValidationFinding } from '../validation/types';
@@ -70,7 +74,12 @@ export interface CardSignals {
   dod?: CardDodItem[];
   untestedAcs?: string[];
   recentCommits?: CardCommit[];
+  suspect?: string[];
+  quarantined?: string[];
+  signOff?: CardSignOff;
 }
+
+export interface CardSignOff { by: string; at: string; outdated: boolean }
 
 export interface CardCommit { sha: string; date?: string; message: string }
 
@@ -162,6 +171,34 @@ function linksBySource(index: ProjectIndex, cardIds: ReadonlySet<string>): Map<s
   return out;
 }
 
+/** Changed requirement / criterion keys per card (suspect-link findings). */
+function suspectByCard(findings: readonly ValidationFinding[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const f of findings) {
+    if (f.ruleId !== 'suspect-link' || !f.ref) continue;
+    out.set(f.artifactId, [...(out.get(f.artifactId) ?? []), f.ref.target]);
+  }
+  return out;
+}
+
+/** Quarantined test cases by the cards they cover. */
+function quarantinedByTarget(index: ProjectIndex): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const edge of index.edges) {
+    const tc = index.testCases.get(edge.from);
+    if (!tc || !testQuarantined(tc)) continue;
+    const list = out.get(edge.to) ?? [];
+    if (!list.includes(tc.id)) out.set(edge.to, [...list, tc.id]);
+  }
+  return out;
+}
+
+function signOffOf(index: ProjectIndex, id: string, outdated: ReadonlySet<string>): CardSignOff | undefined {
+  const raw = index.requirements.get(id)?.data ?? index.stories.get(id)?.story;
+  const last = readSignOffs((raw as { signOffs?: unknown } | undefined)?.signOffs).at(-1);
+  return last ? { by: last.by, at: last.at, outdated: outdated.has(id) } : undefined;
+}
+
 /** First (best-ranked) Next Up row per artifact id. */
 function nextUpById(rows: readonly NextUpRowLike[]): Map<string, CardNextUp> {
   const out = new Map<string, CardNextUp>();
@@ -184,6 +221,9 @@ export function attachCardSignals<T extends CardLike>(
   const ux = uxByTarget(index);
   const links = linksBySource(index, new Set(cards.map(c => c.id)));
   const nextUp = nextUpById(nextUpRows);
+  const suspect = suspectByCard(extras.findings ?? []);
+  const quarantined = quarantinedByTarget(index);
+  const outdated = new Set((extras.findings ?? []).filter(f => f.ruleId === 'outdated-sign-off').map(f => f.artifactId));
 
   return cards.map(card => {
     const signals: CardSignals = {};
@@ -218,6 +258,12 @@ export function attachCardSignals<T extends CardLike>(
     if (l?.length) signals.links = l;
     const n = nextUp.get(card.id);
     if (n) signals.nextUp = n;
+    const sus = suspect.get(card.id);
+    if (sus?.length) signals.suspect = sus;
+    const q = quarantined.get(card.id);
+    if (q?.length) signals.quarantined = q;
+    const so = signOffOf(index, card.id, outdated);
+    if (so) signals.signOff = so;
     return Object.keys(signals).length ? { ...card, ...signals } : card;
   });
 }

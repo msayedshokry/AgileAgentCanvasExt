@@ -2269,6 +2269,21 @@ body.ac-force-dark {
 .mindmap-tests-chip.all-passed {
   border-color: var(--phase-implementation);
 }
+.mindmap-suspect-chip {
+  border-color: var(--vscode-editorWarning-foreground, #cca700);
+  color: var(--vscode-editorWarning-foreground, #cca700);
+}
+.mindmap-quarantine-chip {
+  border-style: dashed;
+  color: var(--ink-2);
+}
+.mindmap-signoff-chip {
+  border-color: var(--phase-implementation);
+}
+.mindmap-signoff-chip.is-outdated {
+  border-color: var(--vscode-editorWarning-foreground, #cca700);
+  border-style: dashed;
+}
 .mindmap-nextup-chip {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, var(--paper));

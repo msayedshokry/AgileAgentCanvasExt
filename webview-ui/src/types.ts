@@ -1415,6 +1415,12 @@ export interface Artifact {
   fixes?: { message: string; kind: 'fix' | 'draft-test'; title: string; ac?: string }[];
   /** The latest commits naming this story (set by the extension). */
   recentCommits?: { sha: string; date?: string; message: string }[];
+  /** Requirement / criterion keys whose text changed after this card was checked (set by the extension). */
+  suspect?: string[];
+  /** Covering test cases set aside as flaky (set by the extension). */
+  quarantined?: string[];
+  /** Latest sign-off of a requirement or story, and whether its text changed since (set by the extension). */
+  signOff?: { by: string; at: string; outdated: boolean };
 }
 
 // =============================================================================

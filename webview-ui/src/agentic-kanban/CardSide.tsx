@@ -13,6 +13,7 @@ import { EpicBreakdown } from './EpicOverview';
 import { EpicContextEditor } from './EpicContextEditor';
 import { AgentAvatar } from './AgentAvatar';
 import { DodChecklist, type DodItem } from './DodChecklist';
+import { CardTraceActions } from './CardTraceActions';
 
 const NO_IDS: readonly string[] = [];
 
@@ -227,6 +228,9 @@ export function CardSide({ item, team, onEditTeam, onOpenCard, stories, question
       )}
 
       {item.isEpic && <EpicContextEditor epicId={item.id} />}
+
+      {/* ── Sign-off and trace fixes ── */}
+      <CardTraceActions item={item} />
 
       {/* ── Definition of Done ── */}
       {item.type === 'story' && <DodChecklist artifactId={item.id} items={dodItems} confirmed={item.dodConfirmed ?? NO_IDS} confirmedBy={item.dodConfirmedBy} />}
