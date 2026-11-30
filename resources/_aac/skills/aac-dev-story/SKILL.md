@@ -23,6 +23,14 @@ description: 'Execute story implementation following a context filled story spec
 - `{project-root}`-prefixed paths resolve from the project working directory.
 - `{skill-name}` resolves to the skill directory's basename.
 
+## Traceability (read before you commit or write a test)
+
+Project validation links code and test results to the story by id, so follow these whenever you work on a story:
+
+- **Commits:** start every commit message with the story id, e.g. `S-1.2: refund a paid order`. Validation counts the files of commits that name a story as that story's code; a commit without the id is invisible to it.
+- **Tests:** put the test case id in each automated test's name, e.g. `it('TC-12 refunds a paid order', …)`, or a suite/describe named after it. The exact id must appear (`TC-12`, not `tc_12`): results in JUnit XML reports are matched to test cases by it.
+- **Changed files:** list every file you created or changed in the story's `devAgentRecord.filesModified` (path relative to the project root).
+
 ## On Activation
 
 ### Step 1: Resolve the Workflow Block

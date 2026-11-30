@@ -39,6 +39,7 @@ description: 'Find the gaps project validation reports and write the missing tes
    - `relatedRequirements` — `["<requirement id>"]`;
    - `steps` / `expectedResult` when the check has more than one action.
    Validate the file against `{bmad-path}/schemas/tea/test-cases.schema.json`.
+   When you also write the automated test, put the test case id at the start of its name (for example `it('2.1-ACC-003 rejects an expired token', …)`). Test results are matched to test cases by that id: a run's JUnit XML report then marks the test case passed or failed. Suggest the project set `agileagentcanvas.validation.testResults` to its report path (e.g. `["reports/junit.xml"]`) so results import after every run.
 5. **Validate again.** Repeat from step 1 until there are no errors and no `unverified-requirement` warnings. Other warnings may remain; list them for the user.
 6. **Report:** a table of the test cases you created (id, title, requirement, what it covers), and any requirement you did not cover and why.
 
