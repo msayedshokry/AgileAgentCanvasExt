@@ -3,8 +3,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  LABEL_ALL_LIMIT, buildCorpusGraph, linkColor, nodeLook, nodeTooltip, phaseX, searchMatches, shouldLabel,
-  statusKind, typeToPhase,
+  EMPTY_LEGEND_FILTER, LABEL_ALL_LIMIT, buildCorpusGraph, intersectMatches, legendMatches, linkColor, nodeLook,
+  bandSpacing, levelX, nodeTooltip, searchMatches, shouldLabel, statusKind, typeToPhase,
 } from './corpus-graph';
 import type { Artifact } from '../types';
 
@@ -55,7 +55,7 @@ describe('buildCorpusGraph', () => {
   });
 });
 
-describe('statusKind / typeToPhase / phaseX', () => {
+describe('statusKind / typeToPhase / levelX', () => {
   it('groups statuses into done, active, blocked and open', () => {
     expect(['done', 'complete', 'approved'].map(statusKind)).toEqual(['done', 'done', 'done']);
     expect(['in-progress', 'implementing', 'review'].map(statusKind)).toEqual(['active', 'active', 'active']);
@@ -68,10 +68,21 @@ describe('statusKind / typeToPhase / phaseX', () => {
       .toEqual([0, 1, 2, 3, 3]);
   });
 
-  it('spreads phases left to right around the origin', () => {
-    expect(phaseX(0)).toBeLessThan(phaseX(1));
-    expect(phaseX(2)).toBeLessThan(phaseX(3));
-    expect(phaseX(0)).toBe(-phaseX(3));
+  it('spreads hierarchy levels left to right around the origin', () => {
+    expect(levelX(0)).toBeLessThan(levelX(4));
+    expect(levelX(4)).toBeLessThan(levelX(6));
+    expect(levelX(0)).toBe(-levelX(6));
+  });
+
+  it('widens the bands on big graphs', () => {
+    expect(bandSpacing(20)).toBe(90);
+    expect(bandSpacing(600)).toBeGreaterThan(250);
+    expect(levelX(6, 600)).toBeGreaterThan(levelX(6, 20));
+  });
+
+  it('bands epics, stories and tasks separately; documents by phase', () => {
+    const { nodes } = buildCorpusGraph([art('E', 'epic'), art('S', 'story'), art('T', 'task'), art('R', 'research')]);
+    expect(nodes.map(n => n.level)).toEqual([4, 5, 6, 5]);
   });
 });
 
@@ -88,8 +99,8 @@ describe('search, look and link colour', () => {
     const node = { id: 'E-1', color: '#4caf50' };
     expect(nodeLook(node, null, null)).toEqual({ color: '#4caf50', scale: 1, opacity: 1 });
     expect(nodeLook(node, 'E-1', new Set(['S-9']))).toMatchObject({ color: '#ffffff', scale: 1.5 });
-    expect(nodeLook(node, null, new Set(['S-9']))).toMatchObject({ opacity: 0.35 });
-    expect(nodeLook(node, null, new Set(['E-1']))).toMatchObject({ color: '#4caf50', scale: 1.25 });
+    expect(nodeLook(node, null, new Set(['S-9']))).toMatchObject({ opacity: 0.15 });
+    expect(nodeLook(node, null, new Set(['E-1']))).toMatchObject({ color: '#4caf50', scale: 1.6 });
   });
 
   it('colours links by kind and fades them during a search', () => {
@@ -113,5 +124,41 @@ describe('tooltip and labels', () => {
     expect(shouldLabel({ type: 'task' }, 10)).toBe(true);
     expect(shouldLabel({ type: 'task' }, LABEL_ALL_LIMIT + 1)).toBe(false);
     expect(shouldLabel({ type: 'epic' }, LABEL_ALL_LIMIT + 1)).toBe(true);
+  });
+});
+
+describe('legend filter', () => {
+  const { nodes } = buildCorpusGraph([
+    art('E-1', 'epic', { status: 'blocked' }),
+    art('S-1', 'story', { status: 'done', validation: { errors: 0, warnings: 1, messages: [] } }),
+    art('FR-1', 'requirement', { status: 'blocked' }),
+  ]);
+  const f = (over: Partial<typeof EMPTY_LEGEND_FILTER>) => ({ ...EMPTY_LEGEND_FILTER, ...over });
+
+  it('is inactive with nothing picked', () => {
+    expect(legendMatches(nodes, EMPTY_LEGEND_FILTER)).toBeNull();
+  });
+
+  it('ORs within a group and ANDs across groups', () => {
+    expect([...legendMatches(nodes, f({ statuses: new Set(['blocked', 'done']) }))!].sort()).toEqual(['E-1', 'FR-1', 'S-1']);
+    expect([...legendMatches(nodes, f({ statuses: new Set(['blocked']), phases: new Set([3]) }))!]).toEqual(['E-1']);
+    expect([...legendMatches(nodes, f({ gaps: new Set(['warning']) }))!]).toEqual(['S-1']);
+  });
+
+  it('intersects with search, treating null as no constraint', () => {
+    expect(intersectMatches(null, null)).toBeNull();
+    expect([...intersectMatches(new Set(['a', 'b']), null)!]).toEqual(['a', 'b']);
+    expect([...intersectMatches(new Set(['a', 'b']), new Set(['b', 'c']))!]).toEqual(['b']);
+  });
+});
+
+describe('light theme palette', () => {
+  it('uses deeper phase and ring colours, and a dark selection colour', () => {
+    const [node] = buildCorpusGraph([art('E', 'epic', { status: 'done' })], { light: true }).nodes;
+    expect(node.color).toBe('#15803D');
+    expect(node.ringColor).toBe('#15803D');
+    expect(nodeLook(node, 'E', null, true).color).toBe('#111111');
+    expect(nodeLook(node, null, new Set(['x']), true).color).toBe('#d6d6d6');
+    expect(linkColor('dependency', false, false, false, true)).toBe('rgba(180,83,9,0.8)');
   });
 });

@@ -4,8 +4,11 @@
  * validation gaps are, and how a node should look in a given view state.
  */
 import type { Artifact } from '../types';
+import { hierarchyLevel } from './mindmap-layout';
 
 export const PHASE_COLORS = ['#ab47bc', '#4fc3f7', '#ff9800', '#4caf50'] as const;
+/** Deeper tones for light themes (match the legend's Light+ overrides, >= 3:1 on white). */
+export const LIGHT_PHASE_COLORS = ['#8e24aa', '#0e7490', '#b45309', '#15803D'] as const;
 export const PHASE_NAMES = ['Discovery', 'Planning', 'Solutioning', 'Implementation'] as const;
 
 const DISCOVERY = new Set<string>(['product-brief', 'vision']);
@@ -41,6 +44,15 @@ export const STATUS_COLORS: Record<StatusKind, string> = {
   blocked: '#ef5350',
   open: '#9e9e9e',
 };
+const LIGHT_STATUS_COLORS: Record<StatusKind, string> = {
+  done: '#15803D',
+  active: '#0e7490',
+  blocked: '#b91c1c',
+  open: '#6b6b6b',
+};
+export const statusColor = (kind: StatusKind, light = false) => (light ? LIGHT_STATUS_COLORS : STATUS_COLORS)[kind];
+export const phaseColor = (phase: number, light = false) => (light ? LIGHT_PHASE_COLORS : PHASE_COLORS)[phase];
+
 export const STATUS_NAMES: Record<StatusKind, string> = {
   done: 'Done',
   active: 'In progress',
@@ -56,7 +68,11 @@ export interface CorpusNode {
   name: string;
   type: Artifact['type'];
   phase: number;
+  /** Hierarchy level (0 = briefs … 6 = tasks) used for the left-to-right band. */
+  level: number;
   color: string;
+  /** Status ring colour for the current theme. */
+  ringColor: string;
   status: string;
   statusKind: StatusKind;
   gap: GapLevel;
@@ -74,21 +90,30 @@ export interface CorpusLink {
 }
 
 const BIG_TYPES = new Set<string>(['epic', 'prd', 'architecture', 'vision', 'product-brief']);
+/** Level for types outside the hierarchy, by phase (documents sit with their phase). */
+const PHASE_FALLBACK_LEVEL = [0, 2, 3, 5] as const;
 
 /** Build nodes and de-duplicated links from the artifacts. */
-export function buildCorpusGraph(artifacts: readonly Artifact[]): { nodes: CorpusNode[]; links: CorpusLink[] } {
+export function buildCorpusGraph(
+  artifacts: readonly Artifact[],
+  options: { light?: boolean } = {},
+): { nodes: CorpusNode[]; links: CorpusLink[] } {
+  const light = !!options.light;
   const nodes: CorpusNode[] = artifacts.map(a => {
     const phase = typeToPhase(a.type);
     const v = a.validation;
     const gap: GapLevel = v && v.errors > 0 ? 'error' : v && v.warnings > 0 ? 'warning' : null;
+    const kind = statusKind(a.status);
     return {
       id: a.id,
       name: a.title || a.id,
       type: a.type,
       phase,
-      color: PHASE_COLORS[phase],
+      level: hierarchyLevel(a.type) ?? PHASE_FALLBACK_LEVEL[phase],
+      color: phaseColor(phase, light),
+      ringColor: statusColor(kind, light),
       status: a.status,
-      statusKind: statusKind(a.status),
+      statusKind: kind,
       gap,
       gapMessages: v?.messages ?? [],
       val: BIG_TYPES.has(a.type) ? 14 : 6,
@@ -127,23 +152,57 @@ export interface NodeLook {
 }
 
 const DIM_COLOR = '#3c3c3c';
+const LIGHT_DIM_COLOR = '#d6d6d6';
 
 /**
  * How a node looks given the selection and active search. One function for
  * both, so selection and search can never disagree about a node's colour.
  */
-export function nodeLook(node: Pick<CorpusNode, 'id' | 'color'>, selectedId: string | null, matches: ReadonlySet<string> | null): NodeLook {
-  if (node.id === selectedId) return { color: '#ffffff', scale: 1.5, opacity: 1 };
-  if (matches && !matches.has(node.id)) return { color: DIM_COLOR, scale: 1, opacity: 0.35 };
-  if (matches) return { color: node.color, scale: 1.25, opacity: 1 };
+export function nodeLook(
+  node: Pick<CorpusNode, 'id' | 'color'>,
+  selectedId: string | null,
+  matches: ReadonlySet<string> | null,
+  light = false,
+): NodeLook {
+  if (node.id === selectedId) return { color: light ? '#111111' : '#ffffff', scale: 1.5, opacity: 1 };
+  if (matches && !matches.has(node.id)) return { color: light ? LIGHT_DIM_COLOR : DIM_COLOR, scale: 0.8, opacity: 0.15 };
+  if (matches) return { color: node.color, scale: 1.6, opacity: 1 };
   return { color: node.color, scale: 1, opacity: 1 };
 }
 
 /** rgba() string for a link, by kind and whether the search dims it. */
-export function linkColor(kind: LinkKind, srcMatched: boolean, tgtMatched: boolean, searching: boolean): string {
-  if (searching && !srcMatched && !tgtMatched) return 'rgba(90,90,90,0.12)';
+export function linkColor(kind: LinkKind, srcMatched: boolean, tgtMatched: boolean, searching: boolean, light = false): string {
+  if (searching && !srcMatched && !tgtMatched) return light ? 'rgba(160,160,160,0.15)' : 'rgba(90,90,90,0.12)';
   const alpha = searching && !(srcMatched && tgtMatched) ? 0.3 : kind === 'hierarchy' ? 0.55 : 0.8;
+  if (light) return kind === 'hierarchy' ? `rgba(90,90,90,${alpha})` : `rgba(180,83,9,${alpha})`;
   return kind === 'hierarchy' ? `rgba(190,190,190,${alpha})` : `rgba(255,179,0,${alpha})`;
+}
+
+export interface LegendFilter {
+  phases: ReadonlySet<number>;
+  statuses: ReadonlySet<StatusKind>;
+  gaps: ReadonlySet<Exclude<GapLevel, null>>;
+}
+
+export const EMPTY_LEGEND_FILTER: LegendFilter = { phases: new Set(), statuses: new Set(), gaps: new Set() };
+
+/**
+ * Nodes picked by the clickable legend: OR within a group (Done or Blocked),
+ * AND across groups (Blocked in Implementation). Null when nothing is picked.
+ */
+export function legendMatches(nodes: readonly CorpusNode[], f: LegendFilter): Set<string> | null {
+  if (f.phases.size + f.statuses.size + f.gaps.size === 0) return null;
+  return new Set(nodes.filter(n =>
+    (f.phases.size === 0 || f.phases.has(n.phase))
+    && (f.statuses.size === 0 || f.statuses.has(n.statusKind))
+    && (f.gaps.size === 0 || (n.gap !== null && f.gaps.has(n.gap)))).map(n => n.id));
+}
+
+/** Intersection of optional id sets (null means "no constraint"). */
+export function intersectMatches(a: ReadonlySet<string> | null, b: ReadonlySet<string> | null): ReadonlySet<string> | null {
+  if (!a) return b;
+  if (!b) return a;
+  return new Set([...a].filter(id => b.has(id)));
 }
 
 /** Text for the hover tooltip (title, type, status, validation findings). */
@@ -162,8 +221,19 @@ export function shouldLabel(node: Pick<CorpusNode, 'type'>, nodeCount: number): 
   return nodeCount <= LABEL_ALL_LIMIT || BIG_TYPES.has(node.type) || node.type === 'requirement';
 }
 
-/** Target x for each phase, so the layout reads Discovery → Implementation left to right. */
-export function phaseX(phase: number): number {
-  const SPACING = 140;
-  return (phase - (PHASE_COLORS.length - 1) / 2) * SPACING;
+const LEVEL_COUNT = 7;
+/**
+ * Target x for a hierarchy level. Levels run brief → tasks, so the bands
+ * still read Discovery → Implementation, but epics, stories and tasks get
+ * their own bands instead of piling into one implementation column.
+ */
+export function levelX(level: number, nodeCount = 0): number {
+  return (level - (LEVEL_COUNT - 1) / 2) * bandSpacing(nodeCount);
+}
+
+/** Bands widen with graph size so repulsion between many nodes can't merge them. */
+export function bandSpacing(nodeCount: number): number {
+  const MIN = 90;
+  const PER_SQRT_NODE = 12;
+  return Math.max(MIN, Math.round(Math.sqrt(nodeCount) * PER_SQRT_NODE));
 }

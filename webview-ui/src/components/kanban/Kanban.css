@@ -1716,6 +1716,41 @@
 }
 .corpus-3d-legend-heading:first-child { margin-top: 0; }
 
+/* Legend entries are toggles that filter the scene (see legendMatches). */
+.corpus-3d-legend-toggle {
+  width: 100%;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.corpus-3d-legend-toggle:hover {
+  border-color: var(--vscode-widget-border, rgba(255, 255, 255, 0.25));
+}
+.corpus-3d-legend-toggle:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #007FD8);
+  outline-offset: 1px;
+}
+.corpus-3d-legend-toggle[aria-pressed="true"] {
+  border-color: var(--vscode-focusBorder, #007FD8);
+  font-weight: 600;
+}
+.corpus-3d-legend-clear {
+  margin-top: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--vscode-widget-border, rgba(255, 255, 255, 0.25));
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
 .corpus-3d-status-swatch {
   width: 10px;
   height: 10px;
@@ -1783,6 +1818,53 @@
   .corpus-3d-status-swatch--blocked { border-color: #b91c1c; }
   .corpus-3d-link-swatch--hierarchy { border-top-color: #6b6b6b; }
   .corpus-3d-link-swatch--dependency { border-top-color: #b45309; }
+}
+/* Same Light+ overrides keyed on VS Code's theme body class, which is set
+   even when the OS colour scheme (prefers-color-scheme) is dark. */
+body.vscode-light .corpus-3d-search-box,
+body.vscode-high-contrast-light .corpus-3d-search-box,
+body.vscode-light .corpus-3d-match-count,
+body.vscode-high-contrast-light .corpus-3d-match-count,
+body.vscode-light .corpus-3d-phase-legend,
+body.vscode-high-contrast-light .corpus-3d-phase-legend {
+  background: var(--vscode-editor-background, #FFFFFF);
+  border-color: var(--vscode-widget-border, #CECECE);
+}
+body.vscode-light .corpus-3d-search-clear,
+body.vscode-high-contrast-light .corpus-3d-search-clear {
+  color: var(--vscode-descriptionForeground, #505050);
+}
+body.vscode-light .corpus-3d-phase-swatch--1,
+body.vscode-high-contrast-light .corpus-3d-phase-swatch--1 {
+  background: #0e7490;
+}
+body.vscode-light .corpus-3d-phase-swatch--2,
+body.vscode-high-contrast-light .corpus-3d-phase-swatch--2 {
+  background: #b45309;
+}
+body.vscode-light .corpus-3d-phase-swatch--3,
+body.vscode-high-contrast-light .corpus-3d-phase-swatch--3 {
+  background: #15803D;
+}
+body.vscode-light .corpus-3d-status-swatch--done,
+body.vscode-high-contrast-light .corpus-3d-status-swatch--done {
+  border-color: #15803D;
+}
+body.vscode-light .corpus-3d-status-swatch--active,
+body.vscode-high-contrast-light .corpus-3d-status-swatch--active {
+  border-color: #0e7490;
+}
+body.vscode-light .corpus-3d-status-swatch--blocked,
+body.vscode-high-contrast-light .corpus-3d-status-swatch--blocked {
+  border-color: #b91c1c;
+}
+body.vscode-light .corpus-3d-link-swatch--hierarchy,
+body.vscode-high-contrast-light .corpus-3d-link-swatch--hierarchy {
+  border-top-color: #6b6b6b;
+}
+body.vscode-light .corpus-3d-link-swatch--dependency,
+body.vscode-high-contrast-light .corpus-3d-link-swatch--dependency {
+  border-top-color: #b45309;
 }
 
 

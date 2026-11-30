@@ -1113,7 +1113,12 @@ describe('Canvas', () => {
       fireEvent.keyDown(canvas, { key: 'l' });
       expect(screen.getByText('120%')).toBeInTheDocument();
 
-      // Switch back to lanes: zoom is not forcibly reset.
+      // L cycles lanes → mindmap → corpus3d → lanes. The 3D corpus has its
+      // own camera, so the 2D zoom readout is hidden there.
+      fireEvent.keyDown(canvas, { key: 'l' });
+      expect(screen.queryByText('120%')).toBeNull();
+
+      // Back to lanes: zoom is not forcibly reset.
       // The manual reset was removed to eliminate flickering on
       // mode switches (the [initialCanvasView, layoutMode] effect
       // re-seeds from App's saved state instead).

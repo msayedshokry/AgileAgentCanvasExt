@@ -78,6 +78,11 @@ function typeLabel(type: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** Hierarchy level of a type (0 = briefs … 6 = tasks), or undefined outside it. */
+export function hierarchyLevel(type: string): number | undefined {
+  return TYPE_LEVELS[type]?.level;
+}
+
 /** True for types that have a place in the hierarchy columns. */
 export function isHierarchyType(type: string): boolean {
   return type in TYPE_LEVELS;
@@ -128,6 +133,10 @@ export interface MindmapNodeInfo {
   visible: boolean;
   /** Finished/total work items underneath, when there are any. */
   progress?: MindmapProgress;
+  /** 1-based tree depth and position among siblings (for ARIA tree semantics). */
+  depth: number;
+  posInSet: number;
+  setSize: number;
 }
 
 export interface MindmapLayout {
@@ -246,12 +255,13 @@ function describe(
   node: TreeNode,
   visible: boolean,
   info: Map<string, MindmapNodeInfo>,
+  place: { depth: number; posInSet: number; setSize: number },
 ): { descendants: number; work: WorkCounts } {
   const work: WorkCounts = new Map();
   let descendants = 0;
   const childVisible = visible && !isFolded(node);
-  for (const child of node.children) {
-    const sub = describe(child, childVisible, info);
+  node.children.forEach((child, i) => {
+    const sub = describe(child, childVisible, info, { depth: place.depth + 1, posInSet: i + 1, setSize: node.children.length });
     descendants += 1 + sub.descendants;
     const type = child.artifact.type;
     const own = work.get(type) ?? { done: 0, total: 0 };
@@ -262,7 +272,7 @@ function describe(
       const acc = work.get(t) ?? { done: 0, total: 0 };
       work.set(t, { done: acc.done + c.done, total: acc.total + c.total });
     }
-  }
+  });
 
   let progress: MindmapProgress | undefined;
   for (const { type, unit } of PROGRESS_UNITS) {
@@ -277,6 +287,7 @@ function describe(
     collapsed: isFolded(node),
     visible,
     progress,
+    ...place,
   });
   return { descendants, work };
 }
@@ -315,7 +326,7 @@ export function computeMindmap(artifacts: Artifact[], options: MindmapOptions = 
   if (artifacts.length === 0) return { nodes: [], columns: [], groups: [], info };
 
   const forest = buildForest(artifacts, options.collapsed ?? new Set());
-  for (const root of forest) describe(root, true, info);
+  forest.forEach((root, i) => describe(root, true, info, { depth: 1, posInSet: i + 1, setSize: forest.length }));
 
   // Parentless documents outside the hierarchy get their own grid.
   const isLoose = (n: TreeNode) => !isHierarchyType(n.artifact.type) && n.children.length === 0;

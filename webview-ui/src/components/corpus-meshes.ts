@@ -10,7 +10,7 @@ import {
   TorusGeometry,
 } from 'three';
 import type { BufferGeometry } from 'three';
-import { GAP_COLORS, STATUS_COLORS, type CorpusNode } from './corpus-graph';
+import { GAP_COLORS, type CorpusNode } from './corpus-graph';
 
 export interface Disposable { dispose(): void }
 
@@ -131,7 +131,7 @@ export function createNodeObject(node: CorpusNode, withLabel: boolean): { group:
   mesh.scale.set(s, s, s);
   group.add(mesh);
 
-  const halo = node.statusKind === 'open' ? null : sprite(haloTexture(STATUS_COLORS[node.statusKind]), 3.4 * s, 0, 0);
+  const halo = node.statusKind === 'open' ? null : sprite(haloTexture(node.ringColor), 3.4 * s, 0, 0);
   const badge = node.gap ? sprite(badgeTexture(GAP_COLORS[node.gap], node.gap === 'error' ? '#ffffff' : '#1e1e1e'), 1.4 * s, 1.3 * s, 1.3 * s) : null;
   const label = withLabel ? labelSprite(node.name, node.color, 1.6 * s + 3) : null;
   for (const part of [halo, badge, label]) {

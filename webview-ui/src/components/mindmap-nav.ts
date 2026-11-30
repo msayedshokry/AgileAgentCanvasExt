@@ -48,6 +48,43 @@ export function foldedAncestors(id: string, info: InfoMap): string[] {
   return ancestorsOf(id, info).filter(a => info.get(a)?.collapsed);
 }
 
+const PROBLEM_STATUSES = new Set<string>(['blocked', 'failed', 'rejected']);
+
+/** A card needs attention: blocked/failed, or project validation found gaps. */
+export function isProblem(a: Artifact): boolean {
+  return PROBLEM_STATUSES.has(a.status) || (!!a.validation && (a.validation.errors > 0 || a.validation.warnings > 0));
+}
+
+/** Problem cards plus every ancestor, so each problem keeps its path to the root. */
+export function problemBranches(artifacts: readonly Artifact[]): Artifact[] {
+  const byId = new Map(artifacts.map(a => [a.id, a]));
+  const keep = new Set<string>();
+  for (const a of artifacts) {
+    if (!isProblem(a)) continue;
+    let cur: Artifact | undefined = a;
+    while (cur && !keep.has(cur.id)) {
+      keep.add(cur.id);
+      cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+    }
+  }
+  return artifacts.filter(a => keep.has(a.id));
+}
+
+/** Every node with children (fold all). */
+export function allFoldable(info: InfoMap): Set<string> {
+  return new Set([...info.entries()].filter(([, n]) => n.childIds.length > 0).map(([id]) => id));
+}
+
+/**
+ * Folds that show the tree down to `level` (hierarchy level, e.g. 4 = epics):
+ * nodes at that level with children are folded; everything above is open.
+ */
+export function foldsAtLevel(artifacts: readonly Artifact[], info: InfoMap, level: number, levelOf: (type: string) => number | undefined): Set<string> {
+  return new Set(artifacts
+    .filter(a => levelOf(a.type) === level && (info.get(a.id)?.childIds.length ?? 0) > 0)
+    .map(a => a.id));
+}
+
 /** Ids to fold when a large project first opens in the mind map. */
 export function defaultFolds(artifacts: readonly Artifact[]): Set<string> {
   if (artifacts.length <= AUTO_FOLD_THRESHOLD) return new Set();

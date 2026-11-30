@@ -5,9 +5,10 @@ import { DependencyArrows } from './DependencyArrows';
 import { Icon } from './Icon';
 import { Minimap } from './Minimap';
 import type { MindmapColumn, MindmapGroup } from './mindmap-layout';
-import { MindmapCard } from './MindmapCard';
 import { MindmapHeaders, PinnedMindmapHeaders, headersArePinned } from './MindmapHeaders';
 import { useMindmapInteraction } from './useMindmapInteraction';
+import { MindmapToolbar } from './MindmapToolbar';
+import { MindmapCard, mindmapNodeDomId } from './MindmapCard';
 import { Corpus3DView } from './Corpus3DView';
 import html2canvas from 'html2canvas';
 import { useEvent } from '../agentic-kanban/useEvent';
@@ -209,6 +210,8 @@ const BAND_V_INSET          = 6;   // vertical inset for epic row band (matched 
 const MAX_REPORTED_VIEW_KEYS = 200;
 const EMPTY_COLUMNS: MindmapColumn[] = [];
 const EMPTY_GROUPS: MindmapGroup[] = [];
+/** 2D-only keys that do nothing useful in the 3D corpus. */
+const CORPUS_IGNORED_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '=', '-', '0', 'm', 'M']);
 /** Below this zoom, mind-map cards drop detail and enlarge their titles. */
 const MINDMAP_FAR_ZOOM = 0.6;
 const viewKey = (zoom: number, pan: { x: number; y: number }): string =>
@@ -1449,6 +1452,8 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     // Mind map: arrows walk the tree while a card is selected.
     if (layoutMode === 'mindmap' && mindmapUi.handleKey(e)) return;
+    // 3D corpus owns its camera: 2D pan/zoom/minimap keys would only move the hidden canvas.
+    if (layoutMode === 'corpus3d' && CORPUS_IGNORED_KEYS.has(e.key)) return;
 
     const PAN_STEP = 60;
     switch (e.key) {
@@ -1897,6 +1902,11 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
       ref={canvasRef}
       className={`canvas ${isPanning ? 'panning' : ''} ${focusMode ? 'focus-mode' : ''} ${layoutMode === 'mindmap' ? 'mindmap-mode' : ''} ${layoutMode === 'mindmap' && zoom < MINDMAP_FAR_ZOOM ? 'mindmap-lod-far' : ''}`}
       tabIndex={0}
+      {...(layoutMode === 'mindmap' ? {
+        role: 'tree',
+        'aria-label': 'Artifact hierarchy. With a card selected, arrow keys move through the tree, Space folds, Enter opens.',
+        'aria-activedescendant': selectedId && mindmap?.info.get(selectedId)?.visible ? mindmapNodeDomId(selectedId) : undefined,
+      } : {})}
       onKeyDown={handleKeyDown}
       onWheel={handleWheel}
       onMouseDown={handleMouseDown}
@@ -1950,6 +1960,9 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
             onShowPlan={onShowPlan}
             onSelect={onSelect}
             onOpenDetail={onOpenDetail}
+            onUpdate={onUpdate}
+            onRefineWithAI={onRefineWithAI}
+            onElicit={onElicit}
             onToggleFold={mindmapUi.toggleFold}
             onHover={mindmapUi.setHovered}
           />
@@ -2203,9 +2216,12 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
       {layoutMode === 'mindmap' && (
         <div className="mindmap-mode-indicator">
           <span className="mindmap-mode-label">Mind Map</span>
-          <span className="mindmap-mode-count">
-            {finalArtifacts.length} nodes{mindmapUi.hiddenCount > 0 ? ` · ${mindmapUi.hiddenCount} folded` : ''}
+          <span className="mindmap-mode-count" role="status">
+            {mindmapUi.problemsOnly
+              ? (mindmapUi.problemCount > 0 ? `${finalArtifacts.length} nodes on problem paths` : 'No problems found')
+              : `${finalArtifacts.length} nodes${mindmapUi.hiddenCount > 0 ? ` · ${mindmapUi.hiddenCount} folded` : ''}`}
           </span>
+          <MindmapToolbar ui={mindmapUi} />
           <button className="mindmap-mode-exit" onClick={handleExitMindmapMode}>
             <kbd>L</kbd> Exit
           </button>
@@ -2290,9 +2306,11 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
 
       {/* Zoom controls */}
       <div className="zoom-controls">
+        {layoutMode !== 'corpus3d' && (<>
         <button onClick={() => setZoom(z => Math.min(2, z * 1.2))}>+</button>
         <span>{Math.round(zoom * 100)}%</span>
         <button onClick={() => setZoom(z => Math.max(0.25, z * 0.8))}>−</button>
+        </>)}
         <button
           className={`mindmap-toggle ${layoutMode !== 'lanes' ? 'active' : ''}`}
           title={
@@ -2316,6 +2334,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
         >
           <Icon name="split" size={14} />
         </button>
+        {layoutMode !== 'corpus3d' && (<>
         <button
           className="minimap-toggle"
           title={showMinimap ? 'Hide minimap' : 'Show minimap'}
@@ -2324,6 +2343,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
           <Icon name="search" size={14} />
         </button>
         <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}>Reset</button>
+        </>)}
       </div>
 
       {/* Pan instructions – collapsible */}
@@ -2338,7 +2358,19 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
           <span className="canvas-hint-icon">&#9000;</span>
           {!showHint && <span className="canvas-hint-label">Keys</span>}
         </button>
-        {showHint && (
+        {showHint && layoutMode === 'corpus3d' && (
+          <div className="canvas-hint-items">
+            <span className="canvas-hint-item"><kbd>Drag</kbd> Rotate</span>
+            <span className="canvas-hint-item"><kbd>Right-drag</kbd> Pan</span>
+            <span className="canvas-hint-item"><kbd>Scroll</kbd> Zoom</span>
+            <span className="canvas-hint-item"><kbd>Click</kbd> Select</span>
+            <span className="canvas-hint-item"><kbd>Double-click</kbd> Open</span>
+            <span className="canvas-hint-item"><kbd>L</kbd> Lanes</span>
+            <span className="canvas-hint-item"><kbd>/</kbd> Search</span>
+            <span className="canvas-hint-item"><kbd>Esc</kbd> Deselect</span>
+          </div>
+        )}
+        {showHint && layoutMode !== 'corpus3d' && (
           <div className="canvas-hint-items">
             <span className="canvas-hint-item"><kbd>Drag</kbd> Pan</span>
             <span className="canvas-hint-item"><kbd>Scroll</kbd> Pan</span>

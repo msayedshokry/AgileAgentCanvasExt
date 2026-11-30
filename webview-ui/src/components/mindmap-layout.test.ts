@@ -333,3 +333,13 @@ describe('computeMindmap — other artifacts group', () => {
     expect(isHierarchyType('research')).toBe(false);
   });
 });
+
+describe('computeMindmap — tree positions for ARIA', () => {
+  it('records depth and position among siblings', () => {
+    const { info } = computeMindmap(project());
+    expect(info.get('brief')).toMatchObject({ depth: 1, posInSet: 1, setSize: 1 });
+    expect(info.get('FR-2')).toMatchObject({ depth: 4, posInSet: 2, setSize: 3 });
+    expect(info.get('arch')).toMatchObject({ depth: 4, posInSet: 3, setSize: 3 });
+    expect(info.get('T-1')).toMatchObject({ depth: 7, posInSet: 1, setSize: 1 });
+  });
+});

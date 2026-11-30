@@ -2,8 +2,11 @@
  * Tests for mindmap-nav.ts — pure tree navigation helpers.
  */
 import { describe, it, expect } from 'vitest';
-import { computeMindmap } from './mindmap-layout';
-import { AUTO_FOLD_THRESHOLD, ancestorsOf, branchOf, defaultFolds, foldedAncestors, treeMove } from './mindmap-nav';
+import { computeMindmap, hierarchyLevel } from './mindmap-layout';
+import {
+  AUTO_FOLD_THRESHOLD, allFoldable, ancestorsOf, branchOf, defaultFolds, foldedAncestors, foldsAtLevel, isProblem,
+  problemBranches, treeMove,
+} from './mindmap-nav';
 import type { Artifact } from '../types';
 
 function art(id: string, type: Artifact['type'], parentId?: string): Artifact {
@@ -82,5 +85,36 @@ describe('treeMove', () => {
     expect(treeMove('S-1', 'ArrowRight', layout)).toEqual({});
     expect(treeMove('S-1', 'ArrowUp', layout)).toEqual({});
     expect(treeMove('missing', 'ArrowUp', layout)).toEqual({});
+  });
+});
+
+describe('problem filter', () => {
+  it('treats blocked/failed cards and validation gaps as problems', () => {
+    expect(isProblem({ ...art('a', 'story'), status: 'blocked' })).toBe(true);
+    expect(isProblem({ ...art('a', 'story'), status: 'failed' })).toBe(true);
+    expect(isProblem({ ...art('a', 'story'), validation: { errors: 0, warnings: 1, messages: [] } })).toBe(true);
+    expect(isProblem(art('a', 'story'))).toBe(false);
+  });
+
+  it('keeps each problem with its path to the root and drops healthy branches', () => {
+    const input = tree().map(a => (a.id === 'S-2' ? { ...a, status: 'blocked' as const } : a));
+    expect(problemBranches(input).map(a => a.id)).toEqual(['prd', 'FR-1', 'E-1', 'S-2']);
+  });
+
+  it('returns nothing when there are no problems', () => {
+    expect(problemBranches(tree())).toEqual([]);
+  });
+});
+
+describe('bulk folds', () => {
+  const { info } = computeMindmap(tree());
+
+  it('folds every node with children', () => {
+    expect([...allFoldable(info)].sort()).toEqual(['E-1', 'E-2', 'FR-1', 'FR-2', 'prd']);
+  });
+
+  it('shows the tree down to a level by folding that level', () => {
+    expect([...foldsAtLevel(tree(), info, 4, hierarchyLevel)].sort()).toEqual(['E-1', 'E-2']);
+    expect([...foldsAtLevel(tree(), info, 3, hierarchyLevel)].sort()).toEqual(['FR-1', 'FR-2']);
   });
 });

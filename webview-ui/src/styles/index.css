@@ -1951,6 +1951,88 @@ body.ac-force-dark {
   background: var(--vscode-button-secondaryHoverBackground);
 }
 
+/* Toolbar buttons share the exit button's look. */
+.mindmap-tool-btn {
+  padding: 2px 8px;
+  border: 1px solid var(--vscode-editorWidget-border);
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+.mindmap-tool-btn:hover:not(:disabled) {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+.mindmap-tool-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.mindmap-tool-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Keep the mode bar on one line so it never grows into the pinned headers. */
+.mindmap-mode-indicator,
+.mindmap-mode-indicator button,
+.mindmap-mode-label,
+.mindmap-mode-count {
+  white-space: nowrap;
+}
+
+/* Mind-map toolbar (fold controls, level picker, problems filter). */
+.mindmap-toolbar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--rule);
+}
+.mindmap-toolbar-select {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.mindmap-toolbar-select select {
+  font: inherit;
+  padding: 1px 4px;
+  border: 1px solid var(--vscode-editorWidget-border);
+  border-radius: 4px;
+  background: var(--vscode-dropdown-background, var(--paper));
+  color: var(--vscode-dropdown-foreground, var(--ink));
+}
+.mindmap-problems-toggle.is-on {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, var(--paper));
+  color: var(--ink);
+}
+.mindmap-card .mindmap-gap-badge {
+  padding: 0 4px;
+  font-size: 8px;
+  line-height: 1.4;
+}
+/* Mind-map hover actions: smaller than on lane cards. */
+.mindmap-card .artifact-header-actions {
+  top: 2px;
+  right: var(--space-1);
+}
+.mindmap-card .artifact-header-actions button {
+  padding: 1px;
+}
+.canvas.mindmap-lod-far .mindmap-card .artifact-header-actions {
+  display: none;
+}
+.mindmap-card .artifact-title input {
+  width: 100%;
+  font: inherit;
+  font-size: 10px;
+}
+
 .mindmap-mode-exit kbd {
   font-size: 10px;
   padding: 1px 4px;

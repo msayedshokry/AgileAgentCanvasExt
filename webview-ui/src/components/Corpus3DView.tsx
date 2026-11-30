@@ -9,8 +9,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Group, Mesh, MeshLambertMaterial } from 'three';
 import type { Artifact } from '../types';
 import {
-  PHASE_NAMES, PARTICLE_LIMIT, STATUS_NAMES, buildCorpusGraph, linkColor, nodeLook, nodeTooltip, phaseX,
-  searchMatches, shouldLabel, type CorpusLink, type CorpusNode, type StatusKind,
+  EMPTY_LEGEND_FILTER, PHASE_NAMES, PARTICLE_LIMIT, STATUS_NAMES, buildCorpusGraph, intersectMatches, legendMatches,
+  levelX, linkColor, nodeLook, nodeTooltip, searchMatches, shouldLabel,
+  type CorpusLink, type CorpusNode, type LegendFilter, type StatusKind,
 } from './corpus-graph';
 import { createNodeObject, type Disposable } from './corpus-meshes';
 
@@ -38,6 +39,29 @@ interface ForceGraph {
 
 const STATUS_ORDER: StatusKind[] = ['done', 'active', 'blocked'];
 const FLY_DURATION = 800;
+const DOUBLE_CLICK_MS = 350;
+const LARGE_GRAPH = 300;
+
+const LIGHT_BODY_CLASSES = ['vscode-light', 'vscode-high-contrast-light'];
+const isLightTheme = () => LIGHT_BODY_CLASSES.some(c => document.body.classList.contains(c));
+
+/** Tracks VS Code's light/dark body class, which changes without a React render. */
+function useLightTheme(): boolean {
+  const [light, setLight] = useState(isLightTheme);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setLight(isLightTheme()));
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+  return light;
+}
+
+type GroupKey = keyof LegendFilter;
+function toggleIn<T>(set: ReadonlySet<T>, value: T): Set<T> {
+  const next = new Set(set);
+  if (next.has(value)) next.delete(value); else next.add(value);
+  return next;
+}
 const FLY_DISTANCE = 120;
 
 const escapeHtml = (s: string) =>
@@ -65,11 +89,11 @@ function fitCamera(graph: ForceGraph, durationMs: number): void {
   graph.cameraPosition({ x: cx, y: cy, z: cz + Math.max(dist, 60) }, { x: cx, y: cy, z: cz }, durationMs);
 }
 
-/** Force that pulls each node toward its phase's x band. */
-function phaseForce(strength = 0.08) {
+/** Force that pulls each node toward its hierarchy level's x band. */
+function bandForce(strength = 0.15) {
   let nodes: GraphNode[] = [];
   const force = (alpha: number) => {
-    for (const n of nodes) n.vx = (n.vx ?? 0) + (phaseX(n.phase) - (n.x ?? 0)) * strength * alpha;
+    for (const n of nodes) n.vx = (n.vx ?? 0) + (levelX(n.level, nodes.length) - (n.x ?? 0)) * strength * alpha;
   };
   force.initialize = (ns: GraphNode[]) => { nodes = ns; };
   return force;
@@ -86,20 +110,32 @@ export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, se
   const [loadError, setLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [dataVersion, setDataVersion] = useState(0);
+  const [legend, setLegend] = useState<LegendFilter>(EMPTY_LEGEND_FILTER);
+  const light = useLightTheme();
+  const lastClickRef = useRef<{ id: string; at: number } | null>(null);
 
   const hasArtifacts = artifacts.length > 0;
   const localMatches = useMemo(() => searchMatches(artifacts, searchQuery), [artifacts, searchQuery]);
-  const matches = localMatches ?? (searchMatchIds && searchMatchIds.size > 0 ? searchMatchIds : null);
-  // Link colour accessors run inside the library; give them current state.
+  const textMatches = localMatches ?? (searchMatchIds && searchMatchIds.size > 0 ? searchMatchIds : null);
+  const legendHits = useMemo(() => legendMatches(buildCorpusGraph(artifacts).nodes, legend), [artifacts, legend]);
+  const matches = useMemo(() => intersectMatches(textMatches, legendHits), [textMatches, legendHits]);
+  const legendActive = legendHits !== null;
+  // Accessors run inside the library; give them current state.
   const matchesRef = useRef(matches);
   matchesRef.current = matches;
+  const lightRef = useRef(light);
+  lightRef.current = light;
+
+  const toggleLegend = <K extends GroupKey>(group: K, value: LegendFilter[K] extends ReadonlySet<infer V> ? V : never) =>
+    setLegend(prev => ({ ...prev, [group]: toggleIn(prev[group] as ReadonlySet<unknown>, value) }));
+  const pressed = (group: GroupKey, value: unknown) => (legend[group] as ReadonlySet<unknown>).has(value);
 
   const disposeOwned = (items: Disposable[]) => { for (const d of items) d.dispose(); };
 
   /** Push artifacts into the graph, keeping existing nodes where they were. */
   const setData = (graph: ForceGraph, list: Artifact[]) => {
     const previous = new Map(graph.graphData().nodes.map(n => [n.id, n]));
-    const { nodes, links } = buildCorpusGraph(list);
+    const { nodes, links } = buildCorpusGraph(list, { light: lightRef.current });
     const merged: GraphNode[] = nodes.map(n => {
       const old = previous.get(n.id);
       return old ? { ...n, x: old.x, y: old.y, z: old.z, vx: old.vx, vy: old.vy, vz: old.vz } : n;
@@ -107,6 +143,8 @@ export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, se
     const stale = ownedRef.current;
     ownedRef.current = [];
     graph
+      // Warm-up ticks run synchronously before the first frame; keep big graphs responsive.
+      .warmupTicks(nodes.length > LARGE_GRAPH ? 20 : 80)
       .linkDirectionalParticles((l: GraphLink) => (l.kind === 'dependency' && links.length <= PARTICLE_LIMIT ? 1 : 0))
       .nodeThreeObject((n: GraphNode) => {
         const { group, owned } = createNodeObject(n, shouldLabel(n, nodes.length));
@@ -146,7 +184,7 @@ export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, se
           .linkWidth((l: GraphLink) => (l.kind === 'hierarchy' ? 0.6 : 0.35))
           .linkColor((l: GraphLink) => {
             const m = matchesRef.current;
-            return linkColor(l.kind, !!m?.has(linkEnd(l.source)), !!m?.has(linkEnd(l.target)), !!m);
+            return linkColor(l.kind, !!m?.has(linkEnd(l.source)), !!m?.has(linkEnd(l.target)), !!m, lightRef.current);
           })
           .linkDirectionalArrowLength((l: GraphLink) => (l.kind === 'dependency' ? 2.5 : 0))
           .linkDirectionalArrowRelPos(1)
@@ -154,11 +192,19 @@ export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, se
           .linkDirectionalParticleWidth(1.2)
           .d3AlphaDecay(0.05)
           .d3VelocityDecay(0.45)
-          .warmupTicks(80)
           .cooldownTicks(60)
           .onNodeClick((n: GraphNode) => {
-            callbacksRef.current.onSelect(n.id);
-            callbacksRef.current.onOpenDetail(n.id);
+            // Click selects (and the camera flies there); a second click on the
+            // same node within DOUBLE_CLICK_MS opens its details.
+            const now = Date.now();
+            const last = lastClickRef.current;
+            lastClickRef.current = { id: n.id, at: now };
+            if (last && last.id === n.id && now - last.at < DOUBLE_CLICK_MS) {
+              lastClickRef.current = null;
+              callbacksRef.current.onOpenDetail(n.id);
+            } else {
+              callbacksRef.current.onSelect(n.id);
+            }
           })
           .onBackgroundClick(() => callbacksRef.current.onSelect(null))
           .onNodeHover((n: GraphNode | null) => { container.style.cursor = n ? 'pointer' : 'default'; })
@@ -172,7 +218,7 @@ export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, se
         resize();
         resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : null;
         resizeObserver?.observe(container);
-        if (typeof graph.d3Force === 'function') graph.d3Force('phaseX', phaseForce());
+        if (typeof graph.d3Force === 'function') graph.d3Force('levelX', bandForce());
         graphRef.current = graph;
         setData(graph, artifacts);
         setLoadState('ready');
@@ -200,12 +246,12 @@ export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, se
     };
   }, [hasArtifacts]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Edits, renames, new links and filter changes update the graph in place.
+  // Edits, renames, new links, filter and theme changes update the graph in place.
   useEffect(() => {
     const graph = graphRef.current;
     if (!graph || loadState !== 'ready') return;
     setData(graph, artifacts);
-  }, [artifacts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [artifacts, light]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One pass styles every node from selection + search, then refreshes links.
   useEffect(() => {
@@ -215,14 +261,18 @@ export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, se
       const group = n.__threeObj;
       const mesh = group?.children[0] as Mesh | undefined;
       if (!group || !mesh) continue;
-      const look = nodeLook(n, selectedId, matches);
+      const look = nodeLook(n, selectedId, matches, light);
       const mat = mesh.material as MeshLambertMaterial;
       mat.color.set(look.color);
-      mat.opacity = look.opacity;
+      // Fade the whole node — ring, badge and label too — so matches stand out.
+      for (const child of group.children) {
+        const m = (child as Mesh).material as { opacity?: number; transparent?: boolean } | undefined;
+        if (m && 'opacity' in m) { m.transparent = true; m.opacity = look.opacity; }
+      }
       group.scale.setScalar(look.scale);
     }
     graph.linkColor(graph.linkColor());
-  }, [selectedId, matches, loadState, dataVersion]);
+  }, [selectedId, matches, loadState, dataVersion, light]);
 
   // Fly to the selected / centred card, or to a single search hit.
   const focusId = centerOnId ?? (matches && matches.size === 1 ? [...matches][0] : null) ?? selectedId;
@@ -286,38 +336,59 @@ export function Corpus3DView({ artifacts, onSelect, onOpenDetail, selectedId, se
             </div>
           )}
 
-          <div className="corpus-3d-phase-legend" aria-label="Legend">
+          <div className="corpus-3d-phase-legend" role="group" aria-label="Legend. Click entries to show only matching cards.">
             <div className="corpus-3d-legend-heading">Phase (left → right)</div>
             {PHASE_NAMES.map((name, i) => (
-              <div key={name} className="corpus-3d-phase-legend-row">
-                <span className={`corpus-3d-phase-swatch corpus-3d-phase-swatch--${i}`} />
+              <button
+                key={name}
+                type="button"
+                className="corpus-3d-phase-legend-row corpus-3d-legend-toggle"
+                aria-pressed={pressed('phases', i)}
+                onClick={() => toggleLegend('phases', i)}
+              >
+                <span aria-hidden="true" className={`corpus-3d-phase-swatch corpus-3d-phase-swatch--${i}`} />
                 <span>{name}</span>
-              </div>
+              </button>
             ))}
             <div className="corpus-3d-legend-heading">Ring = status</div>
             {STATUS_ORDER.map(kind => (
-              <div key={kind} className="corpus-3d-phase-legend-row">
-                <span className={`corpus-3d-status-swatch corpus-3d-status-swatch--${kind}`} />
+              <button
+                key={kind}
+                type="button"
+                className="corpus-3d-phase-legend-row corpus-3d-legend-toggle"
+                aria-pressed={pressed('statuses', kind)}
+                onClick={() => toggleLegend('statuses', kind)}
+              >
+                <span aria-hidden="true" className={`corpus-3d-status-swatch corpus-3d-status-swatch--${kind}`} />
                 <span>{STATUS_NAMES[kind]}</span>
-              </div>
+              </button>
             ))}
             <div className="corpus-3d-legend-heading">Gaps &amp; links</div>
+            {(['error', 'warning'] as const).map(level => (
+              <button
+                key={level}
+                type="button"
+                className="corpus-3d-phase-legend-row corpus-3d-legend-toggle"
+                aria-pressed={pressed('gaps', level)}
+                onClick={() => toggleLegend('gaps', level)}
+              >
+                <span aria-hidden="true" className={`corpus-3d-gap-swatch corpus-3d-gap-swatch--${level}`}>!</span>
+                <span>{level === 'error' ? 'Validation error' : 'Validation warning'}</span>
+              </button>
+            ))}
             <div className="corpus-3d-phase-legend-row">
-              <span className="corpus-3d-gap-swatch corpus-3d-gap-swatch--error">!</span>
-              <span>Validation error</span>
-            </div>
-            <div className="corpus-3d-phase-legend-row">
-              <span className="corpus-3d-gap-swatch corpus-3d-gap-swatch--warning">!</span>
-              <span>Validation warning</span>
-            </div>
-            <div className="corpus-3d-phase-legend-row">
-              <span className="corpus-3d-link-swatch corpus-3d-link-swatch--hierarchy" />
+              <span aria-hidden="true" className="corpus-3d-link-swatch corpus-3d-link-swatch--hierarchy" />
               <span>Parent → child</span>
             </div>
             <div className="corpus-3d-phase-legend-row">
-              <span className="corpus-3d-link-swatch corpus-3d-link-swatch--dependency" />
+              <span aria-hidden="true" className="corpus-3d-link-swatch corpus-3d-link-swatch--dependency" />
               <span>Dependency</span>
             </div>
+            {legendActive && (
+              <button type="button" className="corpus-3d-legend-clear" onClick={() => setLegend(EMPTY_LEGEND_FILTER)}>
+                Show all
+              </button>
+            )}
           </div>
         </>
       )}

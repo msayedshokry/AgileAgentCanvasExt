@@ -142,15 +142,53 @@ describe('Corpus3DView', () => {
     expect(lookAt).toEqual({ x: nodeById('S-1').x, y: 0, z: 0 });
   });
 
-  it('selects and opens a clicked node; background click clears the selection', async () => {
+  it('selects on click, opens on double-click, clears on background click', async () => {
     const onSelect = vi.fn();
     const onOpenDetail = vi.fn();
     await renderView({ onSelect, onOpenDetail });
     act(() => graph.state.onNodeClick(nodeById('E-1')));
     expect(onSelect).toHaveBeenCalledWith('E-1');
+    expect(onOpenDetail).not.toHaveBeenCalled();
+    act(() => graph.state.onNodeClick(nodeById('E-1')));
     expect(onOpenDetail).toHaveBeenCalledWith('E-1');
     act(() => graph.state.onBackgroundClick());
     expect(onSelect).toHaveBeenLastCalledWith(null);
+  });
+
+  it('filters the scene from the legend and can show all again', async () => {
+    await renderView({
+      artifacts: [
+        art('E-1', 'epic', { status: 'blocked' }),
+        art('S-1', 'story', { parentId: 'E-1', validation: { errors: 1, warnings: 0, messages: ['x'] } }),
+        art('FR-1', 'requirement'),
+      ],
+    });
+    const blocked = screen.getByRole('button', { name: 'Blocked / failed' });
+    fireEvent.click(blocked);
+    expect(blocked).toHaveAttribute('aria-pressed', 'true');
+    expect(meshColor('S-1')).toBe('3c3c3c');
+    expect(meshColor('FR-1')).toBe('3c3c3c');
+    expect(meshColor('E-1')).toBe('4caf50');
+    expect(screen.getByText('1 found')).toBeInTheDocument();
+
+    // AND across groups: blocked AND validation error matches nothing here.
+    fireEvent.click(screen.getByRole('button', { name: 'Validation error' }));
+    expect(screen.getByText('No matches')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(meshColor('FR-1')).toBe('4fc3f7');
+    expect(screen.queryByText('No matches')).toBeNull();
+  });
+
+  it('switches node colours when VS Code changes to a light theme', async () => {
+    await renderView();
+    expect(meshColor('E-1')).toBe('4caf50');
+    await act(async () => {
+      document.body.classList.add('vscode-light');
+      await new Promise(r => setTimeout(r, 0));
+    });
+    expect(meshColor('E-1')).toBe('15803d');
+    document.body.classList.remove('vscode-light');
   });
 
   it('escapes artifact titles in the hover tooltip', async () => {

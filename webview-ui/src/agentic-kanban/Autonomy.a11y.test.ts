@@ -2539,6 +2539,11 @@ describe('Cluster-D3-1c — .kanban-card-type-tag tokenization', () => {
 //   .corpus-3d-match-count same chrome tile pattern as search-box
 //   .corpus-3d-phase-legend HARDCODED rgba(0,0,0,0.5); Light+ override
 //   .corpus-3d-phase-swatch 4 variants by index; Light+ override rebinds --1/--2/--3 to deeper tones
+/** Light-theme override keyed on VS Code's body class rather than @media (all selectors scoped). */
+const isThemeClassOverride = (rule: any): boolean =>
+  (rule.selectors || []).length > 0
+  && (rule.selectors as string[]).every(sel => /^body\.vscode-(high-contrast-)?light(?![\w-])/.test(sel.trim()));
+
 describe('Cluster-D3-1a — Corpus3DView .corpus-3d-* chrome tokenization', () => {
   const D31A_RATIO = (fg: string, bg: string): number => {
     const L = (c: string) => {
@@ -2594,6 +2599,8 @@ describe('Cluster-D3-1a — Corpus3DView .corpus-3d-* chrome tokenization', () =
       // fire a false-positive failure (override value is
       // `var(--vscode-editor-background, #FFFFFF)`, not `rgba(0,0,0,0.6)`).
       if (rule.parent && rule.parent.type === 'atrule' && rule.parent.name === 'media') return;
+      // Same for the theme-class mirror of that override (body.vscode-light …), added 2026-11-30.
+      if (isThemeClassOverride(rule)) return;
       const decl = declOf(rule, 'background');
       if (!decl) return;
       expect(decl.value.trim(),
@@ -2618,6 +2625,7 @@ describe('Cluster-D3-1a — Corpus3DView .corpus-3d-* chrome tokenization', () =
         // the BASE form only. The override-path contract is locked separately
         // by SHAPE-light-override-3-rebinds below.
         if (rule.parent && rule.parent.type === 'atrule' && rule.parent.name === 'media') return;
+        if (isThemeClassOverride(rule)) return;
         for (const sel of rule.selectors || []) {
           if (!sel.includes('.corpus-3d-phase-swatch--' + e.variant)) continue;
           const decl = declOf(rule, 'background');
