@@ -7,6 +7,7 @@ import { validateProject } from './validate';
 import { traceElement } from './queries';
 import { GIT_LOG_ARGS, parseGitLog, storiesForFile, storyCodeFiles } from './code-links';
 import type { CommitInfo } from './code-links';
+import { nextUp } from './next-up';
 
 const R = '\x1e';
 const F = '\x1f';
@@ -31,9 +32,9 @@ const commits: CommitInfo[] = [
 describe('parseGitLog', () => {
   it('reads sha, full message and files from the format GIT_LOG_ARGS asks for', () => {
     expect(GIT_LOG_ARGS.join(' ')).toContain('--name-only');
-    const text = `${R}abc${F}S-1.2: refunds\n\nbody${F}\nsrc/a.ts\nsrc/b.ts\n\n${R}def${F}empty${F}\n`;
+    const text = `${R}abc${F}2026-11-30T10:00:00+01:00${F}S-1.2: refunds\n\nbody${F}\nsrc/a.ts\nsrc/b.ts\n\n${R}def${F}${F}empty${F}\n`;
     expect(parseGitLog(text)).toEqual([
-      { sha: 'abc', message: 'S-1.2: refunds\n\nbody', files: ['src/a.ts', 'src/b.ts'] },
+      { sha: 'abc', date: '2026-11-30T10:00:00+01:00', message: 'S-1.2: refunds\n\nbody', files: ['src/a.ts', 'src/b.ts'] },
       { sha: 'def', message: 'empty', files: [] },
     ]);
   });
@@ -62,5 +63,35 @@ describe('storyCodeFiles', () => {
       'upstream S-1.2', 'upstream FR-1', 'upstream EPIC-1',
     ]);
     expect(traceElement(index, 'src/nothing.ts', { commits })).toBeNull();
+  });
+});
+
+describe('stale test results', () => {
+  const at = (iso: string) => ({ date: iso });
+  const run = (lastRunAt: string, status = 'passed') => ({
+    ...state,
+    testCases: [{ id: 'TC-1', title: 'T', status, relatedRequirements: ['FR-1'], storyId: 'S-1.1', lastRunAt }],
+  }) as unknown as BmadArtifacts;
+  const changes: CommitInfo[] = [
+    { sha: 'c1', ...at('2026-11-20T09:00:00Z'), message: 'S-1.1: first', files: ['src/order.ts'] },
+    { sha: 'c2', ...at('2026-11-25T09:00:00Z'), message: 'refactor', files: ['src/order.ts'] }, // touches S-1.1's file, names no story
+  ];
+  const stale = (s: BmadArtifacts) => validateProject(s, { commits: changes }).findings.filter(f => f.ruleId === 'stale-test-result');
+
+  it('flags a pass older than the last change to the code of the story it checks', () => {
+    expect(stale(run('2026-11-22T00:00:00Z')).map(f => `${f.artifactId}: ${f.message}`))
+      .toEqual(["TC-1: Passed on 2026-11-22, before S-1.1's code last changed (2026-11-25)"]);
+  });
+
+  it('leaves newer passes, failures, results without a run time, and projects without git alone', () => {
+    expect(stale(run('2026-11-26T00:00:00Z'))).toEqual([]);
+    expect(stale(run('2026-11-22T00:00:00Z', 'failed'))).toEqual([]);
+    expect(stale({ ...run('x'), testCases: [{ id: 'TC-1', title: 'T', status: 'passed', storyId: 'S-1.1' }] } as unknown as BmadArtifacts)).toEqual([]);
+    expect(validateProject(run('2026-11-22T00:00:00Z'), {}).findings.filter(f => f.ruleId === 'stale-test-result')).toEqual([]);
+  });
+
+  it('asks the tester to rerun it', () => {
+    const rows = nextUp(buildProjectIndex(run('2026-11-22T00:00:00Z')), { config: { commits: changes }, role: 'tester' });
+    expect(rows.map(r => `${r.rank} ${r.gap} ${r.id}`)).toContain('8 rerun the tests TC-1');
   });
 });
