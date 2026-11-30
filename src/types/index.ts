@@ -108,8 +108,16 @@ export type RequirementStatus = 'draft' | 'approved' | 'implemented' | 'verified
 
 export type VerificationMethod = 'test' | 'inspection' | 'demonstration' | 'analysis';
 
+export interface SignOff {
+    by: string;
+    at: string;
+    hash: string;
+}
+
 export interface FunctionalRequirement {
     id: string;
+    /** Who approved it, when, and its text hash then (validation/sign-off.ts). */
+    signOffs?: SignOff[];
     title: string;
     description: string;
     capabilityArea?: string;
@@ -137,6 +145,8 @@ export interface FunctionalRequirement {
 
 export interface NonFunctionalRequirement {
     id: string;
+    /** Who approved it, when, and its text hash then (validation/sign-off.ts). */
+    signOffs?: SignOff[];
     title: string;
     description: string;
     category: string;
@@ -149,6 +159,8 @@ export interface NonFunctionalRequirement {
 
 export interface AdditionalRequirement {
     id: string;
+    /** Who approved it, when, and its text hash then (validation/sign-off.ts). */
+    signOffs?: SignOff[];
     title: string;
     description: string;
     category: string;

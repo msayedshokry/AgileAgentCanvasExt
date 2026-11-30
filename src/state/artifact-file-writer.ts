@@ -1004,9 +1004,13 @@ export class ArtifactFileWriter {
 
           if (eid) {
 
-              if (!groupedByEpic.has(eid)) groupedByEpic.set(eid, []);
+              // Group by the folder written to: "1" and "EPIC-1" share epics/epic-1, and
+              // two groups writing the same file would overwrite each other's cases.
+              const dir = ArtifactFileWriter.epicDirName(eid);
 
-              groupedByEpic.get(eid)!.push({ ...tc });
+              if (!groupedByEpic.has(dir)) groupedByEpic.set(dir, []);
+
+              groupedByEpic.get(dir)!.push({ ...tc });
 
           } else {
 
@@ -1026,7 +1030,7 @@ export class ArtifactFileWriter {
 
           const testsDir = vscode.Uri.joinPath(
 
-              ArtifactFileWriter.epicScopedDir(baseUri, epicId),
+              vscode.Uri.joinPath(baseUri, 'epics', epicId),
 
               'tests'
 

@@ -124,6 +124,33 @@ describe('ArtifactStore saving a loaded project', { timeout: 30_000 }, () => {
     expect(reloaded.getState().epics!.map(e => `${e.id}:${e.stories.length}`)).toEqual(before);
   });
 
+  it('keeps a sign-off on a requirement across save and reload (the PRD holds the same requirement)', async () => {
+    const signOffs = [{ by: 'Ada', at: '2026-11-30T12:00:00.000Z', hash: 'abc' }];
+    await store.updateArtifact('requirement', 'FR-1', { metadata: { signOffs } } as never);
+    await store.syncToFiles();
+    const reloaded = new ArtifactStore(fakeContext());
+    await reloaded.loadFromFolder(vscode.Uri.file(dir));
+    const fr1 = reloaded.getState().requirements!.functional.find(r => r.id === 'FR-1') as unknown as { signOffs?: unknown; title: string };
+    expect(fr1.signOffs).toEqual(signOffs);
+    expect(fr1.title).toBe('Task CRUD Operations');
+  });
+
+  it('keeps the new story and test-case fields across save and reload', async () => {
+    const story = store.getState().epics![0].stories[0];
+    const tc = store.getState().testCases![0];
+    const storyFields = { verifiedAgainst: { 'FR-1': 'h1' }, dodConfirmedBy: { 'DOD-1': 'you' }, jiraKey: 'PROJ-7', signOffs: [{ by: 'Ada', at: 't', hash: 'h' }] };
+    const tcFields = { verifiedAgainst: { 'FR-1': 'h2' }, runHistory: [{ status: 'passed', at: 't' }], quarantined: true };
+    await store.updateArtifact('story', story.id, storyFields as never);
+    await store.updateArtifact('test-case', tc.id, { metadata: tcFields } as never);
+    await store.syncToFiles();
+    const reloaded = new ArtifactStore(fakeContext());
+    await reloaded.loadFromFolder(vscode.Uri.file(dir));
+    const s2 = reloaded.getState().epics!.flatMap(e => e.stories).find(x => x.id === story.id);
+    const t2 = reloaded.getState().testCases!.find(x => x.id === tc.id);
+    expect(s2).toMatchObject(storyFields);
+    expect(t2).toMatchObject(tcFields);
+  });
+
   it('does not delete the test design', () => {
     expect(fs.existsSync(path.join(dir, 'testing/test-design.json'))).toBe(true);
     expect(json(dir, 'testing/test-design.json').content.summary).toEqual(json(SAMPLE, 'testing/test-design.json').content.summary);

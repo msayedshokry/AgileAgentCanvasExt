@@ -1,4 +1,4 @@
-import type { Epic, Story, FunctionalRequirement, NonFunctionalRequirement, AdditionalRequirement, AcceptanceCriterion } from '../types';
+import type { Epic, Story, FunctionalRequirement, NonFunctionalRequirement, AdditionalRequirement, AcceptanceCriterion, SignOff } from '../types';
 
 /**
  * SchemaMappers — extracted from ArtifactStore.
@@ -7,7 +7,11 @@ import type { Epic, Story, FunctionalRequirement, NonFunctionalRequirement, Addi
  */
 
 /** What the agent board writes on cards; carried through a reload as-is. */
-const BOARD_FIELDS = ['agentNotes', 'fixRequests', 'githubIssue', 'agentContext'] as const;
+const BOARD_FIELDS = [
+    'agentNotes', 'fixRequests', 'githubIssue', 'agentContext',
+    // Validation's records on a story (Definition of Done, suspect links, sign-off, Jira link).
+    'dodConfirmed', 'dodConfirmedBy', 'verifiedAgainst', 'signOffs', 'jiraKey',
+] as const;
 
 function boardFields(data: Record<string, unknown>): Record<string, unknown> {
     return Object.fromEntries(BOARD_FIELDS.filter((k) => data[k] !== undefined).map((k) => [k, data[k]]));
@@ -660,6 +664,11 @@ export function mapStatus(status: string | undefined): string {
 
  */
 
+/** Sign-offs (validation/sign-off.ts) survive a reload; absent stays absent. */
+function signOffsOf(r: { signOffs?: unknown } | null | undefined): { signOffs?: SignOff[] } {
+    return Array.isArray(r?.signOffs) ? { signOffs: r.signOffs as SignOff[] } : {};
+}
+
 export function mapSchemaRequirement(fr: any): FunctionalRequirement {
 
     return {
@@ -700,7 +709,9 @@ export function mapSchemaRequirement(fr: any): FunctionalRequirement {
 
         notes: fr.notes,
 
-        architectureDecisions: fr.architectureDecisions
+        architectureDecisions: fr.architectureDecisions,
+
+        ...signOffsOf(fr)
 
     };
 
@@ -725,7 +736,9 @@ export function mapSchemaNonFunctionalRequirement(nfr: any): NonFunctionalRequir
 
         category: nfr.category || '',
 
-        metrics: nfr.metrics
+        metrics: nfr.metrics,
+
+        ...signOffsOf(nfr)
 
     };
 
@@ -748,7 +761,9 @@ export function mapSchemaAdditionalRequirement(ar: any): AdditionalRequirement {
 
         description: ar.description || '',
 
-        category: ar.category || ''
+        category: ar.category || '',
+
+        ...signOffsOf(ar)
 
     };
 
