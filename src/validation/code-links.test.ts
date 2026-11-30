@@ -83,6 +83,11 @@ describe('stale test results', () => {
       .toEqual(["TC-1: Passed on 2026-11-22, before S-1.1's code last changed (2026-11-25)"]);
   });
 
+  it('checks a test linked only to a requirement against the stories implementing it', () => {
+    const reqOnly = { ...run('2026-11-22T00:00:00Z'), testCases: [{ id: 'TC-1', title: 'T', status: 'passed', relatedRequirements: ['FR-1'], lastRunAt: '2026-11-22T00:00:00Z' }] } as unknown as BmadArtifacts;
+    expect(stale(reqOnly).map(f => f.message)).toEqual(["Passed on 2026-11-22, before S-1.1's code last changed (2026-11-25)"]);
+  });
+
   it('leaves newer passes, failures, results without a run time, and projects without git alone', () => {
     expect(stale(run('2026-11-26T00:00:00Z'))).toEqual([]);
     expect(stale(run('2026-11-22T00:00:00Z', 'failed'))).toEqual([]);

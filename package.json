@@ -728,13 +728,13 @@
       {
         "name": "agileagentcanvas_apply_fix",
         "displayName": "Agile Agent Canvas Apply Validation Fix",
-        "modelDescription": "Apply the safe automatic fix for one finding from agileagentcanvas_validate: remove a broken reference (dangling-reference: from an epic, story, test case, architecture decision or use case), drop a missing file from a story's changed files (missing-code-file), or move a story back to the furthest status it may have (status-order). Pass the finding's ruleId and artifactId, and target (the missing id or file path) when the artifact has more than one finding of that rule. Other rules have no automatic fix: follow the finding's hint.",
+        "modelDescription": "Apply the safe automatic fix for one finding from agileagentcanvas_validate: remove a broken reference (dangling-reference: from an epic, story, test case, architecture decision or use case), drop a missing file from a story's changed files (missing-code-file), move a story back to the furthest status it may have (status-order), or create a draft test case linked to an untested requirement (unverified-requirement) or acceptance criterion (untested-acceptance-criterion; target is the criterion id). Pass the finding's ruleId and artifactId, and target (the missing id, file path or criterion id) when the artifact has more than one finding of that rule. Other rules have no automatic fix: follow the finding's hint.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "ruleId": {
               "type": "string",
-              "enum": ["dangling-reference", "missing-code-file", "status-order"],
+              "enum": ["dangling-reference", "missing-code-file", "status-order", "unverified-requirement", "untested-acceptance-criterion"],
               "description": "The finding's ruleId"
             },
             "artifactId": {
@@ -743,7 +743,7 @@
             },
             "target": {
               "type": "string",
-              "description": "The missing id or file path the finding names (needed when there are several)"
+              "description": "The missing id, file path or criterion id the finding names (needed when there are several)"
             }
           },
           "required": [
@@ -1703,7 +1703,7 @@
           "agileagentcanvas.validation.rules": {
             "type": "object",
             "default": {},
-            "markdownDescription": "Severity per project-validation rule: `error` (shown as an error; blocks commits through the pre-commit hook, and Done when `#agileagentcanvas.harness.doneRequiresValidation#` is on), `warning`, or `off`. Rules not listed keep their default; `nfr-without-decision` is off by default. The pre-commit hook uses the same severities (user settings included); the `aac` CLI run by hand reads the workspace's `.vscode/settings.json`. Example: `{ \"unverified-requirement\": \"error\", \"nfr-without-decision\": \"warning\" }`.",
+            "markdownDescription": "Severity per project-validation rule: `error` (shown as an error; blocks commits through the pre-commit hook, and Done when `#agileagentcanvas.harness.doneRequiresValidation#` is on), `warning`, or `off`. Rules not listed keep their default; `nfr-without-decision` is off by default, and `untested-acceptance-criterion` waits until a test case names an acceptance criterion unless you list it here. The pre-commit hook uses the same severities (user settings included); the `aac` CLI run by hand reads the workspace's `.vscode/settings.json`. Example: `{ \"unverified-requirement\": \"error\", \"nfr-without-decision\": \"warning\" }`.",
             "properties": {
               "duplicate-id": { "type": "string", "enum": ["error", "warning", "off"] },
               "dangling-reference": { "type": "string", "enum": ["error", "warning", "off"] },
