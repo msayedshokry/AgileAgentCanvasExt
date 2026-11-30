@@ -42,6 +42,14 @@ describe('the conversation on the card page', () => {
     expect(summary.textContent).toContain('1 failed');
   });
 
+  it('shows **bold** from the agent as bold, and nothing else as markup', () => {
+    render(<RunChat artifactId="S-1" running={false} answerInThread={false} items={[run, { kind: 'agent', text: '1. **[S]** Allow `node --test`. *not italic*' }]} />);
+    const msg = screen.getByText(/Allow/);
+    expect(msg.querySelector('strong')?.textContent).toBe('[S]');
+    expect(msg.querySelector('code')?.textContent).toBe('node --test');
+    expect(msg.textContent).toContain('*not italic*');
+  });
+
   it('shows agent text as text, never as markup', () => {
     render(<RunChat artifactId="S-1" running={false} answerInThread={false} items={[run, { kind: 'agent', text: '<img src=x onerror="alert(1)">' }]} />);
     expect(document.querySelector('img')).toBeNull();

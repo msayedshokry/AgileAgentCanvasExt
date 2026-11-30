@@ -56,8 +56,13 @@ function group(items: readonly TranscriptItem[]): Block[] {
 
 /** `code` in agent text as code; everything else as plain text. */
 function Text({ text }: { text: string }) {
-  const parts = text.split(/(`[^`\n]+`)/g);
-  return <>{parts.map((p, i) => (p.length > 2 && p.startsWith('`') && p.endsWith('`') ? <code key={i}>{p.slice(1, -1)}</code> : <Fragment key={i}>{p}</Fragment>))}</>;
+  // `code` and **bold**, the two marks agents use most; everything else stays text.
+  const parts = text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g);
+  return <>{parts.map((p, i) => {
+    if (p.length > 2 && p.startsWith('`') && p.endsWith('`')) return <code key={i}>{p.slice(1, -1)}</code>;
+    if (p.length > 4 && p.startsWith('**') && p.endsWith('**')) return <strong key={i}>{p.slice(2, -2)}</strong>;
+    return <Fragment key={i}>{p}</Fragment>;
+  })}</>;
 }
 
 /** Colour of a verdict's dot: done, needs you, or went wrong. */
