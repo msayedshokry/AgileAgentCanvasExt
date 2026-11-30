@@ -42,7 +42,7 @@ function ownFields(o: Obj): Obj {
 
 function parse(text: string | undefined): unknown {
   if (!text) return undefined;
-  try { return JSON.parse(text.replace(/^﻿/, '')); } catch { return undefined; }
+  try { return JSON.parse(text.replace(/^\uFEFF/, '')); } catch { return undefined; }
 }
 
 /** What changed per artifact between two versions of a JSON file. */
