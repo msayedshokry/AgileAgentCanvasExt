@@ -7,7 +7,7 @@
 
 import type { BmadArtifacts } from '../types';
 import { COMMITTED_STATUSES, DONE_STATUSES, EPIC_NOT_READY_STATUSES, STARTED_STATUSES } from '../harness/relational-guards';
-import { acceptanceCriterionIds, blockerIds, buildProjectIndex, criterionStory, epicRequirementIds, looksLikeId, storyFiles, stringList, testPassed } from './project-index';
+import { acceptanceCriterionIds, blockerIds, buildProjectIndex, criterionStory, epicRequirementIds, looksLikeId, storyFiles, stringList, testPassed, testQuarantined } from './project-index';
 import type { ProjectIndex } from './project-index';
 import { failingTestCases, nfrsWithoutDecision, unimplementedRequirements, unprovenRequirements, unverifiedRequirements } from './queries';
 import { getValidationConfig, workspaceRelative } from './config';
@@ -309,6 +309,7 @@ export const FLAKY_WINDOW = 5;
 const flakyTestCases: Rule = (index) => {
   const findings: ValidationFinding[] = [];
   for (const tc of index.testCases.values()) {
+    if (testQuarantined(tc)) continue; // already set aside: quarantined-test-case reports it
     const recent = readRunHistory(tc.runHistory).slice(-FLAKY_WINDOW);
     const passed = recent.filter(r => r.status === 'passed').length;
     const failed = recent.length - passed;
@@ -348,6 +349,14 @@ const suspectLinks: Rule = (index) => {
   }
   return findings;
 };
+
+/** A quarantined test: kept visible until it is fixed and released, since it proves nothing meanwhile. */
+const quarantinedTestCases: Rule = (index) =>
+  [...index.testCases.values()].filter(testQuarantined).map(tc => ({
+    ruleId: 'quarantined-test-case', severity: 'warning', artifactId: tc.id, artifactType: 'test-case',
+    message: 'Quarantined: its results count neither as proof nor as a failure',
+    hint: `Fix what makes ${tc.id} unreliable, then take it out of quarantine (quick fix) so it counts again.`,
+  }));
 
 const REVIEW_OR_DONE = new Set(['review', 'in-review', ...DONE_STATUSES]);
 
@@ -402,6 +411,7 @@ const RULES: readonly RuleDefinition[] = [
   { id: 'stale-test-result', defaultSetting: 'warning', check: staleTestResults },
   { id: 'flaky-test-case', defaultSetting: 'warning', check: flakyTestCases },
   { id: 'suspect-link', defaultSetting: 'warning', check: suspectLinks },
+  { id: 'quarantined-test-case', defaultSetting: 'warning', check: quarantinedTestCases },
   { id: 'definition-of-done-unconfirmed', defaultSetting: 'warning', check: dodUnconfirmed },
 ];
 

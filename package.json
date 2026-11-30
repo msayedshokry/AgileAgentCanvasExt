@@ -663,6 +663,7 @@
                 "stale-test-result",
                 "flaky-test-case",
                 "suspect-link",
+                "quarantined-test-case",
                 "definition-of-done-unconfirmed"
               ],
               "description": "Only return findings of this rule"
@@ -730,13 +731,13 @@
       {
         "name": "agileagentcanvas_apply_fix",
         "displayName": "Agile Agent Canvas Apply Validation Fix",
-        "modelDescription": "Apply the safe automatic fix for one finding from agileagentcanvas_validate: remove a broken reference (dangling-reference: from an epic, story, test case, architecture decision or use case), drop a missing file from a story's changed files (missing-code-file), move a story back to the furthest status it may have (status-order), or create a draft test case linked to an untested requirement (unverified-requirement) or acceptance criterion (untested-acceptance-criterion; target is the criterion id), or confirm that a test or story still fits a requirement whose text changed (suspect-link; target is the requirement id or story/criterion key). Pass the finding's ruleId and artifactId, and target (the missing id, file path or criterion id) when the artifact has more than one finding of that rule. Other rules have no automatic fix: follow the finding's hint.",
+        "modelDescription": "Apply the safe automatic fix for one finding from agileagentcanvas_validate: remove a broken reference (dangling-reference: from an epic, story, test case, architecture decision or use case), drop a missing file from a story's changed files (missing-code-file), move a story back to the furthest status it may have (status-order), create a draft test case linked to an untested requirement (unverified-requirement) or acceptance criterion (untested-acceptance-criterion; target is the criterion id), confirm that a test or story still fits a requirement whose text changed (suspect-link; target is the requirement id or story/criterion key), or quarantine a flaky test (flaky-test-case) and release it once fixed (quarantined-test-case). Pass the finding's ruleId and artifactId, and target (the missing id, file path or criterion id) when the artifact has more than one finding of that rule. Other rules have no automatic fix: follow the finding's hint.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "ruleId": {
               "type": "string",
-              "enum": ["dangling-reference", "missing-code-file", "status-order", "unverified-requirement", "untested-acceptance-criterion", "suspect-link"],
+              "enum": ["dangling-reference", "missing-code-file", "status-order", "unverified-requirement", "untested-acceptance-criterion", "suspect-link", "flaky-test-case", "quarantined-test-case"],
               "description": "The finding's ruleId"
             },
             "artifactId": {
@@ -1750,6 +1751,7 @@
               "stale-test-result": { "type": "string", "enum": ["error", "warning", "off"] },
               "flaky-test-case": { "type": "string", "enum": ["error", "warning", "off"] },
               "suspect-link": { "type": "string", "enum": ["error", "warning", "off"] },
+              "quarantined-test-case": { "type": "string", "enum": ["error", "warning", "off"] },
               "definition-of-done-unconfirmed": { "type": "string", "enum": ["error", "warning", "off"] }
             },
             "additionalProperties": false

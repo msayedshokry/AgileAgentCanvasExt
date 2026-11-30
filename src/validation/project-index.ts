@@ -99,12 +99,17 @@ const FAILED_TEST_STATUSES = new Set(['failed', 'fail', 'failing']);
 
 const testStatus = (tc: Readonly<TestCase>) => String(tc.status ?? '').trim().toLowerCase();
 
+/** Quarantined (flaky, set aside): its result counts neither as proof nor as a failure. */
+export function testQuarantined(tc: Readonly<TestCase>): boolean {
+  return (tc as { quarantined?: unknown }).quarantined === true;
+}
+
 export function testPassed(tc: Readonly<TestCase>): boolean {
-  return PASSED_TEST_STATUSES.has(testStatus(tc));
+  return !testQuarantined(tc) && PASSED_TEST_STATUSES.has(testStatus(tc));
 }
 
 export function testFailed(tc: Readonly<TestCase>): boolean {
-  return FAILED_TEST_STATUSES.has(testStatus(tc));
+  return !testQuarantined(tc) && FAILED_TEST_STATUSES.has(testStatus(tc));
 }
 
 /** File actions meaning the file is gone (LLM-written records vary the wording). */

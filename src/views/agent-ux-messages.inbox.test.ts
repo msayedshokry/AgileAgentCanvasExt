@@ -21,7 +21,7 @@ describe('kanban:getInbox', () => {
     expect(posted).toEqual([
       { type: 'kanban:inbox', items: [{ artifactId: 'S-1' }] },
       { type: 'kanban:nextUp', items: [expect.objectContaining({ id: 'FR-2', gap: 'plan the delivery' })], total: 4 },
-      { type: 'kanban:definitionOfDone', items: [{ id: 'DOD-1', item: 'Types check', required: true }] },
+      { type: 'kanban:definitionOfDone', items: [{ id: 'DOD-1', item: 'Types check', required: true, personOnly: false }] },
     ]);
   });
 });

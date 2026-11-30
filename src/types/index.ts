@@ -533,6 +533,8 @@ export interface TestCase {
     automatedIn?: string[];
     /** The latest recorded runs, oldest first (at most 10). */
     runHistory?: TestRun[];
+    /** Set aside as unreliable: its results prove nothing until it is fixed and released. */
+    quarantined?: boolean;
 }
 
 export interface TestRun {

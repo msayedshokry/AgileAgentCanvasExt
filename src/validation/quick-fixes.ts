@@ -6,6 +6,7 @@
 //   unverified-requirement  → create a draft test case for the requirement
 //   untested-acceptance-criterion → create a draft test case for the criterion
 //   suspect-link            → confirm the test or story still fits the changed text
+//   flaky-test-case         → quarantine the test; quarantined-test-case → release it
 // What each fix changes is planned in fix-plans.ts; all go through the
 // ArtifactStore (harness checks, file sync), so the artifacts stay valid.
 
