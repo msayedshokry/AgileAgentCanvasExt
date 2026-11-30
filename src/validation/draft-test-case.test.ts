@@ -79,7 +79,7 @@ describe('draftTestsForStory', () => {
       finding({ ruleId: 'dangling-reference', artifactId: 'FR-2' }),
     ];
     expect(await draftTestsForStory(store as never, 'S-1.1', findings, ctx)).toEqual(['TC-1']);
-    expect(store.updateArtifact).toHaveBeenCalledWith('test-case', 'TC-1', { title: 'Verify Order', status: 'draft', metadata: { relatedRequirements: ['FR-1'] } });
+    expect(store.updateArtifact).toHaveBeenCalledWith('test-case', 'TC-1', { title: 'Verify Order', status: 'draft', metadata: { relatedRequirements: ['FR-1'], storyId: 'S-1.1' } });
   });
 
   it('drafts nothing when every traced requirement is covered', async () => {

@@ -116,7 +116,7 @@ vi.mock('../workflow/kanban-settings', () => ({
 // Now import the module under test (after mocks are established).
 import * as vscode from 'vscode';
 import { AgenticKanbanViewProvider } from './agentic-kanban-view-provider';
-import { addBoardHost, clearBoardHosts } from './board-hosts';
+import { addBoardHost, boardMounted, clearBoardHosts } from './board-hosts';
 import { harnessEngine, type HarnessEvaluatedEvent } from '../harness/policy-engine';
 import { cardGateState } from './card-gate-state';
 
@@ -428,6 +428,20 @@ describe('AgenticKanbanViewProvider — Done-gate refusals stay on the card', ()
 
         cardGateState.fire({ artifactId: 'GATE-3' });
         expect(saved.get('agileagentcanvas.doneGateRefusals')).not.toHaveProperty('GATE-3');
+    });
+
+    it('replays card states to a board when it mounts, even in a webview that joined earlier', () => {
+        const provider = newProvider();
+        const canvas = { postMessage: vi.fn(() => Promise.resolve(true)) };
+        addBoardHost(canvas as never); // the Canvas joined while showing Plan
+        cardGateState.fire({ artifactId: 'GATE-5', failure });
+        canvas.postMessage.mockClear();
+
+        boardMounted(canvas as never); // then the user opened Agents
+
+        expect(canvas.postMessage).toHaveBeenCalledWith({ type: 'agentStateUpdated', artifactId: 'GATE-5', agentState: { status: 'interrupted', failure }, lockInfo: undefined });
+        void provider;
+        clearBoardHosts();
     });
 
     it('leaves other agent states alone when a card moves', () => {

@@ -82,6 +82,14 @@ describe('doneRefusedFailure', () => {
     });
   });
 
+  it("reads the store's refusal too, as the card page's Approve and mark done gets it", () => {
+    expect(doneRefusedFailure(['Blocked by policies: story-done-validation — story-done-validation: Requirement NFR-2 ("Concurrent Users") has no test case verifying it'])).toEqual({
+      kind: 'done-blocked', title: 'Done is blocked',
+      detail: 'story-done-validation: Requirement NFR-2 ("Concurrent Users") has no test case verifying it', actions: ['draft-tests'],
+    });
+    expect(doneRefusedFailure(['Blocked by policies: relational-guards — story is blocked'])).toBeUndefined();
+  });
+
   it('ignores refusals that are not the Done gate', () => {
     expect(doneRefusedFailure(['Concurrency lock held by Crafter'])).toBeUndefined();
     expect(doneRefusedFailure([])).toBeUndefined();

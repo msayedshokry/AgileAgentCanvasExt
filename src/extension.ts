@@ -349,8 +349,13 @@ export function activate(context: vscode.ExtensionContext) {
             });
         }),
         // An artifact's form in its own tab (board fix actions open test cases this way).
-        vscode.commands.registerCommand('agileagentcanvas.openArtifactDetail', (id: string) => {
-            if (typeof id === 'string' && artifactStore.findArtifactById(id)) openDetailTab(id, context, artifactStore);
+        // Returns false when the canvas has no card for it (test cases live inside their story's card).
+        vscode.commands.registerCommand('agileagentcanvas.openArtifactDetail', (id: string): boolean => {
+            if (typeof id !== 'string') return false;
+            const cards = buildArtifacts(artifactStore, vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath, visualPlanStore.list());
+            if (!cards.some((a: { id?: string }) => a.id === id)) return false;
+            openDetailTab(id, context, artifactStore);
+            return true;
         }),
         vscode.commands.registerCommand(SHOW_THREAD_COMMAND, async (arg: unknown) => {
             let id = threadTargetOf(arg);

@@ -229,15 +229,16 @@ async function draftMissingTests(artifactId: string, store: ArtifactStore): Prom
   await openTestCases(ids, store);
 }
 
-/** Open each test case's form in its own tab; its JSON entry if the form can't open. */
+/** Open each test case's form in its own tab when the canvas has one; else its JSON entry. */
 async function openTestCases(ids: readonly string[], store: ArtifactStore): Promise<void> {
   for (const id of ids) {
+    let opened = false;
     try {
-      await vscode.commands.executeCommand('agileagentcanvas.openArtifactDetail', id);
+      opened = await vscode.commands.executeCommand<boolean>('agileagentcanvas.openArtifactDetail', id) === true;
     } catch (err) {
-      logger.debug(`Detail tab for ${id} failed, opening its file: ${errMsg(err)}`);
-      await openArtifactSource(() => store.getSourceFolder(), id);
+      logger.debug(`Detail tab for ${id} failed: ${errMsg(err)}`);
     }
+    if (!opened) await openArtifactSource(() => store.getSourceFolder(), id);
   }
 }
 

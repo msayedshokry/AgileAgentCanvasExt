@@ -1,4 +1,4 @@
-import { addBoardHost } from './board-hosts';
+import { addBoardHost, boardMounted } from './board-hosts';
 import { createLogger } from '../utils/logger';
 const logger = createLogger('agentic-kanban-message-handler');
 import * as vscode from 'vscode';
@@ -153,6 +153,10 @@ export async function handleAgenticKanbanMessage(
 ): Promise<boolean> {
   // Any webview that talks to the board gets its live updates (see board-hosts.ts).
   if (webview && (message.type.startsWith('kanban:') || message.type === 'agenticKanban:refresh')) addBoardHost(webview);
+  if (message.type === 'kanban:boardMounted') {
+    if (webview) boardMounted(webview);
+    return true;
+  }
 
   // ── Terminal protocol routing (backend-agnostic) ─────────────────────────
   if (isTerminalInbound(message)) {

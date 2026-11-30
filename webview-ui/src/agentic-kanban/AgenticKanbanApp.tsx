@@ -166,6 +166,9 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
   // These track backend IPC bookkeeping, not React state. They survive
   // re-renders without participating in the render cycle.
   const preDropStatus = useRef<Map<string, string>>(new Map());
+  // Latest agent state per card, so a state replayed before the cards load
+  // (a reopened board) is applied when they arrive instead of dropped.
+  const knownAgentStates = useRef<Map<string, Pick<KanbanItem, 'agentState' | 'lockInfo'>>>(new Map());
   const lastDroppedTarget = useRef<Map<string, string>>(new Map());
   const preDropType = useRef<Map<string, string>>(new Map());
   const pendingBatch = useRef<{
@@ -215,7 +218,10 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
             .map(a => {
               const item = artifactToKanbanItem(a);
               const meta = prevMeta.get(item.id);
-              if (!meta) return item;
+              if (!meta) {
+                const known = knownAgentStates.current.get(item.id);
+                return known?.agentState ? { ...item, agentState: known.agentState, lockInfo: known.lockInfo } : item;
+              }
               // If the card is in flight (pending transition), keep the
               // optimistic status; otherwise use the backend's status.
               const status = pendingTransitions.has(item.id) ? meta.status : item.status;
@@ -447,6 +453,7 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
             return next;
           });
         }
+        knownAgentStates.current.set(message.artifactId, { agentState: message.agentState, lockInfo: message.lockInfo });
         setResumingArtifactId(prev => prev === message.artifactId ? null : prev);
         setPendingTransitions(prev => {
           if (!prev.has(message.artifactId)) return prev;
@@ -555,6 +562,8 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
     if (!initialArtifacts) {
       vscode.postMessage({ type: 'agenticKanbanReady' });
     }
+    // Card states (stopped runs, Done refusals) are replayed once the board is listening.
+    vscode.postMessage({ type: 'kanban:boardMounted' });
     vscode.postMessage({ type: 'kanban:getAutoAdvance' });
     vscode.postMessage({ type: 'kanban:getInbox' });
     vscode.postMessage({ type: 'kanban:getAgentTeam' });

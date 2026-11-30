@@ -1,4 +1,4 @@
-import { onBoardHostAdded, postToBoardHosts } from './board-hosts';
+import { onBoardHostAdded, onBoardMounted, postToBoardHosts } from './board-hosts';
 import { closeAllRunThreads } from './run-thread-messages';
 import { createLogger } from '../utils/logger';
 const logger = createLogger('agentic-kanban-view-provider');
@@ -50,11 +50,14 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
 
     // A board opened in another webview (the Canvas tab) gets the run states
     // that happened before it opened, as this view does when it resolves.
-    onBoardHostAdded((webview) => {
+    const replay = (webview: vscode.Webview) => {
       for (const [artifactId, { agentState, lockInfo }] of this.pendingAgentStates) {
         void webview.postMessage({ type: 'agentStateUpdated', artifactId, agentState, lockInfo });
       }
-    });
+    };
+    onBoardHostAdded(replay);
+    // Again when the board itself mounts: the webview may have joined before it was on screen.
+    onBoardMounted(replay);
 
     // Listen to artifact changes and push to Kanban view.
     // No explicit dispose needed — ArtifactStore cleans up listeners on deactivation.

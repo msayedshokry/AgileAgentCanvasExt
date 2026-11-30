@@ -14,6 +14,19 @@ const added = new vscode.EventEmitter<vscode.Webview>();
 /** Fires once per webview when it starts talking to the board. */
 export const onBoardHostAdded = added.event;
 
+const mounted = new vscode.EventEmitter<vscode.Webview>();
+/**
+ * Fires each time a board mounts in a webview (it posts `kanban:boardMounted`).
+ * A webview can join before its board is on screen (the Canvas starts on
+ * Plan), so per-card state is replayed here, when the board can take it.
+ */
+export const onBoardMounted = mounted.event;
+
+export function boardMounted(webview: vscode.Webview): void {
+  addBoardHost(webview);
+  mounted.fire(webview);
+}
+
 export function addBoardHost(webview: vscode.Webview): void {
   if (hosts.has(webview)) return;
   hosts.add(webview);

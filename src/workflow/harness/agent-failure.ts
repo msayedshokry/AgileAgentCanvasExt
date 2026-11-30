@@ -74,8 +74,11 @@ const RULES: Rule[] = [
  * The review approved the card, but moving it to Done was refused by the
  * board's gate ("Blocked by policies: ids — reasons"): what to show on the card.
  */
+/** The store's refusal of a save: "Blocked by policies: ids — reasons". */
+const BLOCKED_BY_POLICIES = /^Blocked by policies: ([^—]*?)(?: — (.*))?$/s;
+
 export function doneBlockedFailure(error: string): AgentFailure | undefined {
-  const m = /^Blocked by policies: ([^—]*?)(?: — (.*))?$/s.exec(error.trim());
+  const m = BLOCKED_BY_POLICIES.exec(error.trim());
   if (!m) return undefined;
   const detail = (m[2] ?? m[1]).trim().slice(0, 600);
   return { kind: 'done-blocked', title: 'Approved, but Done is blocked', detail, actions: doneGateActions(detail, true) };
@@ -87,9 +90,15 @@ export function doneBlockedFailure(error: string): AgentFailure | undefined {
  * was not among the reasons.
  */
 export function doneRefusedFailure(blockedBy: readonly string[]): AgentFailure | undefined {
-  const reasons = blockedBy.filter(r => r.startsWith('story-done-validation:'));
+  // Reasons come as "story-done-validation: …" (pre-flight) or as the store's
+  // "Blocked by policies: ids — reasons" error when the save itself is refused.
+  const reasons = blockedBy.flatMap(r => {
+    const m = BLOCKED_BY_POLICIES.exec(r.trim());
+    if (m) return m[1].includes('story-done-validation') ? [(m[2] ?? m[1]).trim()] : [];
+    return r.startsWith('story-done-validation:') ? [r] : [];
+  });
   if (!reasons.length) return undefined;
-  const detail = blockedBy.join('\n').slice(0, 600);
+  const detail = reasons.join('\n').slice(0, 600);
   return { kind: 'done-blocked', title: 'Done is blocked', detail, actions: doneGateActions(detail, false) };
 }
 

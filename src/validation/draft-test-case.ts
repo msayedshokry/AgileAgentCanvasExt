@@ -95,7 +95,8 @@ export async function draftTestsForStory(
   for (const f of findings) {
     if (f.ruleId !== 'unverified-requirement' || !traced.has(f.artifactId)) continue;
     const plan = planDraftTest(f, ctx);
-    const id = plan ? await createDraftTestCase(store, plan) : null;
+    // Linked to the story too: the schema requires a storyId, and the story lists it.
+    const id = plan ? await createDraftTestCase(store, { ...plan, fields: { ...plan.fields, storyId } }) : null;
     if (id) ids.push(id);
   }
   return ids;
