@@ -21,12 +21,24 @@ describe('ExternalReloader', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('does not reload over unsaved edits made during the wait, and says files changed instead', async () => {
+  it('waits for a save or edit in progress, and says files changed if it never ends', async () => {
     const { r, reload, onSkipped } = setup(() => false);
     expect(r.notify()).toBe('scheduled');
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(1000 + 5 * 1000);
     expect(reload).not.toHaveBeenCalled();
     expect(onSkipped).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads once the save in progress ends', async () => {
+    let busy = true;
+    const { r, reload, onSkipped } = setup(() => !busy);
+    r.notify();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(reload).not.toHaveBeenCalled();
+    busy = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(onSkipped).not.toHaveBeenCalled();
   });
 
   it('reloads a change made during the cooldown once the cooldown ends', async () => {

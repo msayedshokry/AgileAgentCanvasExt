@@ -77,9 +77,12 @@ function watchReports(store: ArtifactStore): vscode.Disposable {
   };
   const rebuild = () => {
     watchers.splice(0).forEach(w => w.dispose());
-    for (const glob of reportGlobs()) {
-      const w = vscode.workspace.createFileSystemWatcher(glob, false, false, true);
-      watchers.push(w, w.onDidCreate(onReport), w.onDidChange(onReport));
+    // A plain string glob is matched against absolute paths: anchor each one in every workspace folder.
+    for (const folder of vscode.workspace.workspaceFolders ?? []) {
+      for (const glob of reportGlobs()) {
+        const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, glob), false, false, true);
+        watchers.push(w, w.onDidCreate(onReport), w.onDidChange(onReport));
+      }
     }
   };
   rebuild();
