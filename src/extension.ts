@@ -136,7 +136,8 @@ export function activate(context: vscode.ExtensionContext) {
     // Wire chat-bridge logging into the shared output channel
     setChatBridgeLogger((msg) => logger.debug(msg));
 
-    vscode.window.showInformationMessage('Agile Agent Canvas activated!');
+    // No toast on every start: activation is routine (the output channel has it).
+    logger.info('Agile Agent Canvas activated');
 
     // Initialize the artifact store (shared state)
     artifactStore = new ArtifactStore(context);

@@ -7,9 +7,9 @@ Feature: Extension - VS Code Extension Activation
     Given a fresh extension activation
 
   # Activation Tests
-  Scenario: Shows activation message
+  Scenario: Activates without a toast
     When I activate the extension
-    Then window showInformationMessage should have been called with "Agile Agent Canvas activated!"
+    Then window showInformationMessage should not contain "activated"
 
   Scenario: Registers chat participant
     When I activate the extension
