@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.1
+## Unreleased
 
 ### Feature: Links and results connect by themselves
 
@@ -11,8 +11,6 @@
 - **Next up on the board.** The Agents board's Inbox lists the next steps of the process under what needs you.
 - **Subfolder projects.** Git code links work when the project is a subfolder of the repository; `validation.gitHistoryDepth` sets how far back they read.
 - **UX journeys and wireframes** can name their requirements and stories; they are traced and their links checked.
-
-## 0.7.0
 
 Brings the bundled BMAD content up to upstream v6.12.4 where it helps the canvas, makes sprint planning deterministic, and fixes many bundled paths that pointed at nothing. Full detail: [docs/changelog/unreleased.md](docs/changelog/unreleased.md).
 
