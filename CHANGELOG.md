@@ -7,7 +7,7 @@
 - **CI output.** `aac validate --format github` prints findings as annotations on the artifact's line; `--format sarif` writes SARIF for code scanning. The README has an example workflow.
 - **Traceability matrix.** **Export Traceability Matrix** writes a Markdown and a CSV matrix into the artifacts folder; `aac matrix` prints it.
 - **Board runs report results.** Agents report the test cases they ran and the Definition of Done items met; the board records both.
-- **Flaky tests.** Test cases keep their last 10 runs; `flaky-test-case` flags a pass and a fail within the last 5, and Next Up asks a developer to fix it.
+- **Flaky tests.** Test cases keep their last 10 runs; `flaky-test-case` flags a result that flipped twice within the last 5, and Next Up asks a developer to fix it.
 - **Draft tests for criteria.** The quick fix and `agileagentcanvas_apply_fix` create a linked draft test case for an untested acceptance criterion.
 - **Requirement-only tests go stale** when the code of the stories implementing the requirement changes.
 - Setting `untested-acceptance-criterion` in `validation.rules` turns it on at once.

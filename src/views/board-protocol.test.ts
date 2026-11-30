@@ -18,8 +18,13 @@ function makeDeps(over: Partial<BoardProtocolDeps> = {}) {
   const cards: Record<string, { type: string; artifact: Record<string, unknown> }> = {
     'S-1': { type: 'story', artifact: { id: 'S-1', agentNotes: [] } },
     'TC-1': { type: 'test-case', artifact: { id: 'TC-1', status: 'draft' } },
+    'TC-2': { type: 'test-case', artifact: { id: 'TC-2', status: 'draft' } },
   };
-  const state = { definitionOfDone: { items: [{ id: 'DOD-1', item: 'Types check' }] } };
+  const state = {
+    epics: [{ id: 'E-1', title: 'E', stories: [{ id: 'S-1', title: 'S' }, { id: 'S-2', title: 'Other' }] }],
+    testCases: [{ id: 'TC-1', title: 'T', storyId: 'S-1' }, { id: 'TC-2', title: 'T', storyId: 'S-2' }],
+    definitionOfDone: { items: [{ id: 'DOD-1', item: 'Types check' }] },
+  };
   let team: AgentTeam = { agents: [dev, reviewer], assignments: { 'S-1': 'dev' } };
   const notified: unknown[][] = [];
   const proposed: unknown[][] = [];
@@ -57,11 +62,15 @@ describe('applyAgentVerdict', () => {
   });
 
   it('records reported test results and DoD items, and notes what it ignored', async () => {
-    const board = { questions: [], proposals: [], testResults: [{ id: 'TC-1', status: 'failed' as const }, { id: 'TC-9', status: 'passed' as const }], dodConfirmed: ['DOD-1', 'DOD-7'] };
+    const board = {
+      questions: [], proposals: [], dodConfirmed: ['DOD-1', 'DOD-7'],
+      testResults: [{ id: 'TC-1', status: 'failed' as const }, { id: 'TC-2', status: 'passed' as const }, { id: 'TC-9', status: 'passed' as const }],
+    };
     await applyAgentVerdict(ctx.deps, { artifactId: 'S-1', workflowId: 'w', agent: dev, verdict: verdict(board) });
+    expect(ctx.deps.store.updateArtifact).not.toHaveBeenCalledWith('test-case', 'TC-2', expect.anything()); // another story's test
     expect(ctx.deps.store.updateArtifact).toHaveBeenCalledWith('test-case', 'TC-1', { status: 'failed', metadata: { lastRunAt: '2026-11-25T10:00:00.000Z', runHistory: [{ status: 'failed', at: '2026-11-25T10:00:00.000Z' }] } });
     expect(ctx.deps.store.updateArtifact).toHaveBeenCalledWith('story', 'S-1', { dodConfirmed: ['DOD-1'] });
-    expect(notes(ctx.cards).at(-1)?.text).toBe("Recorded from Dev's run: test results TC-1 failed; Definition of Done DOD-1. Ignored TC-9, DOD-7: not in this project.");
+    expect(notes(ctx.cards).at(-1)?.text).toBe("Recorded from Dev's run: test results TC-1 failed; Definition of Done DOD-1. Ignored TC-2, TC-9, DOD-7: not this card's test cases or Definition of Done items.");
   });
 
   it('raises the agent\'s questions in the Inbox with their texts', async () => {

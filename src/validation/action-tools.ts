@@ -47,6 +47,7 @@ export async function runApplyFixTool(store: ArtifactStore, input: ApplyFixInput
   const draft = planDraftTest(findings[0], ctx);
   if (draft) {
     const id = await createDraftTestCase(store, draft);
+    if (!id) return fail('in_progress', `A draft test case for ${draft.key} is being created already.`);
     return { ok: true, applied: `Created draft test case ${id} for ${draft.key}` };
   }
   const plan = planFix(findings[0], ctx);

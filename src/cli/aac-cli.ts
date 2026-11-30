@@ -246,7 +246,8 @@ function runValidate(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: Com
   const out = runValidateTool(state, {
     severity: typeof args.flags.severity === 'string' ? args.flags.severity : undefined,
     rule: typeof args.flags.rule === 'string' ? args.flags.rule : undefined,
-    limit: 500,
+    // Annotations and SARIF must be complete: a partial list would close real alerts.
+    limit: format === 'github' || format === 'sarif' ? Number.MAX_SAFE_INTEGER : 500,
   });
   if (format === 'json') io.stdout(JSON.stringify(out, null, 2) + '\n');
   else if (format === 'github') io.stdout(toGithubAnnotations(out.findings, findingPlaces(out.findings, ctx)));

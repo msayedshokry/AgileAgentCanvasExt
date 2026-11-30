@@ -15,7 +15,11 @@ export interface FindingPlace {
 
 export function placeOf(f: ValidationFinding, locations: ReadonlyMap<string, IdLocation>, relative: (abs: string) => string): FindingPlace | undefined {
   const loc = locations.get(f.artifactId);
-  return loc ? { file: relative(loc.path).replace(/\\/g, '/'), line: loc.line + 1 } : undefined;
+  if (!loc) return undefined;
+  const file = relative(loc.path).replace(/\\/g, '/');
+  // Outside the working directory (or on another drive) the path names no file in the repository.
+  if (!file || /^(\.\.(\/|$)|\/|[A-Za-z]:)/.test(file)) return undefined;
+  return { file, line: loc.line + 1 };
 }
 
 /** Workflow-command data escaping (message) and property escaping (file, title). */
@@ -53,7 +57,7 @@ export function toSarif(findings: readonly ValidationFinding[], place: (f: Valid
           ruleIndex: ruleIds.indexOf(f.ruleId),
           level: f.severity === 'error' ? 'error' : 'warning',
           message: { text: `${f.artifactId}: ${f.message}. ${f.hint}` },
-          ...(where ? { locations: [{ physicalLocation: { artifactLocation: { uri: where.file }, region: { startLine: where.line } } }] } : {}),
+          ...(where ? { locations: [{ physicalLocation: { artifactLocation: { uri: encodeURI(where.file), uriBaseId: '%SRCROOT%' }, region: { startLine: where.line } } }] } : {}),
           partialFingerprints: { artifactRule: `${f.ruleId}/${f.artifactId}/${f.ref?.target ?? ''}` },
         };
       }),

@@ -145,7 +145,8 @@ export type ResultChanges = { status: 'passed' | 'failed'; lastRunAt: string; ru
 
 /** What one run's result changes on a test case: its status, when it last ran, and its run history. */
 export function resultChanges(testCase: unknown, status: 'passed' | 'failed', ranAt: string): ResultChanges {
-  const history = readRunHistory((testCase as { runHistory?: unknown } | undefined)?.runHistory);
+  // The same run imported again replaces its entry instead of adding one.
+  const history = readRunHistory((testCase as { runHistory?: unknown } | undefined)?.runHistory).filter(r => r.at !== ranAt);
   return { status, lastRunAt: ranAt, runHistory: [...history, { status, at: ranAt }].slice(-RUN_HISTORY_LIMIT) };
 }
 

@@ -300,14 +300,19 @@ const staleTestResults: Rule = (index, config) => {
 /** Runs looked at for flakiness: the latest ones, so a fixed test stops being flagged. */
 export const FLAKY_WINDOW = 5;
 
-/** A test case that both passed and failed within its latest runs: its result can't be trusted. */
+/**
+ * A test case whose result flipped at least twice within its latest runs
+ * (pass → fail → pass, or fail → pass → fail): its result can't be trusted.
+ * One flip is a break or a fix, not flakiness.
+ */
 const flakyTestCases: Rule = (index) => {
   const findings: ValidationFinding[] = [];
   for (const tc of index.testCases.values()) {
     const recent = readRunHistory(tc.runHistory).slice(-FLAKY_WINDOW);
     const passed = recent.filter(r => r.status === 'passed').length;
     const failed = recent.length - passed;
-    if (!passed || !failed) continue;
+    const flips = recent.filter((r, i) => i > 0 && r.status !== recent[i - 1].status).length;
+    if (flips < 2) continue;
     findings.push({
       ruleId: 'flaky-test-case', severity: 'warning', artifactId: tc.id, artifactType: 'test-case',
       message: `Flaky: passed ${passed} and failed ${failed} of its last ${recent.length} runs`,

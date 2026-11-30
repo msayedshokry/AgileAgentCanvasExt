@@ -1,7 +1,7 @@
 // ─── Unit tests: validation findings for CI ─────────────────────────────────
 
 import { describe, it, expect } from 'vitest';
-import { toGithubAnnotations, toSarif } from './ci-formats';
+import { placeOf, toGithubAnnotations, toSarif } from './ci-formats';
 import type { FindingPlace } from './ci-formats';
 import type { ValidationFinding } from './types';
 
@@ -29,6 +29,16 @@ describe('toGithubAnnotations', () => {
   });
 });
 
+describe('placeOf', () => {
+  it('gives no place for an artifact outside the working directory', () => {
+    const f = findings[0];
+    const at = new Map([['S-1.2', { path: '/x/a.json', line: 2 }]]) as never;
+    expect(placeOf(f, at, () => 'ctx/a.json')).toEqual({ file: 'ctx/a.json', line: 3 });
+    expect(placeOf(f, at, () => '../other/a.json')).toBeUndefined();
+    expect(placeOf(f, at, () => 'D:\\other\\a.json')).toBeUndefined();
+  });
+});
+
 describe('toSarif', () => {
   it('writes SARIF 2.1.0 with one rule per rule id and a location when known', () => {
     const sarif = JSON.parse(toSarif(findings, place));
@@ -37,7 +47,7 @@ describe('toSarif', () => {
     expect(run.tool.driver.rules.map((r: { id: string }) => r.id)).toEqual(['dangling-reference', 'unverified-requirement']);
     expect(run.results[0]).toMatchObject({
       ruleId: 'dangling-reference', ruleIndex: 0, level: 'error',
-      locations: [{ physicalLocation: { artifactLocation: { uri: '.ctx/epics/epic-1/stories/S-1.2.json' }, region: { startLine: 3 } } }],
+      locations: [{ physicalLocation: { artifactLocation: { uri: '.ctx/epics/epic-1/stories/S-1.2.json', uriBaseId: '%SRCROOT%' }, region: { startLine: 3 } } }],
       partialFingerprints: { artifactRule: 'dangling-reference/S-1.2/FR-9' },
     });
     expect(run.results[1].level).toBe('warning');

@@ -84,9 +84,6 @@ async function applyFix(store: ArtifactStore, message: string): Promise<void> {
   await store.updateArtifact(plan.storeType, plan.storeId, plan.update);
 }
 
-/** Findings a test case is being created for right now (a second click is ignored). */
-const creating = new Set<string>();
-
 async function createTestCase(store: ArtifactStore, outputUri: OutputUriGetter, message: string): Promise<void> {
   // The light bulb can be stale: only create while the finding is still reported.
   const finding = findingForDiagnostic(validateProject(store.getState()).findings, message);
@@ -95,15 +92,10 @@ async function createTestCase(store: ArtifactStore, outputUri: OutputUriGetter, 
     void vscode.window.showInformationMessage('Already fixed: that problem is no longer reported.');
     return;
   }
-  if (creating.has(plan.key)) return;
-  creating.add(plan.key);
-  try {
-    const id = await createDraftTestCase(store, plan);
-    const choice = await vscode.window.showInformationMessage(`Created draft test case ${id} for ${plan.key}.`, 'Open');
-    if (choice === 'Open') await openArtifactSource(outputUri, id);
-  } finally {
-    creating.delete(plan.key);
-  }
+  const id = await createDraftTestCase(store, plan);
+  if (!id) return; // a second click while the first is still creating it
+  const choice = await vscode.window.showInformationMessage(`Created draft test case ${id} for ${plan.key}.`, 'Open');
+  if (choice === 'Open') await openArtifactSource(outputUri, id);
 }
 
 export function registerQuickFixes(

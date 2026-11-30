@@ -6,7 +6,6 @@
 // apply_fix tool share both).
 
 import type { ArtifactStore } from '../state/artifact-store';
-import { stringList } from './project-index';
 import { storeUpdate } from './fix-plans';
 import type { FixContext } from './fix-plans';
 import type { ValidationFinding } from './types';
@@ -46,24 +45,37 @@ export function planDraftTest(f: ValidationFinding, ctx: Pick<FixContext, 'artif
       title: `Create a draft test case for ${acId} of ${f.artifactId}`, key: `${f.artifactId} ${acId}`,
       fields: {
         title: clip(`Verify ${f.artifactId} ${acId}${outcome ? `: ${outcome}` : ''}`), status: 'draft', storyId: f.artifactId,
-        // The criterion id ties the test to the criterion; the story's requirements to what it verifies.
-        relatedRequirements: [acId, ...stringList(story?.requirementRefs).filter(r => r !== acId)],
+        // Only the criterion: naming the story's requirements too would mark them all verified by an empty draft.
+        relatedRequirements: [acId],
       },
     };
   }
   return null;
 }
 
-/** Create the draft test case; an empty one is removed again if filling it in fails. Returns its id. */
+/** Findings a draft is being created for right now (light bulb and agent tool share it). */
+const creating = new Set<string>();
+
+/**
+ * Create the draft test case; an empty one is removed again if filling it in
+ * fails. Returns its id, or null while a draft for the same finding is being
+ * created (a second click or a parallel tool call).
+ */
 export async function createDraftTestCase(
   store: Pick<ArtifactStore, 'createTestCase' | 'updateArtifact' | 'deleteArtifact'>, plan: DraftTestPlan,
-): Promise<string> {
-  const tc = store.createTestCase();
+): Promise<string | null> {
+  if (creating.has(plan.key)) return null;
+  creating.add(plan.key);
   try {
-    await store.updateArtifact('test-case', tc.id, storeUpdate('test-case', plan.fields));
-  } catch (err) {
-    await store.deleteArtifact('test-case', tc.id).catch(() => undefined);
-    throw err;
+    const tc = store.createTestCase();
+    try {
+      await store.updateArtifact('test-case', tc.id, storeUpdate('test-case', plan.fields));
+    } catch (err) {
+      await store.deleteArtifact('test-case', tc.id).catch(() => undefined);
+      throw err;
+    }
+    return tc.id;
+  } finally {
+    creating.delete(plan.key);
   }
-  return tc.id;
 }
