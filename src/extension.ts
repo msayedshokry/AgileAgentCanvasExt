@@ -922,7 +922,9 @@ export function activate(context: vscode.ExtensionContext) {
         const root = vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath;
         if (root) {
             const status = detectGraphify(root);
-            if (status.recommendation === 'bootstrap') {
+            // "Not now" is remembered for this workspace: asking at every start is noise.
+            const DECLINED_KEY = 'graphify.bootstrapDeclined';
+            if (status.recommendation === 'bootstrap' && !context.workspaceState.get<boolean>(DECLINED_KEY)) {
                 // Fire-and-forget toast — user can dismiss
                 vscode.window.showInformationMessage(
                     'Agile Agent Canvas: This workspace has BMAD artifacts but no graphify knowledge graph. ' +
@@ -933,6 +935,8 @@ export function activate(context: vscode.ExtensionContext) {
                     if (choice === 'Bootstrap') {
                         // User already confirmed via toast — skip the redundant modal inside bootstrap
                         bootstrapGraphify(root, context.extensionPath, { silent: true });
+                    } else if (choice === 'Not now') {
+                        void context.workspaceState.update(DECLINED_KEY, true);
                     }
                 });
             }
