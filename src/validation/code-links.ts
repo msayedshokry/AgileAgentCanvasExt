@@ -29,7 +29,17 @@ const FIELD_SEP = '\x1f';
 
 /** `git log` arguments whose output `parseGitLog` reads. */
 // core.quotePath=false: non-ASCII paths come out as written, not quoted and escaped.
-export const GIT_LOG_ARGS = ['-c', 'core.quotePath=false', 'log', '--no-merges', '-n', '2000', '--name-only', `--format=${RECORD_SEP}%H${FIELD_SEP}%B${FIELD_SEP}`];
+// -m --first-parent: walk the main line, and give each merge commit the files
+// it brought in (a board card arrives as "Merge card/…: agent: … (S-1.2)",
+// while the agent's own commits inside the card may not name the story).
+export const DEFAULT_GIT_DEPTH = 2000;
+
+export function gitLogArgs(depth: number = DEFAULT_GIT_DEPTH): string[] {
+  return ['-c', 'core.quotePath=false', 'log', '-m', '--first-parent', '-n', String(depth), '--name-only', `--format=${RECORD_SEP}%H${FIELD_SEP}%B${FIELD_SEP}`];
+}
+
+/** `git log` arguments whose output `parseGitLog` reads (default depth). */
+export const GIT_LOG_ARGS = gitLogArgs();
 
 export function parseGitLog(text: string): CommitInfo[] {
   return text.split(RECORD_SEP).map(chunk => chunk.trim() ? chunk : '').filter(Boolean).flatMap(chunk => {
