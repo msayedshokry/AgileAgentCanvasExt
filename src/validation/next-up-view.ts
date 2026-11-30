@@ -165,7 +165,14 @@ async function startOnBoard(store: ArtifactStore, storyId: string): Promise<void
     return;
   }
   await vscode.commands.executeCommand('agileagentcanvas.openStoryOnBoard', storyId);
-  kanbanOrchestrator.runAutonomous(found.artifact, {}).catch((err: unknown) => {
+  // A run that can't start (already running, assigned to a person, locked) resolves
+  // as blocked with its reasons rather than throwing: say why instead of doing nothing.
+  // (The promise settles when the run ends; a finished run reports on its card.)
+  kanbanOrchestrator.runAutonomous(found.artifact, {}).then((result) => {
+    if (result?.status === 'blocked' && result.blockedBy?.length) {
+      void vscode.window.showWarningMessage(`Board run for ${storyId}: ${result.blockedBy.join('; ')}`);
+    }
+  }, (err: unknown) => {
     void vscode.window.showErrorMessage(`Could not start ${storyId} on the board: ${errMsg(err)}`);
   });
 }

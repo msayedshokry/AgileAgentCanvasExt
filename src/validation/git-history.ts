@@ -48,8 +48,12 @@ function run(root: string, args: string[]): Promise<string | null> {
 export async function refreshGitHistory(root: string, depth: number = DEFAULT_GIT_DEPTH, now: number = Date.now()): Promise<readonly CommitInfo[]> {
   const key = `${root}\n${depth}`;
   if (cache?.key === key && now - cache.at < REFRESH_MS) return cache.commits;
-  const [log, prefix] = await Promise.all([run(root, gitLogArgs(depth)), run(root, ['rev-parse', '--show-prefix'])]);
-  const commits = log === null ? [] : relativeToProject(parseGitLog(log), (prefix ?? '').trim());
+  const args = gitLogArgs(depth);
+  const [commitLog, mergeLog, prefix] = await Promise.all([
+    run(root, args.commits), run(root, args.merges), run(root, ['rev-parse', '--show-prefix']),
+  ]);
+  const parsed = [...parseGitLog(commitLog ?? ''), ...parseGitLog(mergeLog ?? '')];
+  const commits = commitLog === null ? [] : relativeToProject(parsed, (prefix ?? '').trim());
   cache = { key, commits, at: Date.now() };
   return commits;
 }
@@ -58,9 +62,10 @@ export async function refreshGitHistory(root: string, depth: number = DEFAULT_GI
 export function readGitHistorySync(root: string, depth: number = DEFAULT_GIT_DEPTH): readonly CommitInfo[] {
   const opts = { timeout: GIT_TIMEOUT_MS, maxBuffer: MAX_BUFFER, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] as ['ignore', 'pipe', 'ignore'] };
   try {
-    const log = execFileSync('git', ['-C', root, ...gitLogArgs(depth)], opts).toString('utf8');
-    const prefix = execFileSync('git', ['-C', root, 'rev-parse', '--show-prefix'], opts).toString('utf8').trim();
-    return relativeToProject(parseGitLog(log), prefix);
+    const args = gitLogArgs(depth);
+    const read = (a: string[]) => execFileSync('git', ['-C', root, ...a], opts).toString('utf8');
+    const prefix = read(['rev-parse', '--show-prefix']).trim();
+    return relativeToProject([...parseGitLog(read(args.commits)), ...parseGitLog(read(args.merges))], prefix);
   } catch {
     return [];
   }

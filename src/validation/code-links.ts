@@ -27,19 +27,28 @@ export interface CodeFile extends StoryFile {
 const RECORD_SEP = '\x1e';
 const FIELD_SEP = '\x1f';
 
-/** `git log` arguments whose output `parseGitLog` reads. */
-// core.quotePath=false: non-ASCII paths come out as written, not quoted and escaped.
-// -m --first-parent: walk the main line, and give each merge commit the files
-// it brought in (a board card arrives as "Merge card/…: agent: … (S-1.2)",
-// while the agent's own commits inside the card may not name the story).
+/**
+ * The two `git log` reads whose outputs `parseGitLog` reads and the caller
+ * concatenates:
+ *   commits — every ordinary commit, on any merged branch ("feat: S-1.2 …")
+ *   merges  — each main-line merge with the files it brought in, against its
+ *             first parent (a board card arrives as "Merge card/…: agent: …
+ *             (S-1.2)" while the agent's own commits inside it may not name
+ *             the story)
+ * core.quotePath=false: non-ASCII paths come out as written, not quoted.
+ */
 export const DEFAULT_GIT_DEPTH = 2000;
 
-export function gitLogArgs(depth: number = DEFAULT_GIT_DEPTH): string[] {
-  return ['-c', 'core.quotePath=false', 'log', '-m', '--first-parent', '-n', String(depth), '--name-only', `--format=${RECORD_SEP}%H${FIELD_SEP}%B${FIELD_SEP}`];
+export function gitLogArgs(depth: number = DEFAULT_GIT_DEPTH): { commits: string[]; merges: string[] } {
+  const common = ['-n', String(depth), '--name-only', `--format=${RECORD_SEP}%H${FIELD_SEP}%B${FIELD_SEP}`];
+  return {
+    commits: ['-c', 'core.quotePath=false', 'log', '--no-merges', ...common],
+    merges: ['-c', 'core.quotePath=false', 'log', '--merges', '-m', '--first-parent', ...common],
+  };
 }
 
-/** `git log` arguments whose output `parseGitLog` reads (default depth). */
-export const GIT_LOG_ARGS = gitLogArgs();
+/** The ordinary-commit read at the default depth. */
+export const GIT_LOG_ARGS = gitLogArgs().commits;
 
 export function parseGitLog(text: string): CommitInfo[] {
   return text.split(RECORD_SEP).map(chunk => chunk.trim() ? chunk : '').filter(Boolean).flatMap(chunk => {
