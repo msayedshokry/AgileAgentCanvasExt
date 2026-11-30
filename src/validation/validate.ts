@@ -13,6 +13,7 @@ import { failingTestCases, nfrsWithoutDecision, unimplementedRequirements, unpro
 import { getValidationConfig, workspaceRelative } from './config';
 import { readRunHistory } from './test-results';
 import { changedTargets } from './suspect-links';
+import { outdatedSignOffs } from './sign-off';
 import { storyCodeFiles, storyLastCodeChange } from './code-links';
 import type { ValidationConfig } from './config';
 import type { RuleSetting, ValidationFinding, ValidationReport, ValidationRuleId } from './types';
@@ -412,6 +413,7 @@ const RULES: readonly RuleDefinition[] = [
   { id: 'flaky-test-case', defaultSetting: 'warning', check: flakyTestCases },
   { id: 'suspect-link', defaultSetting: 'warning', check: suspectLinks },
   { id: 'quarantined-test-case', defaultSetting: 'warning', check: quarantinedTestCases },
+  { id: 'outdated-sign-off', defaultSetting: 'warning', check: outdatedSignOffs },
   { id: 'definition-of-done-unconfirmed', defaultSetting: 'warning', check: dodUnconfirmed },
 ];
 

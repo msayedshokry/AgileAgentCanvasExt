@@ -34,6 +34,7 @@ import { registerCardSignalActions } from './card-signal-actions';
 import { registerMatrixExport } from './matrix-export';
 import { registerTraceabilityPanel } from './traceability-panel';
 import { registerJiraResults } from '../integrations/jira-results-command';
+import { registerSignOff } from './sign-off-command';
 import { storyBaselines } from './suspect-links';
 import { buildProjectIndex } from './project-index';
 import type { ArtifactChanges } from '../types';
@@ -325,6 +326,7 @@ export function registerValidation(context: vscode.ExtensionContext, store: Arti
     registerMatrixExport(context, store, outputUri);
     registerTraceabilityPanel(context, store, outputUri);
     registerJiraResults(context, store);
+    registerSignOff(context, store, outputUri);
   } catch (err) {
     logger.warn(`[validation] Next Up view, scheduler gate or quick fixes unavailable: ${errMsg(err)}`);
   }

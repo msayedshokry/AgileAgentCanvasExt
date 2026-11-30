@@ -664,6 +664,7 @@
                 "flaky-test-case",
                 "suspect-link",
                 "quarantined-test-case",
+                "outdated-sign-off",
                 "definition-of-done-unconfirmed"
               ],
               "description": "Only return findings of this rule"
@@ -1064,6 +1065,16 @@
       {
         "command": "agileagentcanvas.validation.createTestCase",
         "title": "Create Draft Test Case for Requirement"
+      },
+      {
+        "command": "agileagentcanvas.signOff",
+        "title": "Agile Agent Canvas: Sign Off",
+        "icon": "$(verified)"
+      },
+      {
+        "command": "agileagentcanvas.exportAuditTrail",
+        "title": "Agile Agent Canvas: Export Audit Trail",
+        "icon": "$(history)"
       },
       {
         "command": "agileagentcanvas.showTraceability",
@@ -1757,6 +1768,7 @@
               "flaky-test-case": { "type": "string", "enum": ["error", "warning", "off"] },
               "suspect-link": { "type": "string", "enum": ["error", "warning", "off"] },
               "quarantined-test-case": { "type": "string", "enum": ["error", "warning", "off"] },
+              "outdated-sign-off": { "type": "string", "enum": ["error", "warning", "off"] },
               "definition-of-done-unconfirmed": { "type": "string", "enum": ["error", "warning", "off"] }
             },
             "additionalProperties": false
