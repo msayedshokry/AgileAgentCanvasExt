@@ -89,6 +89,8 @@ export interface MindmapInteraction {
   clearPicks: () => void;
   /** Current folds (shared with the 3D graph). */
   folds: ReadonlySet<string>;
+  /** Bumped by actions that reshape the whole tree; the canvas re-frames on change. */
+  fitRequest: number;
 }
 
 const postMoves = (moves: readonly CardMove[]) => {
@@ -129,11 +131,14 @@ export function useMindmapInteraction(o: Options): MindmapInteraction {
   });
   const clearPicks = useEvent(() => setPicked(new Set()));
   const [problemsOnly, setProblemsOnlyState] = useState(false);
+  const [fitRequest, setFitRequest] = useState(0);
+  const requestFit = () => setFitRequest(n => n + 1);
   // Problem view starts fully open and keeps its own folds (not persisted).
   const [problemFolds, setProblemFolds] = useState<Set<string>>(() => new Set());
   const setProblemsOnly = useEvent((on: boolean) => {
     setProblemFolds(new Set());
     setProblemsOnlyState(on);
+    requestFit();
   });
 
   const folds = useMemo(
@@ -176,10 +181,11 @@ export function useMindmapInteraction(o: Options): MindmapInteraction {
   });
   // Bulk folds are computed from the full (unfiltered) tree.
   const fullInfo = () => computeMindmap(o.artifacts).info;
-  const foldAll = useEvent(() => setExplicitFolds(allFoldable(fullInfo())));
-  const unfoldAll = useEvent(() => setExplicitFolds(new Set()));
+  const foldAll = useEvent(() => { setExplicitFolds(allFoldable(fullInfo())); requestFit(); });
+  const unfoldAll = useEvent(() => { setExplicitFolds(new Set()); requestFit(); });
   const showToLevel = useEvent((level: number) => {
     setExplicitFolds(foldsAtLevel(o.artifacts, fullInfo(), level, hierarchyLevel));
+    requestFit();
   });
 
   // Unfold whatever hides the selected / centred card (search, deep links).
@@ -268,6 +274,6 @@ export function useMindmapInteraction(o: Options): MindmapInteraction {
     layout, branchIds, hiddenCount, toggleFold, foldAll, unfoldAll, showToLevel,
     problemsOnly, setProblemsOnly, problemCount: problemSource?.length ?? 0,
     setHovered: setHoveredId, handleKey, picked, togglePick, dropCard,
-    lastMoves, undoLastMove, setPickedStatus, deletePicked, foldPicked, clearPicks, folds,
+    lastMoves, undoLastMove, setPickedStatus, deletePicked, foldPicked, clearPicks, folds, fitRequest,
   };
 }

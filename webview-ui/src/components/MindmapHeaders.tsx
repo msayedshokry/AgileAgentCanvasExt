@@ -11,10 +11,25 @@ import type { MindmapColumn, MindmapGroup } from './mindmap-layout';
 /** Screen y the pinned headers stick to (just below the floating toolbar). */
 export const PIN_TOP = 52;
 
+/** Short forms so a column's name fits when zoomed far out (columns ~70 px apart on screen). */
+const SHORT: Record<string, string> = {
+  Requirements: 'Reqs', Architecture: 'Arch', Decisions: 'ADRs', Components: 'Comps',
+  'Use cases': 'UCs', 'Test strategy': 'Strategy', 'Test design': 'Design', 'Test cases': 'Tests',
+  Coverage: 'Cover', Additional: 'Extra', Briefs: 'Brief',
+};
+
+/** The column's main type, shortened ("Reqs" for "Requirements · NFRs +2"). */
+export function shortColumnLabel(label: string): string {
+  const main = label.split(' · ')[0].replace(/ \+\d+$/, '');
+  return SHORT[main] ?? main;
+}
+
 function HeaderContent({ label, count }: { label: string; count: number }) {
   return (
     <>
       <span className="mindmap-column-label" title={label}>{label}</span>
+      {/* Zoomed far out only the main type fits; the full label stays as the tooltip. */}
+      <span className="mindmap-column-label-short" title={`${label} (${count})`} aria-hidden="true">{shortColumnLabel(label)}</span>
       <span className="mindmap-column-count">{count}</span>
     </>
   );

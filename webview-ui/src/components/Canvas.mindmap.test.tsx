@@ -3,7 +3,7 @@
  * navigation, hover branches, progress/trace chips, zoomed-out detail,
  * pinned headers and the "Other artifacts" group.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { Canvas } from './Canvas';
@@ -106,7 +106,7 @@ describe('Canvas mind map', () => {
     render(<Harness />);
     expect(card('E-1')).not.toBeNull();
     expect(document.querySelectorAll('.mindmap-column-header:not(.mindmap-group-header)').length).toBeGreaterThan(0);
-    expect(screen.getByText('Other artifacts')).toBeInTheDocument();
+    expect(document.querySelector('.mindmap-group-header .mindmap-column-label')).toHaveTextContent('Other artifacts');
     expect(card('R-1')).not.toBeNull();
   });
 
@@ -458,5 +458,28 @@ describe('Canvas mind map', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fold all' }));
     // Only the roots stay: the PRD and the parentless research note.
     expect(document.querySelector('.corpus-mode-indicator')).toHaveTextContent('2 cards · 5 folded');
+  });
+});
+
+describe('Canvas mind map — re-framing', () => {
+  const sizeProps = ['clientWidth', 'clientHeight'] as const;
+  const originals = sizeProps.map(p => Object.getOwnPropertyDescriptor(HTMLElement.prototype, p));
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 1200 });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 800 });
+  });
+  afterEach(() => {
+    sizeProps.forEach((p, i) => { if (originals[i]) Object.defineProperty(HTMLElement.prototype, p, originals[i]!); });
+  });
+
+  it('frames the smaller tree again after Problems only', () => {
+    const items = artifacts.map(a => (a.id === 'S-2' ? { ...a, status: 'blocked' as const } : a));
+    render(<Harness items={items} />);
+    const content = () => (document.querySelector('.canvas-content') as HTMLElement).style.transform;
+    // Pan away by hand, then narrow the tree: the view must be re-framed.
+    for (let i = 0; i < 6; i++) fireEvent.keyDown(canvas(), { key: 'ArrowDown' });
+    const moved = content();
+    fireEvent.click(screen.getByRole('button', { name: 'Problems only' }));
+    expect(content()).not.toBe(moved);
   });
 });

@@ -288,3 +288,17 @@ describe('Corpus3DView — state kept across view switches', () => {
     expect(graph.calls.cameraPosition.at(-1)).toEqual([camera.position, camera.lookAt, 0]);
   });
 });
+
+describe('Corpus3DView — node objects built later', () => {
+  it('styles a node object for the current filter when the library builds it after the data', async () => {
+    // The real 3d-force-graph builds node objects a frame or more after
+    // graphData(); the first styling pass then finds none. Each object must be
+    // styled as it is made.
+    await renderView({ problemIds: new Set(['S-1']), problemsOnly: true, onToggleProblems: vi.fn() });
+    const late = graph.state.nodeThreeObject(nodeById('E-1'));
+    expect('#' + late.children[0].material.color.getHexString()).toBe('#3c3c3c');
+    expect(late.children[0].material.opacity).toBe(0.15);
+    const match = graph.state.nodeThreeObject(nodeById('S-1'));
+    expect(match.children[0].material.opacity).toBe(1);
+  });
+});

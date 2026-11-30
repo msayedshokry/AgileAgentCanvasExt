@@ -103,6 +103,20 @@ function fitCamera(graph: ForceGraph, durationMs: number): void {
   graph.cameraPosition({ x: cx, y: cy, z: cz + Math.max(dist, 60) }, { x: cx, y: cy, z: cz }, durationMs);
 }
 
+/** Colour, fade and size one node's objects for the current selection / filter / theme. */
+function styleNode(group: Group, n: GraphNode, selectedId: string | null, matches: ReadonlySet<string> | null, light: boolean): void {
+  const mesh = group.children[0] as Mesh | undefined;
+  if (!mesh) return;
+  const look = nodeLook(n, selectedId, matches, light);
+  (mesh.material as MeshLambertMaterial).color.set(look.color);
+  // Fade the whole node — ring, badge and label too — so matches stand out.
+  for (const child of group.children) {
+    const m = (child as Mesh).material as { opacity?: number; transparent?: boolean } | undefined;
+    if (m && 'opacity' in m) { m.transparent = true; m.opacity = look.opacity; }
+  }
+  group.scale.setScalar(look.scale);
+}
+
 /** Force that pulls each node toward its hierarchy level's x band. */
 function bandForce(strength = 0.15) {
   let nodes: GraphNode[] = [];
@@ -153,6 +167,8 @@ export function Corpus3DView({
   matchesRef.current = matches;
   const lightRef = useRef(light);
   lightRef.current = light;
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
 
   const toggleLegend = <K extends GroupKey>(group: K, value: LegendFilter[K] extends ReadonlySet<infer V> ? V : never) =>
     setLegend(prev => ({ ...prev, [group]: toggleIn(prev[group] as ReadonlySet<unknown>, value) }));
@@ -177,6 +193,10 @@ export function Corpus3DView({
       .nodeThreeObject((n: GraphNode) => {
         const { group, owned } = createNodeObject(n, shouldLabel(n, nodes.length));
         ownedRef.current.push(...owned);
+        // The library builds node objects lazily (a frame or more after the data
+        // arrives), so style each one as it is made: the selection, search and
+        // Problems-only filter must apply on entry, not only after the next change.
+        styleNode(group, n, selectedRef.current, matchesRef.current, lightRef.current);
         return group;
       })
       .graphData({ nodes: merged, links });
@@ -302,18 +322,7 @@ export function Corpus3DView({
     const graph = graphRef.current;
     if (!graph || loadState !== 'ready') return;
     for (const n of graph.graphData().nodes) {
-      const group = n.__threeObj;
-      const mesh = group?.children[0] as Mesh | undefined;
-      if (!group || !mesh) continue;
-      const look = nodeLook(n, selectedId, matches, light);
-      const mat = mesh.material as MeshLambertMaterial;
-      mat.color.set(look.color);
-      // Fade the whole node — ring, badge and label too — so matches stand out.
-      for (const child of group.children) {
-        const m = (child as Mesh).material as { opacity?: number; transparent?: boolean } | undefined;
-        if (m && 'opacity' in m) { m.transparent = true; m.opacity = look.opacity; }
-      }
-      group.scale.setScalar(look.scale);
+      if (n.__threeObj) styleNode(n.__threeObj, n, selectedId, matches, light);
     }
     graph.linkColor(graph.linkColor());
   }, [selectedId, matches, loadState, dataVersion, light]);

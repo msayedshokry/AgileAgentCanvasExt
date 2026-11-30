@@ -7,6 +7,7 @@ import { Minimap } from './Minimap';
 import type { MindmapColumn, MindmapGroup } from './mindmap-layout';
 import { MindmapHeaders, PinnedMindmapHeaders, headersArePinned } from './MindmapHeaders';
 import { useMindmapInteraction } from './useMindmapInteraction';
+import { fitMindmapView } from './mindmap-fit';
 import { computeMindmap } from './mindmap-layout';
 import { problemBranches, treeMove, type TreeKey } from './mindmap-nav';
 import { MindmapToolbar, PickedActions } from './MindmapToolbar';
@@ -1885,46 +1886,28 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
   // view. The fitted view is reported up, which makes the slot custom, so
   // this runs once; afterwards re-entering mindmap restores the saved view
   // and the user's own zoom/pan is never overwritten.
+  const applyMindmapFit = () => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const view = fitMindmapView(finalArtifacts, mindmapColumns, { width: el.clientWidth, height: el.clientHeight });
+    if (!view) return;
+    setZoom(view.zoom);
+    setPan(view.pan);
+  };
   useEffect(() => {
     if (layoutMode !== 'mindmap') return;
     if (hasCustomMindmapView) return;
-    if (finalArtifacts.length === 0) return;
-    const el = canvasRef.current;
-    if (!el) return;
-    const vpW = el.clientWidth;
-    const vpH = el.clientHeight;
-    if (vpW === 0 || vpH === 0) return;
-
-
-    let minX = Infinity, minY = Infinity, maxX = 0, maxY = 0;
-    for (const a of finalArtifacts) {
-      const ax = a.position?.x ?? 0;
-      const ay = a.position?.y ?? 0;
-      const aw = a.size?.width ?? 170;
-      const ah = a.size?.height ?? 72;
-      if (ax < minX) minX = ax;
-      if (ay < minY) minY = ay;
-      if (ax + aw > maxX) maxX = ax + aw;
-      if (ay + ah > maxY) maxY = ay + ah;
-    }
-    // Include the column headers so they're not clipped
-    for (const col of mindmapColumns) {
-      if (col.y < minY) minY = col.y;
-    }
-    const contentW = maxX - minX;
-    const contentH = maxY - minY;
-    if (contentW === 0 || contentH === 0) return;
-    const FIT_PADDING = 80;
-    const fitZoomW = (vpW - FIT_PADDING * 2) / contentW;
-    const fitZoomH = (vpH - FIT_PADDING * 2) / contentH;
-    const fitZoom = Math.max(0.25, Math.min(1, Math.min(fitZoomW, fitZoomH)));
-    const centerX = (minX + maxX) / 2;
-    const centerY = (minY + maxY) / 2;
-    const panX = vpW / 2 - centerX * fitZoom;
-    const panY = vpH / 2 - centerY * fitZoom;
-    setZoom(fitZoom);
-    setPan({ x: panX, y: panY });
+    applyMindmapFit();
   }, [layoutMode, finalArtifacts]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Problems only, Fold all, Unfold all and Show to change the tree's size a
+  // lot: frame the new tree once its layout is in (finalArtifacts updated).
+  const handledFitRequestRef = useRef(mindmapUi.fitRequest);
+  useEffect(() => {
+    if (layoutMode !== 'mindmap' || mindmapUi.fitRequest === handledFitRequestRef.current) return;
+    handledFitRequestRef.current = mindmapUi.fitRequest;
+    applyMindmapFit();
+  }, [layoutMode, mindmapUi.fitRequest, finalArtifacts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // In focus mode use the tree for arrow highlighting; otherwise use single-hop connectedIds
   // In the mind map, hovering a card (with nothing selected) lights up its branch.

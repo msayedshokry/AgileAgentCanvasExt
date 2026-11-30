@@ -2370,9 +2370,26 @@ body.ac-force-dark {
   font-size: clamp(10px, calc(9px / var(--canvas-zoom, 1)), 21px);
   line-height: 1.12;
 }
+.mindmap-column-label-short {
+  display: none;
+}
+/* Far out: only the main type, sized to stay readable and to fit the column. */
 .canvas.mindmap-lod-far .canvas-content .mindmap-column-label,
 .canvas.mindmap-lod-far .canvas-content .mindmap-column-count {
-  font-size: clamp(10.5px, calc(10.5px / var(--canvas-zoom, 1)), 24px);
+  display: none;
+}
+.canvas.mindmap-lod-far .canvas-content .mindmap-column-label-short {
+  display: block;
+  font-family: var(--font-mono);
+  /* ~10 px on screen down to 25 % zoom; short forms keep it inside the column. */
+  font-size: clamp(10.5px, calc(10px / var(--canvas-zoom, 1)), 40px);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .canvas.mindmap-lod-far .mindmap-progress-track {
   height: 5px;
