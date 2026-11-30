@@ -55,7 +55,7 @@ function recordDailyCoverage(store: ArtifactStore, outputUri: OutputUriGetter): 
     timer = undefined;
     const folder = outputUri();
     const on = vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('validation.coverageHistory', true);
-    if (!folder || !on || !store.getState().requirements) return;
+    if (!folder || !on || !vscode.workspace.isTrusted || !store.getState().requirements) return;
     const now = new Date();
     let text: string | undefined;
     try { text = Buffer.from(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(folder, COVERAGE_HISTORY_FILE))).toString('utf8'); } catch { /* none yet */ }

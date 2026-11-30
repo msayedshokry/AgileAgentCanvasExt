@@ -67,17 +67,58 @@ export function diffArtifactDocs(beforeText: string | undefined, afterText: stri
 
 export type GitShow = (rev: string, file: string) => string | undefined;
 
+/** Files the audit compares: artifact JSON, not the history or baseline files the extension writes. */
+export function auditedFiles(files: readonly string[], max = MAX_FILES_PER_COMMIT): string[] {
+  return files.filter(f => f.endsWith('.json') && !/(^|\/)(coverage-history\.json|baselines\/)/.test(f)).slice(0, max);
+}
+
+/** Files compared per commit: a bulk commit (an import, a migration) is summarised, not read in full. */
+export const MAX_FILES_PER_COMMIT = 40;
+
+/**
+ * Read many file versions with one `git cat-file --batch` process (not one
+ * `git show` per file): `requests` are "rev:path"; missing ones are undefined.
+ */
+export function readBlobs(root: string, requests: readonly string[]): Map<string, string | undefined> {
+  const out = new Map<string, string | undefined>();
+  if (!requests.length) return out;
+  let buf: Buffer;
+  try {
+    buf = execFileSync('git', ['-C', root, 'cat-file', '--batch'], {
+      input: requests.join('\n') + '\n', maxBuffer: 256 * 1024 * 1024, stdio: ['pipe', 'pipe', 'ignore'],
+    });
+  } catch {
+    return out;
+  }
+  let at = 0;
+  for (const req of requests) {
+    const nl = buf.indexOf(0x0a, at);
+    if (nl < 0) break;
+    const header = buf.subarray(at, nl).toString('utf8');
+    at = nl + 1;
+    const m = /^\S+ \S+ (\d+)$/.exec(header);
+    if (!m) { out.set(req, undefined); continue; } // "<req> missing"
+    const size = Number(m[1]);
+    out.set(req, buf.subarray(at, at + size).toString('utf8'));
+    at += size + 1; // content, then a newline
+  }
+  return out;
+}
+
+/** A GitShow over blobs read in advance. */
+export function gitShowFrom(blobs: ReadonlyMap<string, string | undefined>): GitShow {
+  return (rev, file) => blobs.get(`${rev}:${file}`);
+}
+
+/** Kept for one-off use; the audit reads in batch (readBlobs). */
 export function gitShow(root: string): GitShow {
-  return (rev, file) => {
-    try {
-      return execFileSync('git', ['-C', root, 'show', `${rev}:${file}`], { maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
-    } catch {
-      return undefined; // added or deleted in this commit, or the first commit
-    }
-  };
+  return (rev, file) => readBlobs(root, [`${rev}:${file}`]).get(`${rev}:${file}`);
 }
 
 /** The field changes a commit made to these (repository-relative) JSON files. */
 export function fieldChangesOf(sha: string, files: readonly string[], show: GitShow): string[] {
-  return files.filter(f => f.endsWith('.json')).flatMap(f => diffArtifactDocs(show(`${sha}^`, f), show(sha, f)));
+  const audited = auditedFiles(files);
+  const changes = audited.flatMap(f => diffArtifactDocs(show(`${sha}^`, f), show(sha, f)));
+  const skipped = files.filter(f => f.endsWith('.json')).length - audited.length;
+  return skipped > 0 && audited.length === MAX_FILES_PER_COMMIT ? [...changes, `… ${skipped} more files not compared`] : changes;
 }

@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { diffArtifactDocs, fieldChangesOf, gitShow } from './audit-fields';
+import { auditedFiles, diffArtifactDocs, fieldChangesOf, gitShow, gitShowFrom, readBlobs } from './audit-fields';
 
 const doc = (stories: unknown[], meta: Record<string, unknown> = {}) => JSON.stringify({ metadata: { timestamps: { lastModified: 't' }, ...meta }, content: { id: 'EPIC-1', title: 'E', stories } });
 
@@ -29,8 +29,18 @@ describe('field-level audit', () => {
       git('add', '.'); git('commit', '-qm', 'two');
       const sha = git('rev-parse', 'HEAD').trim();
       expect(fieldChangesOf(sha, ['reqs.json', 'notes.md'], gitShow(dir))).toEqual(['FR-1 status draft → approved']);
+      // One git process reads every version; a missing one (the parent of the first commit) is undefined.
+      const first = git('rev-list', '--max-parents=0', 'HEAD').trim();
+      const blobs = readBlobs(dir, [`${sha}^:reqs.json`, `${sha}:reqs.json`, `${first}^:reqs.json`]);
+      expect(blobs.get(`${first}^:reqs.json`)).toBeUndefined();
+      expect(fieldChangesOf(sha, ['reqs.json'], gitShowFrom(blobs))).toEqual(['FR-1 status draft → approved']);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('leaves out the files the extension writes, and caps a bulk commit', () => {
+    expect(auditedFiles(['a.json', 'coverage-history.json', 'x/baselines/v1.json', 'b.md'])).toEqual(['a.json']);
+    expect(auditedFiles(Array.from({ length: 50 }, (_, i) => `f${i}.json`))).toHaveLength(40);
   });
 });

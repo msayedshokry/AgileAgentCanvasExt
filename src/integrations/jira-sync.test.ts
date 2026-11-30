@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { BmadArtifacts } from '../types';
 import { buildProjectIndex } from '../validation/project-index';
 import { linkedStories, statusUpdates, unlinkedIssues } from './jira-sync';
-import { mapStatus } from './jira-id';
+import { knownJiraStatus, mapStatus, sameStage } from './jira-id';
 
 const index = buildProjectIndex({
   projectName: 'T', currentStep: 'vision',
@@ -28,5 +28,17 @@ describe('jira sync', () => {
 
   it('offers issues no story links to yet', () => {
     expect(unlinkedIssues(index, [{ key: 'PROJ-7' }, { key: 'PROJ-9' }]).map(i => i.key)).toEqual(['PROJ-9']);
+  });
+});
+
+describe('jira status vocabulary', () => {
+  it('treats same-stage statuses as equal and skips statuses it does not know', () => {
+    expect(sameStage('ready-for-dev', 'ready')).toBe(true);
+    expect(sameStage('review', 'in-review')).toBe(true);
+    expect(knownJiraStatus('To Do')).toBe('backlog');
+    expect(knownJiraStatus('Not started')).toBeUndefined();
+    expect(knownJiraStatus('Waiting for legal')).toBeUndefined();
+    const idx = buildProjectIndex({ epics: [{ id: 'E', title: 'E', stories: [{ id: 'S-1', jiraKey: 'P-1', status: 'ready-for-dev' }, { id: 'S-2', jiraKey: 'P-2', status: 'review' }] }] } as unknown as BmadArtifacts);
+    expect(statusUpdates(idx, new Map([['P-1', 'Ready for Dev'], ['P-2', 'In Review']]))).toEqual([]);
   });
 });

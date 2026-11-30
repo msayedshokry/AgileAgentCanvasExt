@@ -48,11 +48,16 @@ export function watchCoverageReports(projectFolder: () => string | null, onChang
   let watchers: vscode.Disposable[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  let generation = 0;
   const reload = async () => {
     timer = undefined;
+    const mine = ++generation;
     const folder = projectFolder();
-    cached = folder ? await readReports(folder) : undefined;
-    onChange();
+    const next = folder ? await readReports(folder) : undefined;
+    if (mine !== generation) return; // a newer read started meanwhile
+    const same = JSON.stringify([...(next ?? [])]) === JSON.stringify([...(cached ?? [])]);
+    cached = next;
+    if (!same) onChange();
   };
   const schedule = () => {
     if (timer) clearTimeout(timer);

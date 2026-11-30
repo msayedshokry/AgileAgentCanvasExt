@@ -1,5 +1,6 @@
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
+import { changeImpact, describeImpact } from '../validation/change-impact';
 import type { ArtifactChanges } from '../types';
 const logger = createLogger('webview-message-handler');
 import * as vscode from 'vscode';
@@ -232,8 +233,12 @@ export async function handleCommonWebviewMessage(
             }
 
             // Ask before an edit that outdates a sign-off or makes checked tests / stories suspect.
-            const { changeImpact, describeImpact } = await import('../validation/change-impact.js');
-            const impact = changeImpact(store.getState(), artType, message.id, message.updates);
+            let impact: ReturnType<typeof changeImpact> = null;
+            try {
+                impact = changeImpact(store.getState(), artType, message.id, message.updates);
+            } catch (err: unknown) {
+                logger.debug(`${logPrefix} Change impact check failed, saving anyway: ${errMsg(err)}`); // never lose the edit
+            }
             if (impact) {
                 const { message: question, detail } = describeImpact(message.id, impact);
                 const choice = await vscode.window.showWarningMessage(question, { modal: true, detail }, 'Save anyway');

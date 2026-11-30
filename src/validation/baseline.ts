@@ -54,7 +54,12 @@ export function takeBaseline(index: ProjectIndex, name: string, at: Date, config
 export function readBaseline(text: string): Baseline | null {
   try {
     const b = JSON.parse(text) as Baseline;
-    return b?.metadata?.artifactType === 'aac-baseline' && b.snapshot && typeof b.snapshot === 'object' ? b : null;
+    const isObj = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v);
+    const s = b?.snapshot;
+    const ok = b?.metadata?.artifactType === 'aac-baseline' && typeof b.metadata.name === 'string' && typeof b.metadata.createdAt === 'string'
+      && isObj(s) && isObj(s.requirements) && isObj(s.stories) && isObj(s.tests) && isObj(s.coverage)
+      && ['requirements', 'implemented', 'tested', 'passing'].every(k => typeof (s.coverage as unknown as Record<string, unknown>)[k] === 'number');
+    return ok ? b : null;
   } catch {
     return null;
   }

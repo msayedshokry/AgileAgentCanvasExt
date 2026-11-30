@@ -6,7 +6,7 @@
 // files. Pure, except `readArtifactGitLog`, which runs git.
 
 import { execFileSync } from 'child_process';
-import { fieldChangesOf, gitShow } from './audit-fields';
+import { auditedFiles, fieldChangesOf, gitShowFrom, readBlobs } from './audit-fields';
 import type { ProjectIndex } from './project-index';
 import { currentHash, textHash } from './suspect-links';
 import type { ValidationFinding } from './types';
@@ -105,10 +105,15 @@ export const FIELD_DETAIL_COMMITS = 100;
 
 export function readArtifactGitLog(root: string, folder: string, max = 500, fieldsFor = FIELD_DETAIL_COMMITS): AuditRow[] {
   try {
-    const out = execFileSync('git', ['-C', root, 'log', `-n${max}`, '--format=%x1e%H%x1f%aI%x1f%an%x1f%s', '--name-only', '--', folder],
+    // --no-renames: a renamed file shows as removed + added, so both versions can be read by name.
+    const out = execFileSync('git', ['-C', root, '-c', 'core.quotePath=false', 'log', `-n${max}`, '--no-renames', '--format=%x1e%H%x1f%aI%x1f%an%x1f%s', '--name-only', '--', folder],
       { maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8');
-    const show = gitShow(root);
-    return parseArtifactLog(out).map((row, i) => (i < fieldsFor && row.sha && row.files?.length
+    const rows = parseArtifactLog(out);
+    const detailed = rows.slice(0, fieldsFor).filter(r => r.sha && r.files?.length);
+    // Every version needed, read by one git process.
+    const blobs = readBlobs(root, detailed.flatMap(r => auditedFiles(r.files!).flatMap(f => [`${r.sha}^:${f}`, `${r.sha}:${f}`])));
+    const show = gitShowFrom(blobs);
+    return rows.map((row, i) => (i < fieldsFor && row.sha && row.files?.length
       ? { ...row, fields: fieldChangesOf(row.sha, row.files, show) } : row));
   } catch {
     return [];

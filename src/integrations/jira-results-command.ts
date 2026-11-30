@@ -121,8 +121,8 @@ export async function pullJiraStatus(store: ArtifactStore): Promise<void> {
   if (failed.length) void vscode.window.showWarningMessage(`Could not read ${failed.length} issue(s). ${failed.slice(0, 3).join(' · ')}`);
   if (!updates.length) { void vscode.window.showInformationMessage(`All ${status.size} linked stories match Jira.`); return; }
   const picked = await vscode.window.showQuickPick(updates.map(u => ({
-    label: `${u.storyId}: ${u.from} → ${u.to}`, description: `${u.key} is "${u.jira}" in Jira`, detail: u.title, picked: true, u,
-  })), { canPickMany: true, title: 'Update these stories to match Jira?' });
+    label: `${u.storyId}: ${u.from} → ${u.to}`, description: `${u.key} is "${u.jira}" in Jira`, detail: u.title, u,
+  })), { canPickMany: true, title: 'Tick the stories to update to match Jira' });
   if (!picked?.length) return;
   const refused: string[] = [];
   for (const p of picked) {
