@@ -5,7 +5,7 @@
 // side effects live in views/board-protocol.ts.
 // See docs/plans/2026-11-25-agent-board-protocol.md, D2 and flows A–D.
 
-import type { BoardProposal } from './board-actions';
+import type { BoardProposal, BoardTestResult } from './board-actions';
 import type { TeamAgent } from './agent-team';
 import type { KanbanVerdict } from '../kanban-verdict';
 import type { MemoryKind } from './project-memory';
@@ -20,7 +20,8 @@ export type BoardEffect =
   | { readonly type: 'questions'; readonly author: string; readonly questions: readonly string[] }
   | { readonly type: 'proposals'; readonly author: string; readonly proposals: readonly BoardProposal[] }
   | { readonly type: 'handoff'; readonly to: TeamAgent; readonly from: string; readonly note?: string }
-  | { readonly type: 'remember'; readonly entries: readonly MemoryNote[] };
+  | { readonly type: 'remember'; readonly entries: readonly MemoryNote[] }
+  | { readonly type: 'results'; readonly author: string; readonly testResults: readonly BoardTestResult[]; readonly dodConfirmed: readonly string[] };
 
 export interface PlanInput {
   readonly verdict: KanbanVerdict;
@@ -58,6 +59,9 @@ export function planBoardEffects({ verdict, agent, fallbackAuthor, roster, final
   if (board?.notes) effects.push({ type: 'note', author, text: board.notes });
   if (board?.questions.length) effects.push({ type: 'questions', author, questions: board.questions });
   if (board?.proposals.length) effects.push({ type: 'proposals', author, proposals: board.proposals });
+  if (board?.testResults?.length || board?.dodConfirmed?.length) {
+    effects.push({ type: 'results', author, testResults: board.testResults ?? [], dodConfirmed: board.dodConfirmed ?? [] });
+  }
 
   if (board?.handoff) {
     const to = roster.find((a) => a.id === board.handoff!.to);

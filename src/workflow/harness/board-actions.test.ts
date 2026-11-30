@@ -2,6 +2,27 @@ import { describe, it, expect } from 'vitest';
 import { hasBoardActions, LIMITS, NO_BOARD_ACTIONS, sanitizeBoardActions, sanitizeLeadPlan } from './board-actions';
 
 describe('sanitizeBoardActions', () => {
+  it('keeps test results with a valid id and status (last result per id wins) and valid DoD ids', () => {
+    const { value, dropped } = sanitizeBoardActions({
+      testResults: [
+        { id: 'TC-1', status: 'PASS' }, { id: 'TC-2', status: 'failed' }, { id: 'TC-1', status: 'fail' },
+        { id: 'TC-3', status: 'flaky' }, { id: '../x', status: 'passed' }, 'TC-4',
+      ],
+      dodConfirmed: ['DOD-1', ' DOD-1 ', 'bad id', 7],
+    });
+    expect(value.testResults).toEqual([{ id: 'TC-1', status: 'failed' }, { id: 'TC-2', status: 'failed' }]);
+    expect(value.dodConfirmed).toEqual(['DOD-1']);
+    expect(dropped).toHaveLength(5);
+    expect(hasBoardActions({ questions: [], proposals: [], dodConfirmed: ['DOD-1'] })).toBe(true);
+  });
+
+  it('caps test results', () => {
+    const many = Array.from({ length: LIMITS.testResults + 2 }, (_, i) => ({ id: `TC-${i}`, status: 'passed' }));
+    const { value, dropped } = sanitizeBoardActions({ testResults: many });
+    expect(value.testResults).toHaveLength(LIMITS.testResults);
+    expect(dropped).toEqual([`2 test results over the limit of ${LIMITS.testResults}`]);
+  });
+
   it('reads questions, proposals, handoff and notes', () => {
     const { value, dropped } = sanitizeBoardActions({
       questions: [{ text: ' Minimum password length: 8 or 12? ' }, 'Plain string question'],

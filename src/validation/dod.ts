@@ -48,6 +48,18 @@ export function toggleDodConfirmed(state: Readonly<BmadArtifacts>, current: unkn
   return checked ? [...without, id] : without;
 }
 
+/**
+ * The story's confirmations after an agent reports items it met: known ids
+ * are added (never removed — an agent can't un-confirm what the user ticked),
+ * unknown ones are returned so the board can say they were ignored.
+ */
+export function confirmDod(state: Readonly<BmadArtifacts>, current: unknown, ids: readonly string[]): { next: string[]; added: string[]; unknown: string[] } {
+  const known = dodItemIds(state);
+  const had = Array.isArray(current) ? current.filter((i): i is string => typeof i === 'string') : [];
+  const added = ids.filter(id => known.has(id) && !had.includes(id));
+  return { next: [...had, ...added], added, unknown: ids.filter(id => !known.has(id)) };
+}
+
 /** Save one checkbox of a story's checklist (card page). Returns false when nothing was saved. */
 export async function setDodConfirmed(store: ArtifactStore, storyId: unknown, id: unknown, checked: unknown): Promise<boolean> {
   if (typeof storyId !== 'string' || !storyId) return false;

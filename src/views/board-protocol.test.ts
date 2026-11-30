@@ -17,7 +17,9 @@ const reviewer = { id: 'reviewer', name: 'Reviewer', harness: 'codex' };
 function makeDeps(over: Partial<BoardProtocolDeps> = {}) {
   const cards: Record<string, { type: string; artifact: Record<string, unknown> }> = {
     'S-1': { type: 'story', artifact: { id: 'S-1', agentNotes: [] } },
+    'TC-1': { type: 'test-case', artifact: { id: 'TC-1', status: 'draft' } },
   };
+  const state = { definitionOfDone: { items: [{ id: 'DOD-1', item: 'Types check' }] } };
   let team: AgentTeam = { agents: [dev, reviewer], assignments: { 'S-1': 'dev' } };
   const notified: unknown[][] = [];
   const proposed: unknown[][] = [];
@@ -28,6 +30,7 @@ function makeDeps(over: Partial<BoardProtocolDeps> = {}) {
         Object.assign(cards[id].artifact, changes.metadata ?? {});
       }),
       getEpics: () => [{ id: 'E-1', stories: [{ id: 'S-1' }] }] as never,
+      getState: () => state as never,
     } as never,
     readTeam: () => team,
     writeTeam: (t) => { team = t; },
@@ -51,6 +54,14 @@ describe('applyAgentVerdict', () => {
   it('saves the agent\'s notes on the card', async () => {
     await applyAgentVerdict(ctx.deps, { artifactId: 'S-1', workflowId: 'w', agent: dev, verdict: verdict({ questions: [], proposals: [], notes: 'Used rules.ts' }) });
     expect(notes(ctx.cards)).toEqual([{ author: 'Dev', text: 'Used rules.ts', at: '2026-11-25 10:00' }]);
+  });
+
+  it('records reported test results and DoD items, and notes what it ignored', async () => {
+    const board = { questions: [], proposals: [], testResults: [{ id: 'TC-1', status: 'failed' as const }, { id: 'TC-9', status: 'passed' as const }], dodConfirmed: ['DOD-1', 'DOD-7'] };
+    await applyAgentVerdict(ctx.deps, { artifactId: 'S-1', workflowId: 'w', agent: dev, verdict: verdict(board) });
+    expect(ctx.deps.store.updateArtifact).toHaveBeenCalledWith('test-case', 'TC-1', { status: 'failed', metadata: { lastRunAt: '2026-11-25T10:00:00.000Z' } });
+    expect(ctx.deps.store.updateArtifact).toHaveBeenCalledWith('story', 'S-1', { dodConfirmed: ['DOD-1'] });
+    expect(notes(ctx.cards).at(-1)?.text).toBe("Recorded from Dev's run: test results TC-1 failed; Definition of Done DOD-1. Ignored TC-9, DOD-7: not in this project.");
   });
 
   it('raises the agent\'s questions in the Inbox with their texts', async () => {

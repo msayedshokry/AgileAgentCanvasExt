@@ -94,6 +94,8 @@ Besides the verdict, your verdict JSON may carry a \`"board"\` object. The board
 - \`"handoff"\`: \`{"to": "<agent id>", "note": "…"}\` when another agent on the team should take this card next.
 - \`"notes"\`: up to ${LIMITS.notesChars} characters the next agent on this card should know (decisions, files, traps).
 - \`"memory"\`: up to ${LIMITS.memory} lessons for every agent on this board, not just this card, e.g. \`["Run npm run check-types before the tests; vitest skips type errors."]\`. Only what stays true beyond this card.
+- \`"testResults"\`: the project's test cases you ran in this run and their outcome, by test-case id, e.g. \`[{"id": "TC-3", "status": "passed"}]\` (status \`passed\` or \`failed\`). Only tests you actually ran; the board records them on the test cases.
+- \`"dodConfirmed"\`: ids of the project's Definition of Done items this story now meets, e.g. \`["dod-tests-pass"]\`. Only items you checked; the user can still clear them.
 Leave out what you don't need. Anything over the limits is dropped.
 
 ${liveTools ? LIVE_TOOLS_SECTION : ''}${rosterSection(roster, agent)}### Instruction precedence
