@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { linkEditors } from './thread-links';
+import { dependsOn, linkEditors } from './thread-links';
 import type { Artifact } from '../../types';
 
 const art = (id: string, type: Artifact['type'], metadata: Record<string, unknown> = {}): Artifact => ({
@@ -53,5 +53,34 @@ describe('linkEditors', () => {
 
   it('offers nothing for other card types', () => {
     expect(linkEditors(art('V', 'vision'), all)).toEqual({});
+  });
+});
+
+describe('dependency warnings and epic requirement fields', () => {
+  const plan = [
+    art('E-1', 'epic'), art('E-2', 'epic'),
+    { ...art('S-1', 'story'), parentId: 'E-1' },
+    { ...art('S-2', 'story'), parentId: 'E-1', dependencies: ['S-1'] },
+    { ...art('S-3', 'story'), parentId: 'E-2' },
+    art('FR-1', 'requirement'), art('NFR-1', 'nfr'), art('ADD-1', 'additional-req'),
+  ];
+  const find = (id: string) => plan.find(a => a.id === id)!;
+
+  it('blocks a dependency that would make a cycle and flags one on a later epic', () => {
+    const note = linkEditors(find('S-1'), plan).dependsOn!.noteFor!;
+    expect(note(find('S-2'))).toEqual({ text: 'would make a cycle', blocked: true });
+    expect(note(find('S-3'))).toEqual({ text: 'in a later epic' });
+    expect(dependsOn(plan, 'S-2', 'S-1')).toBe(true);
+    expect(dependsOn(plan, 'S-1', 'S-2')).toBe(false);
+  });
+
+  it('puts each requirement an epic delivers in its own field', () => {
+    const epic = { ...find('E-1'), metadata: { functionalRequirements: ['FR-1'] } as Artifact['metadata'] };
+    const e = linkEditors(epic, plan).tracesTo!;
+    expect(e.candidates.map(c => c.id)).toEqual(['FR-1', 'NFR-1', 'ADD-1']);
+    expect(e.save(['FR-1', 'NFR-1', 'ADD-1'])).toEqual([{ id: 'E-1', updates: { metadata: {
+      nonFunctionalRequirements: ['NFR-1'], additionalRequirements: ['ADD-1'],
+    } } }]);
+    expect(e.save([])).toEqual([{ id: 'E-1', updates: { metadata: { functionalRequirements: [] } } }]);
   });
 });

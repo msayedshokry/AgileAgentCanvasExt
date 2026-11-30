@@ -80,7 +80,11 @@ const KANBAN_ROOT = postcss.parse(
   readFileSync(path.join(WEBVIEW_COMPONENTS_DIR, 'kanban', 'Kanban.css'), 'utf-8'),
   { from: path.join(WEBVIEW_COMPONENTS_DIR, 'kanban', 'Kanban.css') },
 );
-const ROOTS = [AUTONOMY_ROOT, DIFF_PANEL_ROOT, TERMINAL_GRID_ROOT, KANBAN_ROOT];
+const THREAD_ROOT = postcss.parse(
+  readFileSync(path.join(WEBVIEW_COMPONENTS_DIR, 'thread', 'thread.css'), 'utf-8'),
+  { from: path.join(WEBVIEW_COMPONENTS_DIR, 'thread', 'thread.css') },
+);
+const ROOTS = [AUTONOMY_ROOT, DIFF_PANEL_ROOT, TERMINAL_GRID_ROOT, KANBAN_ROOT, THREAD_ROOT];
 
 function L(c) {
   const v = c / 255;
@@ -925,6 +929,25 @@ const SURFACES = [
     chipClass: '.safety-pulse',
     parent: '--vscode-editor-background',
     fg: 'inherit', bg: 'var(--vscode-pulse-halo-red, rgba(239, 68, 68, 0.4))' },
+  // === Thread tab (webview-ui/src/components/thread/thread.css) ===
+  // Design tokens resolve to VS Code tokens (tokens.css): --danger →
+  // errorForeground, --accent → focusBorder. Text rows need 4.5:1; the
+  // status dots and run ticks are UI marks (3:1).
+  // Light+ overrides (thread.css @media light) darken the warning and danger text.
+  { cat: 'thread', s: '.thread-tile.is-danger value / .thread-gap-note.is-error / .thread-status.is-blocked (danger text)',
+    chipClass: '.thread-gap-note',
+    parent: '--vscode-editor-background', fg: 'var(--vscode-errorForeground)', bg: 'inherit' },
+  { cat: 'thread', s: '.thread-issue / .thread-kicker-note / .thread-badge.is-warn (warning text)',
+    chipClass: '.thread-kicker-note',
+    parent: '--vscode-editor-background', fg: 'var(--vscode-editorWarning-foreground, #cca700)', bg: 'inherit' },
+  { cat: 'thread', s: '.thread-more / Show all, + Add, Draft test (link text)',
+    parent: '--vscode-editor-background', fg: 'var(--vscode-textLink-foreground)', bg: 'inherit' },
+  { cat: 'thread', s: '.thread-dot.is-active / .thread-run-dot (running) (UI mark)',
+    parent: '--vscode-editor-background', fg: 'var(--vscode-charts-blue)', bg: 'inherit' },
+  { cat: 'thread', s: '.thread-dot.is-done / .thread-run-tick.is-passed (UI mark)',
+    parent: '--vscode-editor-background', fg: 'var(--vscode-charts-green)', bg: 'inherit' },
+  { cat: 'thread', s: '.thread-run-tick.is-failed / .thread-dot.is-blocked (UI mark)',
+    parent: '--vscode-editor-background', fg: 'var(--vscode-errorForeground)', bg: 'inherit' },
 
 ];
 

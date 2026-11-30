@@ -16,6 +16,7 @@ import { Relations } from './thread-relations';
 import { Evidence } from './thread-evidence';
 import { threadMarkdown } from './thread-export';
 import type { ThreadAttention } from './thread-attention';
+import type { UndoEntry } from './thread-undo';
 import html2canvas from 'html2canvas';
 
 export interface ThreadCardProps {
@@ -31,6 +32,11 @@ export interface ThreadCardProps {
   onSelect: (id: string | null) => void;
   onOpenDetail: (id: string) => void;
   onUpdate?: (id: string, updates: Partial<Artifact>) => void;
+  /** Record an edit made without onUpdate (Definition of Done ticks), so it can be undone. */
+  onRecordUndo?: (entry: UndoEntry) => void;
+  /** The latest edit that can be undone. */
+  lastUndo?: UndoEntry;
+  onUndo?: () => void;
 }
 
 const RUN_LABEL: Record<string, string> = {
@@ -84,7 +90,7 @@ function ProofTiles({ t }: { t: CardThread }) {
 }
 
 /** Acceptance criteria, tasks and Definition of Done, ticked in place. */
-function Checklists({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'artifact' | 'onUpdate'>) {
+function Checklists({ t, artifact, onUpdate, onRecordUndo }: Pick<ThreadCardProps, 't' | 'artifact' | 'onUpdate' | 'onRecordUndo'>) {
   const meta = (artifact.metadata ?? {}) as StoryMetadata;
   // Only the changed field: the card's metadata also carries computed fields (test cases, epic title) the story must not store.
   const saveMeta = (patch: Partial<StoryMetadata>) => onUpdate?.(artifact.id, { metadata: patch as Artifact['metadata'] });
@@ -97,9 +103,10 @@ function Checklists({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'arti
   // Shown ticked at once; the extension's copy replaces it when it arrives (or reverts it if the save failed).
   const [pendingDod, setPendingDod] = useState<ReadonlyMap<string, boolean>>(new Map());
   useEffect(() => setPendingDod(new Map()), [t.dod]);
-  const setDod = (key: string, checked: boolean) => {
+  const setDod = (key: string, checked: boolean, record = true) => {
     setPendingDod(prev => new Map(prev).set(key, checked));
     vscode.postMessage({ type: 'kanban:setDodConfirmed', artifactId: artifact.id, id: key, checked });
+    if (record) onRecordUndo?.({ label: `Definition of Done item of ${artifact.id}`, undo: () => setDod(key, !checked, false) });
   };
   const untested = t.criteria.filter(c => c.untested).length;
   return (
@@ -191,13 +198,44 @@ function StatusControl({ artifact, onUpdate }: Pick<ThreadCardProps, 'artifact' 
   );
 }
 
+/** The card's title; click to rename it (Enter saves, Esc cancels). */
+function Title({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'artifact' | 'onUpdate'>) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(t.card.title);
+  useEffect(() => setValue(t.card.title), [t.card.title]);
+  if (!onUpdate) return <h2 className="thread-title">{t.card.title}</h2>;
+  if (!editing) {
+    return (
+      <h2 className="thread-title">
+        <button type="button" className="thread-title-btn" title="Rename" onClick={() => setEditing(true)}>{t.card.title}</button>
+      </h2>
+    );
+  }
+  const save = () => {
+    const next = value.trim();
+    setEditing(false);
+    if (next && next !== t.card.title) onUpdate(artifact.id, { title: next });
+    else setValue(t.card.title);
+  };
+  return (
+    <input
+      className="thread-title thread-title-input" aria-label="Title" value={value} autoFocus
+      onChange={e => setValue(e.target.value)} onBlur={save}
+      onKeyDown={e => {
+        if (e.key === 'Enter') { e.preventDefault(); save(); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setValue(t.card.title); setEditing(false); }
+      }}
+    />
+  );
+}
+
 function Header({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'artifact' | 'onUpdate'>) {
   const [full, setFull] = useState(false);
   return (
     <header className="thread-head">
       <div>
         <p className="thread-kicker"><Icon name={ARTIFACT_TYPE_ICON[t.card.type] || 'story'} size={12} /> {TYPE_LABELS[t.card.type] ?? t.card.type} · {t.card.id}</p>
-        <h2 className="thread-title">{t.card.title}</h2>
+        <Title t={t} artifact={artifact} onUpdate={onUpdate} />
         {t.why && (
           <p className="thread-why">
             {full && t.whyFull ? t.whyFull : t.why}
@@ -245,7 +283,7 @@ function RunBanner({ id, status, attention, lastNote }: { id: string; status?: s
   );
 }
 
-function Path({ t, canGoBack, onBack, onSelect }: Pick<ThreadCardProps, 't' | 'canGoBack' | 'onBack' | 'onSelect'>) {
+function Path({ t, canGoBack, onBack, onSelect, lastUndo, onUndo }: Pick<ThreadCardProps, 't' | 'canGoBack' | 'onBack' | 'onSelect' | 'lastUndo' | 'onUndo'>) {
   return (
     <nav className="thread-path" aria-label="Where this card sits">
       {canGoBack && (
@@ -260,20 +298,25 @@ function Path({ t, canGoBack, onBack, onSelect }: Pick<ThreadCardProps, 't' | 'c
           <button type="button" className="thread-crumb" onClick={() => onSelect(r.id)} title={r.title}>{r.id}</button>
         </span>
       ))}
+      {lastUndo && onUndo && (
+        <button type="button" className="thread-crumb thread-undo" onClick={onUndo} title={`Undo ${lastUndo.label} (Ctrl+Z)`}>
+          Undo {lastUndo.label}
+        </button>
+      )}
     </nav>
   );
 }
 
-export function ThreadCard({ t, artifact, artifacts, agentStatus, attention, canGoBack, onBack, onSelect, onOpenDetail, onUpdate }: ThreadCardProps) {
+export function ThreadCard({ t, artifact, artifacts, agentStatus, attention, canGoBack, onBack, onSelect, onOpenDetail, onUpdate, onRecordUndo, lastUndo, onUndo }: ThreadCardProps) {
   const select = (id: string) => onSelect(id);
   return (
     <article className="thread-page" aria-label={`Thread for ${t.card.id}`}>
-      <Path t={t} canGoBack={canGoBack} onBack={onBack} onSelect={onSelect} />
+      <Path t={t} canGoBack={canGoBack} onBack={onBack} onSelect={onSelect} lastUndo={lastUndo} onUndo={onUndo} />
       <Header t={t} artifact={artifact} onUpdate={onUpdate} />
       <RunBanner id={t.card.id} status={agentStatus} attention={attention} lastNote={t.notes[0]} />
       <ProofTiles t={t} />
       <div className="thread-columns">
-        <Checklists t={t} artifact={artifact} onUpdate={onUpdate} />
+        <Checklists t={t} artifact={artifact} onUpdate={onUpdate} onRecordUndo={onRecordUndo} />
       </div>
       <div className="thread-columns">
         <Relations t={t} artifact={artifact} artifacts={artifacts} onSelect={select} onUpdate={onUpdate} />

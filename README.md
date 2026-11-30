@@ -57,7 +57,7 @@ The **Thread** tab (next to Plan and Agents) tells one card's story on a single 
 
 - **Where it sits and why:** its path from the brief, its description, and what it's made of, depends on, blocks and traces to. Click any name to follow the thread there; **Back** returns.
 - **Proof:** acceptance criteria verified, tests (failing, flaky and stale ones named, each test case with its last runs), code files and commits, UX coverage and the Definition of Done.
-- **Act in place:** change the status; tick criteria, tasks and Definition of Done items; add or remove dependencies and requirement links on stories, epics and requirements; add a story or test case; **Fix** a validation gap or **Draft test** for an untested criterion; **Start** the next step and watch the agent run live, with its questions and last note.
+- **Act in place:** change the status; tick criteria, tasks and Definition of Done items; rename the card; add or remove dependencies and requirement links on stories, epics and requirements (a dependency that would make a cycle isn't offered, and one on a later epic is flagged); **Undo** (`Ctrl`/`Cmd`+`Z`) any of these; add a story or test case; **Fix** a validation gap or **Draft test** for an untested criterion; **Start** the next step and watch the agent run live, with its questions and last note.
 - **Share:** **Copy as Markdown** for a pull request or ticket, or **Export image**.
 - **With no card selected** it shows the project: next steps, what needs attention, recent activity and epics with progress, narrowed to one epic or role if you like.
 

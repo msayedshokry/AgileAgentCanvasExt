@@ -43,7 +43,9 @@ New-Item -ItemType Directory -Force (Join-Path $userDir 'User'), $extDir | Out-N
   "extensions.ignoreRecommendations": true,
   "editor.minimap.enabled": false,
   "chat.disableAIFeatures": true,
-  "workbench.secondarySideBar.defaultVisibility": "hidden"
+  "workbench.secondarySideBar.defaultVisibility": "hidden",
+  "agileagentcanvas.codeburn.enabled": false,
+  "files.simpleDialog.enable": true
 }
 '@ | Set-Content -Encoding utf8 (Join-Path $userDir 'User\settings.json')
 

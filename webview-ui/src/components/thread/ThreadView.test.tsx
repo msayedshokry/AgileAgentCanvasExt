@@ -311,3 +311,41 @@ describe('ThreadView — sharing, waiting and filtering', () => {
     expect(screen.queryByRole('button', { name: 'Start fix for S-2' })).toBeNull();
   });
 });
+
+describe('ThreadView — undo, rename and safe links', () => {
+  it('undoes a status change with the Undo button and with Ctrl+Z', () => {
+    const onUpdate = vi.fn();
+    render(<Live onUpdate={onUpdate} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'in-review' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Undo status of S-2' }));
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { status: 'in-progress' });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'done' } });
+    fireEvent.keyDown(document.querySelector('.thread-view')!, { key: 'z', ctrlKey: true });
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { status: 'in-progress' });
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+  });
+
+  it('undoes a Definition of Done tick', () => {
+    render(<Live />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Code reviewed/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo Definition of Done item of S-2' }));
+    expect(postMessage).toHaveBeenLastCalledWith({ type: 'kanban:setDodConfirmed', artifactId: 'S-2', id: 'DOD-1', checked: false });
+  });
+
+  it('renames the card from its title', () => {
+    const onUpdate = vi.fn();
+    render(<Live onUpdate={onUpdate} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Title S-2' }));
+    const input = screen.getByRole('textbox', { name: 'Title' });
+    fireEvent.change(input, { target: { value: 'Drag between columns' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { title: 'Drag between columns' });
+  });
+
+  it('will not offer a dependency that makes a cycle', () => {
+    render(<Live start="S-1" />);
+    const picker = screen.getByRole('combobox', { name: 'Add a story it depends on' });
+    const option = within(picker).getByRole('option', { name: /S-2 — Title S-2 \(would make a cycle\)/ }) as HTMLOptionElement;
+    expect(option.disabled).toBe(true);
+  });
+});

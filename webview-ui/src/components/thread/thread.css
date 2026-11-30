@@ -548,3 +548,42 @@ button.thread-tile:hover {
   color: var(--vscode-dropdown-foreground, var(--ink));
   font: inherit;
 }
+
+/* Inline title rename and undo */
+.thread-title-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+.thread-title-btn:hover { text-decoration: underline dotted var(--ink-3); text-underline-offset: 6px; }
+.thread-title-input {
+  width: 100%;
+  padding: 0 4px;
+  margin-left: -4px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--vscode-input-background, transparent);
+  color: var(--ink);
+}
+.thread-undo { margin-left: auto; color: var(--ink); font-family: var(--font-ui); }
+
+/* Light themes: VS Code's warning yellow (#BF8803) and error red (#E51400)
+   fall under 4.5:1 for text on white; use darker amber / red there.
+   Checked by scripts/a11y-surface-sweep.mjs (cat 'thread'). */
+@media (prefers-color-scheme: light) {
+  .thread-issue, .thread-kicker-note, .thread-badge.is-warn, .thread-run.is-needs-you .thread-run-label { color: #92400e; }
+  .thread-gap-note.is-error, .thread-issue.is-error, .thread-tile.is-danger .thread-tile-value,
+  .thread-tile.is-danger .thread-tile-label, .thread-status.is-blocked, .thread-run.is-failed { color: #b91c1c; }
+}
+body.vscode-light .thread-issue, body.vscode-light .thread-kicker-note, body.vscode-light .thread-badge.is-warn,
+body.vscode-high-contrast-light .thread-issue, body.vscode-high-contrast-light .thread-kicker-note,
+body.vscode-high-contrast-light .thread-badge.is-warn { color: #92400e; }
+body.vscode-light .thread-gap-note.is-error, body.vscode-light .thread-issue.is-error,
+body.vscode-light .thread-tile.is-danger .thread-tile-value, body.vscode-light .thread-tile.is-danger .thread-tile-label,
+body.vscode-light .thread-status.is-blocked, body.vscode-light .thread-run.is-failed,
+body.vscode-high-contrast-light .thread-gap-note.is-error, body.vscode-high-contrast-light .thread-issue.is-error,
+body.vscode-high-contrast-light .thread-status.is-blocked { color: #b91c1c; }

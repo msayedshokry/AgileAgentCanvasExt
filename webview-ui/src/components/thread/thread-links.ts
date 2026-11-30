@@ -19,7 +19,11 @@ export interface LinkEditor {
   addLabel: string;
   /** The updates that make the field equal `next`. */
   save: (next: string[]) => LinkUpdate[];
+  /** A warning for a candidate; `blocked` ones can't be added. */
+  noteFor?: (candidate: Artifact) => CandidateNote | undefined;
 }
+
+export interface CandidateNote { text: string; blocked?: boolean }
 
 export interface LinkEditors { dependsOn?: LinkEditor; tracesTo?: LinkEditor; tracedBy?: LinkEditor }
 
@@ -29,6 +33,38 @@ const REQUIREMENT_TYPES: ReadonlySet<Artifact['type']> = new Set(['requirement',
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const meta = (a: Artifact): Record<string, unknown> => (a.metadata ?? {}) as Record<string, unknown>;
 const patch = (id: string, fields: Record<string, unknown>): LinkUpdate => ({ id, updates: { metadata: fields as Artifact['metadata'] } });
+
+/** `from` depends on `target`, directly or through other cards (card dependencies). */
+export function dependsOn(all: readonly Artifact[], from: string, target: string): boolean {
+  const byId = new Map(all.map(a => [a.id, a]));
+  const seen = new Set<string>();
+  const stack = [from];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (id === target) return true;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    stack.push(...(byId.get(id)?.dependencies ?? []));
+  }
+  return false;
+}
+
+/** Position of each epic in the plan (card order). */
+function epicOrder(all: readonly Artifact[]): Map<string, number> {
+  return new Map(all.filter(a => a.type === 'epic').map((e, i) => [e.id, i]));
+}
+
+/** Cycle (blocked) or a later epic (a warning), for a dependency `card` → `candidate`. */
+function dependencyNote(card: Artifact, all: readonly Artifact[], epicOf: (a: Artifact) => string | undefined) {
+  const order = epicOrder(all);
+  return (candidate: Artifact): CandidateNote | undefined => {
+    if (dependsOn(all, candidate.id, card.id)) return { text: 'would make a cycle', blocked: true };
+    const mine = order.get(epicOf(card) ?? '');
+    const theirs = order.get(epicOf(candidate) ?? '');
+    if (mine !== undefined && theirs !== undefined && theirs > mine) return { text: 'in a later epic' };
+    return undefined;
+  };
+}
 
 function storyBlockedBy(a: Artifact): string[] {
   const deps = meta(a).dependencies as { blockedBy?: unknown } | undefined;
@@ -57,6 +93,7 @@ function storyEditors(card: Artifact, all: Artifact[]): LinkEditors {
       ids: storyBlockedBy(card), addLabel: 'Add a story it depends on',
       candidates: all.filter(a => a.type === 'story' && a.id !== card.id),
       save: next => [patch(card.id, { dependencies: { ...deps, blockedBy: blockedByEntries(card, all, next) } })],
+      noteFor: dependencyNote(card, all, a => a.parentId),
     },
     tracesTo: {
       ids: strings(meta(card).requirementRefs), addLabel: 'Add a requirement it implements',
@@ -66,17 +103,33 @@ function storyEditors(card: Artifact, all: Artifact[]): LinkEditors {
   };
 }
 
+/** Which epic field holds a requirement of each type. */
+const EPIC_FIELD: Partial<Record<Artifact['type'], string>> = {
+  requirement: 'functionalRequirements', nfr: 'nonFunctionalRequirements', 'additional-req': 'additionalRequirements',
+};
+const EPIC_FIELDS = ['functionalRequirements', 'nonFunctionalRequirements', 'additionalRequirements'];
+
 function epicEditors(card: Artifact, all: Artifact[]): LinkEditors {
+  const typeOf = new Map(all.map(a => [a.id, a.type]));
+  const current = Object.fromEntries(EPIC_FIELDS.map(f => [f, strings(meta(card)[f])]));
   return {
     dependsOn: {
       ids: strings(meta(card).dependencies), addLabel: 'Add an epic it depends on',
       candidates: all.filter(a => a.type === 'epic' && a.id !== card.id),
       save: next => [patch(card.id, { dependencies: next })],
+      noteFor: dependencyNote(card, all, a => a.id),
     },
     tracesTo: {
-      ids: strings(meta(card).functionalRequirements), addLabel: 'Add a requirement it delivers',
-      candidates: all.filter(a => a.type === 'requirement'),
-      save: next => [patch(card.id, { functionalRequirements: next })],
+      ids: EPIC_FIELDS.flatMap(f => current[f]), addLabel: 'Add a requirement it delivers',
+      candidates: all.filter(a => REQUIREMENT_TYPES.has(a.type)),
+      save: next => {
+        // Each id goes to its type's field; an unknown id stays in the field it was in.
+        const fieldOf = (id: string) => EPIC_FIELD[typeOf.get(id) as Artifact['type']]
+          ?? EPIC_FIELDS.find(f => current[f].includes(id)) ?? 'functionalRequirements';
+        const fields = Object.fromEntries(EPIC_FIELDS.map(f => [f, next.filter(id => fieldOf(id) === f)]));
+        const changed = Object.fromEntries(EPIC_FIELDS.filter(f => fields[f].join() !== current[f].join()).map(f => [f, fields[f]]));
+        return Object.keys(changed).length ? [patch(card.id, changed)] : [];
+      },
     },
   };
 }

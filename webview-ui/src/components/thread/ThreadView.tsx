@@ -18,6 +18,7 @@ import { ThreadCard } from './ThreadCard';
 import { ThreadHome } from './ThreadHome';
 import type { ThreadAttention } from './thread-attention';
 import { act } from './thread-parts';
+import { editLabel, inverseOf, MAX_UNDO, type UndoEntry } from './thread-undo';
 import { vscode } from '../../vscodeApi';
 import './thread.css';
 
@@ -89,12 +90,36 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
   const artifact = thread ? artifacts.find(a => a.id === thread.card.id) : undefined;
   const { canGoBack, back } = useHistory(selectedId, onSelect);
   const root = useRef<HTMLDivElement>(null);
+  // Undo for edits made here (newest last). Undoing an edit is not itself recorded.
+  const [undos, setUndos] = useState<UndoEntry[]>([]);
+  const recordUndo = (entry: UndoEntry) => setUndos(u => [...u, entry].slice(-MAX_UNDO));
+  const edit = onUpdate && ((id: string, updates: Partial<Artifact>) => {
+    const card = artifacts.find(a => a.id === id);
+    if (card) {
+      const inverse = inverseOf(card, updates);
+      recordUndo({ label: editLabel(card, updates), undo: () => onUpdate(id, inverse) });
+    }
+    onUpdate(id, updates);
+  });
+  const undo = () => {
+    const last = undos[undos.length - 1];
+    if (!last) return;
+    setUndos(u => u.slice(0, -1));
+    last.undo();
+  };
   // Take keyboard focus when the view opens, so ↑/↓, S and O work at once.
   useEffect(() => { root.current?.focus({ preventScroll: true }); }, []);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const tag = (e.target as HTMLElement).tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey) return;
+    const field = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    if (!field && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && undos.length) {
+      e.preventDefault();
+      e.stopPropagation();
+      undo();
+      return;
+    }
+    if (field || e.ctrlKey || e.metaKey) return;
     const handled = (() => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { moveFocus(root.current!, e.key === 'ArrowDown' ? 1 : -1); return true; }
       if (e.key === 'Backspace' || (e.altKey && e.key === 'ArrowLeft')) { back(); return canGoBack; }
@@ -112,11 +137,12 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
     <div className="thread-view" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       {thread && artifact
         ? <ThreadCard t={thread} artifact={artifact} artifacts={artifacts} agentStatus={agentStatuses?.get(thread.card.id)} attention={attention?.get(thread.card.id)}
-            canGoBack={canGoBack} onBack={back} onSelect={onSelect} onOpenDetail={onOpenDetail} onUpdate={onUpdate} />
+            canGoBack={canGoBack} onBack={back} onSelect={onSelect} onOpenDetail={onOpenDetail} onUpdate={edit}
+            onRecordUndo={recordUndo} lastUndo={undos[undos.length - 1]} onUndo={undo} />
         : home && <ThreadHome h={home} onSelect={id => onSelect(id)} artifacts={artifacts} agentStatuses={agentStatuses}
             filter={filter} onFilter={setFilter} />}
       <p className="thread-keys" aria-hidden="true">
-        <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>⌫</kbd> back · <kbd>S</kbd> start · <kbd>O</kbd> open card · <kbd>Esc</kbd> project · <kbd>/</kbd> find a card
+        <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>⌫</kbd> back · <kbd>S</kbd> start · <kbd>O</kbd> open card · <kbd>Esc</kbd> project · <kbd>/</kbd> find a card · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo
       </p>
     </div>
   );

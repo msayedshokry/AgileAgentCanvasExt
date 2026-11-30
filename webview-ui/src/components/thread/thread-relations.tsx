@@ -22,9 +22,11 @@ interface EditableListProps {
   addLabel: string;
   onSelect: (id: string) => void;
   onChange?: (next: string[]) => void;
+  /** A warning per candidate (cycle, later epic). */
+  noteFor?: LinkEditor['noteFor'];
 }
 
-export function EditableRefList({ title, refs, removable, candidates, addLabel, onSelect, onChange }: EditableListProps) {
+export function EditableRefList({ title, refs, removable, candidates, addLabel, onSelect, onChange, noteFor }: EditableListProps) {
   const shown = new Set(refs.map(r => r.id));
   const options = candidates.filter(c => !shown.has(c.id));
   if (refs.length === 0 && (!onChange || options.length === 0)) return null;
@@ -49,7 +51,10 @@ export function EditableRefList({ title, refs, removable, candidates, addLabel, 
           <span className="sr-only">{addLabel}</span>
           <select value="" onChange={e => e.target.value && onChange([...removable, e.target.value])}>
             <option value="">+ {addLabel}…</option>
-            {options.map(c => <option key={c.id} value={c.id}>{c.id} — {c.title}</option>)}
+            {options.map(c => {
+              const note = noteFor?.(c);
+              return <option key={c.id} value={c.id} disabled={note?.blocked}>{c.id} — {c.title}{note ? ` (${note.text})` : ''}</option>;
+            })}
           </select>
         </label>
       )}
@@ -73,7 +78,7 @@ export function Relations({ t, artifact, artifacts, onSelect, onUpdate }: {
   const apply = (editor?: LinkEditor) => editor && ((next: string[]) => editor.save(next).forEach(u => onUpdate!(u.id, u.updates)));
   const list = (title: string, refs: ThreadRef[], editor?: LinkEditor) => (
     <EditableRefList title={title} refs={refs} removable={editor?.ids ?? []} candidates={editor?.candidates ?? []}
-      addLabel={editor?.addLabel ?? ''} onSelect={onSelect} onChange={apply(editor)} />
+      addLabel={editor?.addLabel ?? ''} onSelect={onSelect} onChange={apply(editor)} noteFor={editor?.noteFor} />
   );
   const child = CHILD_OF[artifact.type];
   return (
