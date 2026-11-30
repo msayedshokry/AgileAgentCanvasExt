@@ -245,3 +245,30 @@ describe('UX journeys and wireframes', () => {
       .toEqual(['ux WF-1 relatedRequirements points to FR-404, which does not exist']);
   });
 });
+
+describe('acceptance criteria coverage', () => {
+  const withCriteria = (tests: Loose[], status = 'in-progress') => project({
+    story: { status, acceptanceCriteria: [{ id: 'AC-1.1.1' }, { id: 'AC-1.1.2' }, { given: 'no id' }] },
+    tests,
+  });
+
+  it('accepts acceptance criterion ids in relatedRequirements (not a broken reference)', () => {
+    const state = withCriteria([{ id: 'TC-1', title: 'T', status: 'passed', relatedRequirements: ['FR-1', 'AC-1.1.1'] }]);
+    expect(ruleIds(state).filter(r => r.includes('dangling'))).toEqual([]);
+    const index = buildProjectIndex(state);
+    expect(traceElement(index, 'TC-1')!.map(r => r.id)).toContain('S-1.1');
+  });
+
+  it('names each uncovered criterion of a committed story once the project links tests to criteria', () => {
+    const state = withCriteria([{ id: 'TC-1', title: 'T', status: 'passed', relatedRequirements: ['FR-1', 'AC-1.1.1'] }]);
+    expect(validateProject(state, {}).findings.filter(f => f.ruleId === 'untested-acceptance-criterion').map(f => f.message))
+      .toEqual(['Acceptance criterion AC-1.1.2 is not covered by any test case']);
+  });
+
+  it('stays quiet for draft stories, and for projects that do not link tests to criteria yet', () => {
+    expect(ruleIds(withCriteria([{ id: 'TC-1', title: 'T', status: 'passed', relatedRequirements: ['AC-1.1.1', 'FR-1'] }], 'draft'))
+      .filter(r => r.includes('untested-acceptance'))).toEqual([]);
+    expect(ruleIds(withCriteria([{ id: 'TC-1', title: 'T', status: 'passed', relatedRequirements: ['FR-1'] }]))
+      .filter(r => r.includes('untested-acceptance'))).toEqual([]);
+  });
+});

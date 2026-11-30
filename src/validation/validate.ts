@@ -7,7 +7,7 @@
 
 import type { BmadArtifacts } from '../types';
 import { COMMITTED_STATUSES, DONE_STATUSES, EPIC_NOT_READY_STATUSES, STARTED_STATUSES } from '../harness/relational-guards';
-import { blockerIds, buildProjectIndex, epicRequirementIds, looksLikeId, storyFiles, stringList } from './project-index';
+import { acceptanceCriterionIds, blockerIds, buildProjectIndex, epicRequirementIds, looksLikeId, storyFiles, stringList } from './project-index';
 import type { ProjectIndex } from './project-index';
 import { failingTestCases, nfrsWithoutDecision, unimplementedRequirements, unprovenRequirements, unverifiedRequirements } from './queries';
 import { getValidationConfig, workspaceRelative } from './config';
@@ -48,8 +48,9 @@ const danglingReferences: Rule = (index) => {
     }
   }
   for (const tc of index.testCases.values()) {
+    // relatedRequirements may also name acceptance criteria (the test-cases schema says so).
     for (const id of stringList(tc.relatedRequirements)) {
-      if (!index.requirements.has(id)) dangling(tc.id, 'test-case', 'relatedRequirements', id);
+      if (!index.requirements.has(id) && !index.acceptanceCriteria.has(id)) dangling(tc.id, 'test-case', 'relatedRequirements', id);
     }
     if (typeof tc.storyId === 'string' && !index.resolveStoryId(tc.storyId)) dangling(tc.id, 'test-case', 'storyId', tc.storyId);
     if (typeof tc.epicId === 'string' && !index.resolveEpicId(tc.epicId)) dangling(tc.id, 'test-case', 'epicId', tc.epicId);
@@ -196,6 +197,35 @@ const nfrWithoutDecision: Rule = (index) =>
     hint: `Add ${r.id} to the relatedRequirements of the architecture decision that addresses it, or record a new decision.`,
   }));
 
+/**
+ * Acceptance criteria (with an id) of a committed story that no test case
+ * names in relatedRequirements. Draft and backlog stories are left out: their
+ * criteria still change. Only once the project links tests to criteria at
+ * all (any test case names one): before that every criterion would be
+ * flagged at once, which says nothing about where the gaps are.
+ */
+const untestedAcceptanceCriteria: Rule = (index) => {
+  const covered = new Set<string>();
+  for (const tc of index.testCases.values()) {
+    for (const id of stringList(tc.relatedRequirements)) if (index.acceptanceCriteria.has(id)) covered.add(id);
+  }
+  if (covered.size === 0) return [];
+  const findings: ValidationFinding[] = [];
+  for (const [storyId, { story }] of index.stories) {
+    if (!COMMITTED_STATUSES.has(String(story.status ?? ''))) continue;
+    for (const acId of acceptanceCriterionIds(story)) {
+      if (covered.has(acId) || index.acceptanceCriteria.get(acId) !== storyId) continue;
+      findings.push({
+        ruleId: 'untested-acceptance-criterion', severity: 'warning', artifactId: storyId, artifactType: 'story',
+        message: `Acceptance criterion ${acId} is not covered by any test case`,
+        hint: `Write a test case for ${acId} and put "${acId}" in its relatedRequirements (with the requirement it verifies).`,
+        ref: { field: 'acceptanceCriteria', target: acId },
+      });
+    }
+  }
+  return findings;
+};
+
 interface RuleDefinition {
   id: ValidationRuleId;
   /** Severity unless the project configures another (`off` = not reported). */
@@ -220,6 +250,7 @@ const RULES: readonly RuleDefinition[] = [
   // Off by default: architecture files written before decisions linked to
   // requirements would flag every NFR.
   { id: 'nfr-without-decision', defaultSetting: 'off', check: nfrWithoutDecision },
+  { id: 'untested-acceptance-criterion', defaultSetting: 'warning', check: untestedAcceptanceCriteria },
 ];
 
 export const RULE_IDS: readonly ValidationRuleId[] = RULES.map(r => r.id);
