@@ -123,6 +123,12 @@ function confirmPlan(f: ValidationFinding, ctx: FixContext): FixPlan | null {
 /** The fix for a finding, or null when there is no safe automatic one. */
 export function planFix(f: ValidationFinding, ctx: FixContext): FixPlan | null {
   if (f.ruleId === 'suspect-link' && f.ref) return confirmPlan(f, ctx);
+  if (f.ruleId === 'flaky-test-case' && ctx.artifact(f.artifactId)) {
+    return { title: `Quarantine ${f.artifactId} until it is fixed`, storeType: 'test-case', storeId: f.artifactId, update: storeUpdate('test-case', { quarantined: true }) };
+  }
+  if (f.ruleId === 'quarantined-test-case' && ctx.artifact(f.artifactId)) {
+    return { title: `Take ${f.artifactId} out of quarantine`, storeType: 'test-case', storeId: f.artifactId, update: storeUpdate('test-case', { quarantined: false }) };
+  }
   if (f.ruleId === 'dangling-reference' && f.ref) return danglingPlan(f, ctx);
   if (f.ruleId === 'missing-code-file' && f.ref) return missingFilePlan(f, ctx);
   if (f.ruleId === 'status-order' && f.suggestedStatus) {

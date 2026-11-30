@@ -87,6 +87,10 @@
                 "items": { "type": "string" },
                 "description": "Source files of the automated tests that run this test case, from imported reports."
               },
+              "quarantined": {
+                "type": "boolean",
+                "description": "Set aside as unreliable (flaky): its results count neither as proof nor as a failure until it is fixed and released."
+              },
               "verifiedAgainst": {
                 "type": "object",
                 "description": "Requirement ids and story/criterion keys this test case last passed against, each with a hash of their text then. When the text changes, validation reports a suspect link.",
