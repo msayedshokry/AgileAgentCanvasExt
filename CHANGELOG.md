@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Feature: Traces you can act on
+
+- **On cards:** suspect, quarantine, sign-off and line-coverage chips; Sign off and Confirm buttons on the card page.
+- **Record Test Run** for manual tests, with who, note and evidence.
+- **Baselines:** Create Baseline, Compare with Baseline, `aac baseline`.
+- **Asks before** an edit outdates a sign-off or makes checks suspect.
+- **Daily coverage snapshots** and a trend chart.
+- **Link to Jira Issue** and **Pull Jira Status**.
+- **Audit trail** lists field changes per commit.
+- **Line coverage** per story from lcov; `uncovered-story-code` rule.
+
 ### Fixed: graphify code communities and lookups
 
 The canvas Codebase lane, the community summary given to chat and the community pages were always empty: graphify 0.9 stores each node's community and name on the node itself, and its file as `source_file`, which the extension did not read. Communities now load from that, still from the older layout, and in half a second on a 39,000-node graph. Graph queries, paths and explanations now show the candidates for an ambiguous name and say when nothing matches, instead of "failed". Checked against graphify 0.9.121 to 0.9.124.
