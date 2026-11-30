@@ -5,8 +5,10 @@
 
 .DESCRIPTION
   Windows only (user32 + System.Drawing). Finds the window by a substring of
-  its title with EnumWindows; Get-Process MainWindowTitle flickers empty for
-  VS Code, so it is not used. Click coordinates are relative to the window's
+  its title with EnumWindows, among the VS Code processes started with this
+  checkout's profile (setup-vscode.ps1, readme-root.ps1): another checkout's
+  test window has the same title and is never driven. Get-Process
+  MainWindowTitle flickers empty for VS Code, so it is not used. Click coordinates are relative to the window's
   top-left corner, in physical pixels. Capture grabs the window from the
   screen, so keep the window unobstructed and don't type while it runs.
 
@@ -22,6 +24,8 @@ param(
   [string]$Action,
   [string]$Arg = '',
   [string]$Title = 'taskflow-pro',
+  # The profile folder setup-vscode.ps1 used; default: this checkout's.
+  [string]$Root = '',
   [string]$Out = '',
   [int]$X = 0, [int]$Y = 0, [int]$W = 0, [int]$H = 0
 )
@@ -53,10 +57,13 @@ public static class AacWin {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int s);
-  public static IntPtr Find(string needle) {
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  public static IntPtr Find(string needle, uint[] pids) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h)) return true;
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (Array.IndexOf(pids, pid) < 0) return true;
       var t = new StringBuilder(512); GetWindowText(h, t, 512);
       var s = t.ToString();
       if (s.Contains(needle) && s.Contains("Visual Studio Code")) { found = h; return false; }
@@ -68,12 +75,19 @@ public static class AacWin {
 '@
 
 [AacWin]::SetProcessDPIAware() | Out-Null
+. (Join-Path $PSScriptRoot 'readme-root.ps1')
+if (-not $Root) { $Root = Get-ReadmeRoot (Join-Path $PSScriptRoot '..\..') }
+$profileDir = (Join-Path $Root 'vsc-user').ToLowerInvariant()
 $h = [IntPtr]::Zero
 for ($i = 0; $i -lt 20 -and $h -eq [IntPtr]::Zero; $i++) {
-  $h = [AacWin]::Find($Title)
+  # Only VS Code started with this checkout's profile: another session's window has the same title.
+  $pids = [uint32[]]@(Get-CimInstance Win32_Process -Filter "Name='Code.exe'" |
+    Where-Object { $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains($profileDir) } |
+    ForEach-Object { [uint32]$_.ProcessId })
+  if ($pids.Count -gt 0) { $h = [AacWin]::Find($Title, $pids) }
   if ($h -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 300 }
 }
-if ($h -eq [IntPtr]::Zero) { throw "No VS Code window with '$Title' in its title" }
+if ($h -eq [IntPtr]::Zero) { throw "No VS Code window with '$Title' in its title using the profile in $Root (run setup-vscode.ps1 from this checkout first)" }
 
 [AacWin]::ShowWindow($h, 9) | Out-Null
 [AacWin]::SetForegroundWindow($h) | Out-Null

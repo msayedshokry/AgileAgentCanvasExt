@@ -4,8 +4,13 @@
  *
  * Lints CHANGELOG.md against the project's tone-and-length style:
  *   - duplicate H3 headings
- *   - H2 sections (one per version) over --max-words (default 8000;
-     raise via --max-words if a section legitimately exceeds)
+ *   - released H2 sections (one per version) over --max-words (default 8000;
+ *     raise via --max-words if a section legitimately exceeds)
+ *   - in "## Unreleased", any single entry (bullet or paragraph) over
+ *     --max-entry-words (default 120). Unreleased has no section total:
+ *     several sessions add entries at once, and a shared total let one
+ *     session's addition fail the other's CI. Each entry stays short and
+ *     detail goes to docs/changelog/unreleased.md.
  *   - internal-jargon lead-ins:
  *       **path/to/file.ts**  or  **methodName()**     (bold form)
  *       `path/to/file.ts`    or  `methodName()`       (code-span form)
@@ -18,6 +23,7 @@
  *   node scripts/lint-changelog.mjs                          # lint CHANGELOG.md
  *   node scripts/lint-changelog.mjs path/to/other.md         # lint a specific file
  *   node scripts/lint-changelog.mjs --max-words 1500         # example override
+ *   node scripts/lint-changelog.mjs --max-entry-words 80     # stricter Unreleased entries
  *   node scripts/lint-changelog.mjs --soft                   # warn, do not fail
  */
 
@@ -26,12 +32,15 @@ import { readFileSync } from 'node:fs';
 const argv = process.argv.slice(2);
 const soft = argv.includes('--soft');
 const maxWordsIdx = argv.indexOf('--max-words');
-// 8000 default accommodates heavy Phase accumulation in the Unreleased section while still
-    // catching runaway infinite leakage. Raise via --max-words for transient spikes.
-    const maxWords = maxWordsIdx > -1 ? Number(argv[maxWordsIdx + 1]) : 8000;
+// Released sections: 8000 words catches runaway leakage. Raise via --max-words for spikes.
+const maxWords = maxWordsIdx > -1 ? Number(argv[maxWordsIdx + 1]) : 8000;
+const maxEntryIdx = argv.indexOf('--max-entry-words');
+// Unreleased: each entry on its own (see the header comment).
+const maxEntryWords = maxEntryIdx > -1 ? Number(argv[maxEntryIdx + 1]) : 120;
 const file = argv.find((a, i) => {
   if (a.startsWith('--')) return false;
   if (maxWordsIdx > -1 && i === maxWordsIdx + 1) return false;
+  if (maxEntryIdx > -1 && i === maxEntryIdx + 1) return false;
   return true;
 }) || 'CHANGELOG.md';
 
@@ -51,7 +60,7 @@ const fail = (rule, msg) => { violations++; console.error(`  [${rule}] ${msg}`);
 const warn = (rule, msg) => { warnings++;  console.error(`  [${rule}] ${msg}`); };
 const report = (rule, msg) => (soft ? warn : fail)(rule, msg);
 
-console.log(`Linting ${file} (max-words=${maxWords}, ${soft ? 'soft' : 'strict'} mode)`);
+console.log(`Linting ${file} (max-words=${maxWords} per release, max-entry-words=${maxEntryWords} in Unreleased, ${soft ? 'soft' : 'strict'} mode)`);
 
 // 1) Duplicate H3 headings
 {
@@ -70,13 +79,14 @@ console.log(`Linting ${file} (max-words=${maxWords}, ${soft ? 'soft' : 'strict'}
   }
 }
 
-// 2) Word cap per ## section
+// 2) Word cap per released ## section; per entry in Unreleased
 {
   let current = null;
   let startLine = 0;
   let words = 0;
+  const isUnreleased = () => /^unreleased\b/i.test(current ?? '');
   const close = () => {
-    if (!current) return;
+    if (!current || isUnreleased()) return;
     if (words > maxWords) {
       report('word-cap',
         `${current} (starts line ${startLine}): ${words} words exceeds cap of ${maxWords}`);
@@ -91,7 +101,13 @@ console.log(`Linting ${file} (max-words=${maxWords}, ${soft ? 'soft' : 'strict'}
       words = 0;
       continue;
     }
-    if (current) words += (lines[i].match(/\S+/g) || []).length;
+    if (!current) continue;
+    const lineWords = (lines[i].match(/\S+/g) || []).length;
+    words += lineWords;
+    if (isUnreleased() && lineWords > maxEntryWords && !/^\s*#/.test(lines[i])) {
+      report('entry-cap',
+        `line ${i + 1}: ${lineWords} words in one Unreleased entry exceeds ${maxEntryWords}; keep it short and put the detail in docs/changelog/unreleased.md`);
+    }
   }
   close();
 }

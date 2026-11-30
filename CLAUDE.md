@@ -123,6 +123,12 @@ The extension keeps no API keys (Multica-style). Board agents and one-answer fea
 
 If you can't retake screenshots in your environment (no Windows desktop), say which images are now stale in your final report instead of leaving them silently wrong. README-only changes need no CHANGELOG entry.
 
+Screenshot runs from different checkouts don't collide: each checkout (worktree) gets its own profile, sample project and window under `%TEMP%\aac-readme\<id>`, and `vscode-shot.ps1` only drives the window started with its own checkout's profile.
+
+## Changelog
+
+Add one short entry per user-visible change under `## Unreleased` in `CHANGELOG.md`: at most 120 words each (`npm run lint:changelog` checks every entry). Put longer explanation in `docs/changelog/unreleased.md`. Unreleased has no total word cap, so entries from parallel sessions never fail each other's CI; the 8,000-word cap applies to each released version, so condense when you cut a release.
+
 ## Copilot Instructions
 
 This workspace uses BMAD methodology. The `.github/copilot-instructions.md` is automatically injected into Copilot Chat sessions. Before answering architecture or codebase questions, read `graphify-out/GRAPH_REPORT.md` if it exists. Use `/graphify` in Copilot Chat to build or update the knowledge graph.

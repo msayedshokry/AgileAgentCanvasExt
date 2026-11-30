@@ -15,10 +15,13 @@
 #>
 param(
   [Parameter(Mandatory)][string]$Vsix,
-  [string]$Root = (Join-Path $env:TEMP 'aac-readme')
+  # Default: %TEMP%\aac-readme\<id>, one per checkout (see readme-root.ps1).
+  [string]$Root = ''
 )
 $ErrorActionPreference = 'Stop'
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
+. (Join-Path $PSScriptRoot 'readme-root.ps1')
+if (-not $Root) { $Root = Get-ReadmeRoot $repo }
 $userDir = Join-Path $Root 'vsc-user'
 $extDir = Join-Path $Root 'vsc-ext'
 $workspace = Join-Path $Root 'taskflow-pro'
@@ -57,4 +60,4 @@ Get-ChildItem $sample -Recurse -Filter *.json | ForEach-Object {
 }
 
 Start-Process code -ArgumentList @('--new-window', '--user-data-dir', $userDir, '--extensions-dir', $extDir, $workspace)
-"Opened VS Code on $workspace. Drive it with vscode-shot.ps1 -Title taskflow-pro."
+"Opened VS Code on $workspace (profile in $Root). Drive it with vscode-shot.ps1 from this checkout."

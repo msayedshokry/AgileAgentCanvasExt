@@ -65,7 +65,7 @@ Screenshots come from the real extension, built from the branch you are changing
    - **Agent picker:** click the agent chip, then **All agents**, shoot.
    - **Card page:** close the picker and open S-1.2. It needs a run first: put `"agileagentcanvas.agents.harness": "claude"`, `"agileagentcanvas.agents.isolation": "none"` and `"agileagentcanvas.kanban.autoAdvance": false` in the workspace's `.vscode/settings.json`, send the agent a small task in the card's message box (for example: add `src/board/columns.js` exporting the five columns, with a test), wait for the verdict, close the panel and shoot. Crop above the first step row that shows a file path: paths and the agent's notes can name your user folder or your tools.
 5. Look at every image before committing: no tooltips, no notifications, no sign-in prompts or error banners, nothing personal.
-6. Close the test window. Its files stay in `%TEMP%\aac-readme`.
+6. Close the test window. Its files stay in `%TEMP%\aac-readme\<id>`, which setup-vscode.ps1 prints. Each checkout (each worktree) gets its own folder and window, so two sessions taking screenshots at once neither wipe nor drive each other's window.
 
 ## Text
 
