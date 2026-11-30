@@ -68,9 +68,8 @@ describe('saving confirmations', () => {
   });
 
   it("doesn't count an agent's tick on a person-only item, but counts the user's", () => {
-    const story = (by: string) => ({ ...project('done', ['DOD-1', 'DOD-3']) });
     const withBy = (by: string) => {
-      const s = story(by) as unknown as { epics: Array<{ stories: Array<Record<string, unknown>> }> };
+      const s = project('done', ['DOD-1', 'DOD-3']) as unknown as { epics: Array<{ stories: Array<Record<string, unknown>> }> };
       s.epics[0].stories[0].dodConfirmedBy = { 'DOD-1': 'agent:Dev', 'DOD-3': by };
       return s as unknown as BmadArtifacts;
     };
