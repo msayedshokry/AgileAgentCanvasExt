@@ -90,6 +90,30 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Implement rows start a board run instead of a chat. */
+export function isBoardRun(row: Readonly<NextUpRow>): boolean {
+  return row.gap === 'implement' && row.kind === 'story';
+}
+
+/** Start a story's board run (worktree, agent, verdict, review), like Run again on its card. */
+async function startOnBoard(store: ArtifactStore, storyId: string): Promise<void> {
+  const found = store.findArtifactById(storyId);
+  if (!found) {
+    void vscode.window.showWarningMessage(`${storyId} is not in the project any more.`);
+    return;
+  }
+  // Loaded on use, like the chat launch: the board's run machinery is large.
+  const { kanbanOrchestrator } = await import('../workflow/kanban-orchestrator.js');
+  if (!kanbanOrchestrator) {
+    void vscode.window.showWarningMessage('The board is still starting; try again in a moment.');
+    return;
+  }
+  await vscode.commands.executeCommand('agileagentcanvas.openStoryOnBoard', storyId);
+  kanbanOrchestrator.runAutonomous(found.artifact, {}).catch((err: unknown) => {
+    void vscode.window.showErrorMessage(`Could not start ${storyId} on the board: ${errMsg(err)}`);
+  });
+}
+
 /** The row behind a tree item a menu command was run on. */
 function rowOf(node: unknown): NextUpRow | null {
   const n = node as Partial<Node> | undefined;
@@ -145,6 +169,11 @@ export function registerNextUpView(context: vscode.ExtensionContext, store: Arti
       const phrase = row ? startPhrase(row) : null;
       if (!row?.skill || !phrase) {
         if (row) void vscode.window.showWarningMessage(`Can't start "${row.id}" automatically: it is not a plain id.`);
+        return;
+      }
+      // A story ready to implement runs on the board, with the agent picked there.
+      if (isBoardRun(row)) {
+        await startOnBoard(store, row.id);
         return;
       }
       const skillPath = resolveBundledSkillPath(context.extensionPath, row.skill);
