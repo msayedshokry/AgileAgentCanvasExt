@@ -136,6 +136,19 @@ describe('runCli', () => {
     expect(await runCli(['trace', 'NOPE', '--folder', 'p'], capture().io, loader(state))).toBe(1);
   });
 
+  it('matrix prints Markdown by default, CSV or JSON on request, and exits 2 on a bad format', async () => {
+    const md = capture();
+    expect(await runCli(['matrix', '--folder', 'p'], md.io, loader(state))).toBe(0);
+    expect(md.out.join('')).toContain('# Traceability matrix');
+    const csv = capture();
+    await runCli(['matrix', '--folder', 'p', '--format', 'csv'], csv.io, loader(state));
+    expect(csv.out.join('')).toMatch(/^Requirement,Title,/);
+    const json = capture();
+    await runCli(['matrix', '--folder', 'p', '--format', 'json'], json.io, loader(state));
+    expect(JSON.parse(json.out.join('')).map((r: { id: string }) => r.id)).toContain('FR-1');
+    expect(await runCli(['matrix', '--folder', 'p', '--format', 'xml'], capture().io, loader(state))).toBe(2);
+  });
+
   it('exits 2 with usage on a bad command or a load failure', async () => {
     const c = capture();
     expect(await runCli(['frobnicate'], c.io, loader(state))).toBe(2);

@@ -1057,6 +1057,11 @@
         "title": "Create Draft Test Case for Requirement"
       },
       {
+        "command": "agileagentcanvas.exportTraceabilityMatrix",
+        "title": "Agile Agent Canvas: Export Traceability Matrix",
+        "icon": "$(table)"
+      },
+      {
         "command": "agileagentcanvas.importTestResults",
         "title": "Agile Agent Canvas: Import Test Results (JUnit XML)",
         "icon": "$(beaker)"

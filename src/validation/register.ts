@@ -31,6 +31,7 @@ import { registerTestResultsImport } from './test-results-import';
 import { invalidateGitHistory } from './git-history';
 import { notifyCardSignalsChanged } from './next-up-latest';
 import { registerCardSignalActions } from './card-signal-actions';
+import { registerMatrixExport } from './matrix-export';
 
 const logger = createLogger('validation');
 const REFRESH_DEBOUNCE_MS = 1000;
@@ -283,6 +284,7 @@ export function registerValidation(context: vscode.ExtensionContext, store: Arti
     registerTestResultsImport(context, store, () => localProjectFolder(outputUri()));
     registerCardSignalActions(context, store, outputUri);
     void watchGitRefs(context, outputUri, () => diagnostics.scheduleRefresh());
+    registerMatrixExport(context, store, outputUri);
   } catch (err) {
     logger.warn(`[validation] Next Up view, scheduler gate or quick fixes unavailable: ${errMsg(err)}`);
   }
