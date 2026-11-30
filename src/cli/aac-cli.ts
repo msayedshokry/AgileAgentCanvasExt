@@ -17,8 +17,10 @@ import type { ValidationFinding } from '../validation/types';
 import { locateArtifactIds } from '../validation/locate';
 import type { FileText } from '../validation/locate';
 import { placeOf, toGithubAnnotations, toSarif } from '../validation/ci-formats';
+import { buildMatrix, matrixToCsv, matrixToMarkdown } from '../validation/matrix';
+import { buildProjectIndex } from '../validation/project-index';
 import type { FindingPlace } from '../validation/ci-formats';
-import { fileExistsUnder, parseRuleSettings, setValidationConfig } from '../validation/config';
+import { fileExistsUnder, getValidationConfig, parseRuleSettings, setValidationConfig } from '../validation/config';
 import { RULE_IDS } from '../validation/validate';
 import { RULES_ENV } from '../validation/hook-installer';
 import { matchResults, parseJUnit, withResults } from '../validation/test-results';
@@ -51,6 +53,9 @@ Commands:
   query <name>             ${QUERY_NAMES.join(' | ')}
       --role <role>        next-up only: one role's work (analyst, pm, architect, tester, dev, reviewer)
   trace <id>               Everything an element traces to (upstream) and from (downstream)
+  matrix                   Traceability matrix: each requirement's epics, stories, tests (with
+                           results), decisions and files
+      --format <f>         md (default), csv or json
 
 Options:
   --folder <path>          Artifacts folder (default: .agileagentcanvas-context found from here up)
@@ -275,10 +280,19 @@ function runTrace(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number {
   return 0;
 }
 
+function runMatrix(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number {
+  const format = args.flags.json ? 'json' : String(args.flags.format ?? 'md');
+  if (!['md', 'csv', 'json'].includes(format)) { io.stderr('--format must be md, csv or json\n'); return 2; }
+  const rows = buildMatrix(buildProjectIndex(state), getValidationConfig());
+  io.stdout(format === 'json' ? JSON.stringify(rows, null, 2) + '\n' : format === 'csv' ? matrixToCsv(rows) : matrixToMarkdown(rows));
+  return 0;
+}
+
 const COMMANDS: Record<string, (state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: CommandContext) => number> = {
   validate: runValidate,
   query: runQuery,
   trace: runTrace,
+  matrix: runMatrix,
 };
 
 export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLoader, cwd: string = process.cwd()): Promise<number> {
