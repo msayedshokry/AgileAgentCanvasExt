@@ -87,10 +87,20 @@ describe('App', () => {
 
     it('shows the project overview when the Thread tab is clicked with nothing selected', async () => {
       render(<App />);
+      act(() => {
+        dispatchMessage('updateArtifacts', { artifacts: [createMockArtifact({ id: 'epic-1', title: 'Test Epic' })] });
+      });
       fireEvent.click(screen.getByRole('tab', { name: /Thread/ }));
       await waitFor(() => {
         expect(screen.getByRole('article', { name: 'Project overview' })).toBeInTheDocument();
       });
+    });
+
+    it('shows only the empty state on the Thread tab when no project is loaded', async () => {
+      render(<App />);
+      fireEvent.click(screen.getByRole('tab', { name: /Thread/ }));
+      await waitFor(() => expect(screen.getByText(/No artifacts loaded/)).toBeInTheDocument());
+      expect(screen.queryByRole('article', { name: 'Project overview' })).not.toBeInTheDocument();
     });
 
     it('opens the thread view on a card for a showThread message', async () => {
