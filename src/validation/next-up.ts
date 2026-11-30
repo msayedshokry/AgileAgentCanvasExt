@@ -135,6 +135,7 @@ export const PROCESS_STEPS: readonly ProcessStep[] = [
   step(7, 'tester', 'cover the acceptance criteria', 'untested-acceptance-criterion', 'aac-tester'),
   { rank: 8, role: 'tester', gap: 'run the tests', rule: 'unproven-requirement', skill: 'aac-tester', waiting: awaitingTestRun },
   step(8, 'tester', 'rerun the tests', 'stale-test-result', 'aac-tester'),
+  step(8, 'tester', 'recheck after a change', 'suspect-link', 'aac-tester'),
   step(9, 'tester', 'link the test', 'orphan-test-case', 'aac-tester'),
   { rank: 10, role: 'dev', gap: 'implement', skill: 'aac-dev-story', waiting: readyToImplement },
   { rank: 11, role: 'reviewer', gap: 'review', skill: 'aac-code-review', waiting: awaitingReview },

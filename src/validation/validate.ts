@@ -12,6 +12,7 @@ import type { ProjectIndex } from './project-index';
 import { failingTestCases, nfrsWithoutDecision, unimplementedRequirements, unprovenRequirements, unverifiedRequirements } from './queries';
 import { getValidationConfig, workspaceRelative } from './config';
 import { readRunHistory } from './test-results';
+import { changedTargets } from './suspect-links';
 import { storyCodeFiles, storyLastCodeChange } from './code-links';
 import type { ValidationConfig } from './config';
 import type { RuleSetting, ValidationFinding, ValidationReport, ValidationRuleId } from './types';
@@ -322,6 +323,32 @@ const flakyTestCases: Rule = (index) => {
   return findings;
 };
 
+/**
+ * A passed test case or a done story whose requirement or criterion text
+ * changed after it was checked (its recorded `verifiedAgainst` hash no longer
+ * matches). Nothing is flagged until a hash has been recorded.
+ */
+const suspectLinks: Rule = (index) => {
+  const findings: ValidationFinding[] = [];
+  const flag = (id: string, artifactType: 'test-case' | 'story', recorded: unknown, what: string) => {
+    for (const key of changedTargets(index, recorded)) {
+      findings.push({
+        ruleId: 'suspect-link', severity: 'warning', artifactId: id, artifactType,
+        message: `${key} changed after ${id} ${what}`,
+        hint: `Check that ${id} still fits the new ${key}; then confirm it (quick fix), or update ${id}.`,
+        ref: { field: 'verifiedAgainst', target: key },
+      });
+    }
+  };
+  for (const tc of index.testCases.values()) {
+    if (testPassed(tc)) flag(tc.id, 'test-case', (tc as { verifiedAgainst?: unknown }).verifiedAgainst, 'last passed against it');
+  }
+  for (const [storyId, { story }] of index.stories) {
+    if (DONE_STATUSES.has(String(story.status ?? ''))) flag(storyId, 'story', (story as { verifiedAgainst?: unknown }).verifiedAgainst, 'was done against it');
+  }
+  return findings;
+};
+
 const REVIEW_OR_DONE = new Set(['review', 'in-review', ...DONE_STATUSES]);
 
 /** A story in review or done that has not confirmed every required Definition of Done item. */
@@ -370,6 +397,7 @@ const RULES: readonly RuleDefinition[] = [
   { id: 'untested-acceptance-criterion', defaultSetting: 'warning', check: untestedAcceptanceCriteria },
   { id: 'stale-test-result', defaultSetting: 'warning', check: staleTestResults },
   { id: 'flaky-test-case', defaultSetting: 'warning', check: flakyTestCases },
+  { id: 'suspect-link', defaultSetting: 'warning', check: suspectLinks },
   { id: 'definition-of-done-unconfirmed', defaultSetting: 'warning', check: dodUnconfirmed },
 ];
 

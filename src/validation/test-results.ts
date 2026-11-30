@@ -8,6 +8,8 @@
 import * as path from 'path';
 import type { BmadArtifacts, TestCase, TestRun } from '../types';
 import { workspaceRelative } from './config';
+import { buildProjectIndex } from './project-index';
+import { passHashes, readVerifiedAgainst } from './suspect-links';
 
 export type RunOutcome = 'passed' | 'failed' | 'skipped';
 
@@ -141,13 +143,23 @@ export function readRunHistory(v: unknown): TestRun[] {
   });
 }
 
-export type ResultChanges = { status: 'passed' | 'failed'; lastRunAt: string; runHistory: TestRun[] };
+export type ResultChanges = {
+  status: 'passed' | 'failed'; lastRunAt: string; runHistory: TestRun[];
+  verifiedAgainst?: Record<string, string>;
+};
 
-/** What one run's result changes on a test case: its status, when it last ran, and its run history. */
-export function resultChanges(testCase: unknown, status: 'passed' | 'failed', ranAt: string): ResultChanges {
+/**
+ * What one run's result changes on a test case: its status, when it last
+ * ran, and its run history. A pass also records the text it passed against
+ * (`hashes`, see suspect-links.ts), so a later edit to it shows as suspect.
+ */
+export function resultChanges(testCase: unknown, status: 'passed' | 'failed', ranAt: string, hashes?: Record<string, string>): ResultChanges {
+  const tc = testCase as { runHistory?: unknown; verifiedAgainst?: unknown } | undefined;
   // The same run imported again replaces its entry instead of adding one.
-  const history = readRunHistory((testCase as { runHistory?: unknown } | undefined)?.runHistory).filter(r => r.at !== ranAt);
-  return { status, lastRunAt: ranAt, runHistory: [...history, { status, at: ranAt }].slice(-RUN_HISTORY_LIMIT) };
+  const history = readRunHistory(tc?.runHistory).filter(r => r.at !== ranAt);
+  const base = { status, lastRunAt: ranAt, runHistory: [...history, { status, at: ranAt }].slice(-RUN_HISTORY_LIMIT) };
+  if (status !== 'passed' || !hashes || !Object.keys(hashes).length) return base;
+  return { ...base, verifiedAgainst: { ...readVerifiedAgainst(tc?.verifiedAgainst), ...hashes } };
 }
 
 /** The project with these results applied to its test cases (new objects; for read-only use, e.g. the CLI). */
@@ -155,11 +167,12 @@ export function withResults(
   state: Readonly<BmadArtifacts>, statuses: ReadonlyMap<string, 'passed' | 'failed'>, files: ReadonlyMap<string, string[]> = new Map(),
   ranAt: string = new Date().toISOString(), root?: string,
 ): BmadArtifacts {
+  const index = buildProjectIndex(state);
   const testCases = (state.testCases ?? []).map(tc => {
     if (!statuses.has(tc.id) && !files.has(tc.id)) return tc;
     const automatedIn = mergeAutomatedIn(tc.automatedIn, files.get(tc.id), root);
     // A result from this run is as fresh as the run: the same as an import in VS Code.
-    const result = statuses.has(tc.id) ? resultChanges(tc, statuses.get(tc.id)!, ranAt) : {};
+    const result = statuses.has(tc.id) ? resultChanges(tc, statuses.get(tc.id)!, ranAt, passHashes(index, tc)) : {};
     return { ...tc, ...result, ...(automatedIn ? { automatedIn } : {}) };
   });
   return { ...state, testCases } as BmadArtifacts;

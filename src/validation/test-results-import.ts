@@ -13,6 +13,8 @@ import { errMsg } from '../utils/error';
 import { storeUpdate } from './fix-plans';
 import { matchResults, mergeAutomatedIn, parseJUnit, resultChanges } from './test-results';
 import type { TestRunResult } from './test-results';
+import { buildProjectIndex } from './project-index';
+import { passHashes } from './suspect-links';
 
 const logger = createLogger('validation');
 const AUTO_IMPORT_DEBOUNCE_MS = 1500;
@@ -41,12 +43,13 @@ export async function importResults(
   const testCases = store.getState().testCases ?? [];
   const { statuses, unmatched, files: testFiles } = matchResults(testCases, results);
   const lastRunAt = now().toISOString();
+  const index = buildProjectIndex(store.getState());
   let updated = 0, passed = 0, failed = 0;
   for (const [id, status] of statuses) {
     if (status === 'passed') passed++; else failed++;
     const tc = testCases.find(t => t.id === id);
     const automatedIn = mergeAutomatedIn(tc?.automatedIn, testFiles.get(id), root);
-    await store.updateArtifact('test-case', id, storeUpdate('test-case', { ...resultChanges(tc, status, lastRunAt), ...(automatedIn ? { automatedIn } : {}) }));
+    await store.updateArtifact('test-case', id, storeUpdate('test-case', { ...resultChanges(tc, status, lastRunAt, tc ? passHashes(index, tc) : undefined), ...(automatedIn ? { automatedIn } : {}) }));
     updated++;
   }
   return { results: results.length, updated, passed, failed, unmatched };

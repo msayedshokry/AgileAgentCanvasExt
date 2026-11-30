@@ -12,6 +12,8 @@ import type { ArchitectureDecision } from '../types';
 import { validateProject } from './validate';
 import { planFix } from './fix-plans';
 import { createDraftTestCase, planDraftTest } from './draft-test-case';
+import { buildProjectIndex } from './project-index';
+import { currentHash } from './suspect-links';
 import { workspaceRelative } from './config';
 import { describeImport, importResults } from './test-results-import';
 import type { ImportSummary } from './test-results-import';
@@ -43,6 +45,7 @@ export async function runApplyFixTool(store: ArtifactStore, input: ApplyFixInput
   const ctx = {
     artifact: (id: string) => store.findArtifactById(id)?.artifact as Record<string, unknown> | undefined,
     decisions: () => (store.getState().architecture?.decisions ?? []) as ArchitectureDecision[],
+    hashOf: (key: string) => currentHash(buildProjectIndex(store.getState()), key),
   };
   const draft = planDraftTest(findings[0], ctx);
   if (draft) {

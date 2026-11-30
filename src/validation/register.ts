@@ -32,6 +32,10 @@ import { invalidateGitHistory } from './git-history';
 import { notifyCardSignalsChanged } from './next-up-latest';
 import { registerCardSignalActions } from './card-signal-actions';
 import { registerMatrixExport } from './matrix-export';
+import { storyBaselines } from './suspect-links';
+import { buildProjectIndex } from './project-index';
+import type { ArtifactChanges } from '../types';
+import { DONE_STATUSES } from '../harness/relational-guards';
 
 const logger = createLogger('validation');
 const REFRESH_DEBOUNCE_MS = 1000;
@@ -224,6 +228,37 @@ function summary(report: ValidationReport): string {
   return `Project validation: ${error} error${error === 1 ? '' : 's'}, ${warning} warning${warning === 1 ? '' : 's'} across ${report.artifactCount} artifacts.`;
 }
 
+const BASELINE_DEBOUNCE_MS = 1500;
+
+/**
+ * When a story is done, record the text of its requirements and criteria
+ * (suspect-links.ts), so `suspect-link` can tell when they change later.
+ * Debounced; only missing hashes are added, so it settles after one write.
+ */
+function recordDoneStoryHashes(store: ArtifactStore): vscode.Disposable {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running = false;
+  const run = async () => {
+    timer = undefined;
+    if (running) return;
+    running = true;
+    try {
+      for (const b of storyBaselines(buildProjectIndex(store.getState()), s => DONE_STATUSES.has(s))) {
+        await store.updateArtifact('story', b.storyId, { verifiedAgainst: b.verifiedAgainst } as ArtifactChanges);
+      }
+    } catch (err) {
+      logger.warn(`[validation] Could not record what done stories were checked against: ${errMsg(err)}`);
+    } finally {
+      running = false;
+    }
+  };
+  const sub = store.onDidChangeArtifacts(() => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => { void run(); }, BASELINE_DEBOUNCE_MS);
+  });
+  return { dispose: () => { if (timer) clearTimeout(timer); sub.dispose(); } };
+}
+
 export function registerValidation(context: vscode.ExtensionContext, store: ArtifactStore, outputUri: OutputUriGetter): void {
   const cliPath = path.join(context.extensionPath, 'dist', 'aac.js');
   // Runs after every validation refresh; cheap (reads recorded launchers only).
@@ -234,6 +269,7 @@ export function registerValidation(context: vscode.ExtensionContext, store: Arti
   context.subscriptions.push(
     diagnostics,
     store.onDidChangeArtifacts(() => diagnostics.scheduleRefresh()),
+    recordDoneStoryHashes(store),
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('agileagentcanvas.validation') || e.affectsConfiguration('agileagentcanvas.outputFolder')) {
         diagnostics.scheduleRefresh();

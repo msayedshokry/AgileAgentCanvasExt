@@ -25,7 +25,8 @@ import { followUpSender, recordYouSafely } from './follow-up-messages';
 import { confirmDod } from '../validation/dod';
 import { storeUpdate } from '../validation/fix-plans';
 import { resultChanges } from '../validation/test-results';
-import { buildProjectIndex } from '../validation/project-index';
+import { buildProjectIndex, type ProjectIndex } from '../validation/project-index';
+import { passHashes } from '../validation/suspect-links';
 import { traceElement } from '../validation/queries';
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
@@ -160,11 +161,13 @@ async function recordResults(deps: BoardProtocolDeps, cardId: string, effect: Ex
   const ranAt = deps.now().toISOString();
   const recorded: string[] = [];
   const ignored: string[] = [];
-  const own = cardTestCases(deps, cardId);
+  const index = buildProjectIndex(deps.store.getState());
+  const own = cardTestCases(index, cardId);
   for (const r of effect.testResults) {
     const found = deps.store.findArtifactById(r.id);
     if (found?.type !== 'test-case' || !own.has(r.id)) { ignored.push(r.id); continue; }
-    await deps.store.updateArtifact('test-case', r.id, storeUpdate('test-case', resultChanges(found.artifact, r.status, ranAt)) as ArtifactChanges);
+    const hashes = passHashes(index, found.artifact as { storyId?: unknown; relatedRequirements?: unknown });
+    await deps.store.updateArtifact('test-case', r.id, storeUpdate('test-case', resultChanges(found.artifact, r.status, ranAt, hashes)) as ArtifactChanges);
     recorded.push(`${r.id} ${r.status}`);
   }
   let confirmed: string[] = [];
@@ -190,8 +193,8 @@ async function recordResults(deps: BoardProtocolDeps, cardId: string, effect: Ex
 }
 
 /** Test cases traced to the card (its own, its criteria's and its requirements'): the only ones its agent may report. */
-function cardTestCases(deps: BoardProtocolDeps, cardId: string): Set<string> {
-  const rows = traceElement(buildProjectIndex(deps.store.getState()), cardId) ?? [];
+function cardTestCases(index: ProjectIndex, cardId: string): Set<string> {
+  const rows = traceElement(index, cardId) ?? [];
   return new Set(rows.filter(r => r.type === 'test-case').map(r => r.id));
 }
 
