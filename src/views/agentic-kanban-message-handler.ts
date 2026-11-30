@@ -63,6 +63,7 @@ function ensureTerminalCloseListener(): void {
 }
 
 import { errMsg } from '../utils/error';
+import { boardNextUp, startFromBoard } from '../validation/next-up-view';
 
 // ─── Terminal router (backend-agnostic, bridges protocol → TerminalBackend) ───
 // Re-created when the webview changes so `postMessage` always targets the
@@ -265,7 +266,13 @@ export async function handleAgenticKanbanMessage(
       const artifacts = buildArtifacts(store, vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath, visualPlanService.list());
       if (webview) {
         webview.postMessage({ type: 'updateArtifacts', artifacts });
+        webview.postMessage({ type: 'kanban:nextUp', ...boardNextUp() });
       }
+      return true;
+    }
+
+    case 'kanban:nextUpStart': {
+      await startFromBoard(message.id, message.gap);
       return true;
     }
 

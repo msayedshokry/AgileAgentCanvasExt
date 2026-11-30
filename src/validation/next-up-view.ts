@@ -47,17 +47,21 @@ class NextUpProvider implements vscode.TreeDataProvider<Node>, vscode.Disposable
     this.changed.dispose();
   }
 
-  /** Recompute; returns the number of waiting items. */
+  /** Every role's rows from the last reload (the board shows them all). */
+  allRows: NextUpRow[] = [];
+
+  /** Recompute; returns the number of waiting items shown (after the role filter). */
   reload(): number {
     try {
-      const index = buildProjectIndex(this.store.getState());
-      this.groups = groupByStep(nextUp(index, { role: this.role }));
+      this.allRows = nextUp(buildProjectIndex(this.store.getState()));
     } catch (err) {
       logger.warn(`[validation] Next Up failed: ${errMsg(err)}`);
-      this.groups = [];
+      this.allRows = [];
     }
+    const shown = this.role ? this.allRows.filter(r => r.role === this.role) : this.allRows;
+    this.groups = groupByStep(shown);
     this.changed.fire();
-    return this.groups.reduce((n, g) => n + g.rows.length, 0);
+    return shown.length;
   }
 
   getTreeItem(node: Node): vscode.TreeItem {
@@ -89,6 +93,57 @@ class NextUpProvider implements vscode.TreeDataProvider<Node>, vscode.Disposable
 
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// ── Next up on the board ──────────────────────────────────────────────────
+// The board's Inbox lists the top of the same queue. It gets plain data only;
+// Start sends back id + gap, and the row is looked up here again, so nothing
+// the webview sends is trusted as a row.
+
+const BOARD_ROWS = 8;
+let latestRows: NextUpRow[] = [];
+const rowListeners = new Set<(rows: readonly NextUpRow[]) => void>();
+
+function publishRows(rows: NextUpRow[]): void {
+  latestRows = rows;
+  rowListeners.forEach(fn => fn(rows));
+}
+
+/** Called with every role's rows whenever Next Up recomputes. */
+export function onNextUpRows(fn: (rows: readonly NextUpRow[]) => void): vscode.Disposable {
+  rowListeners.add(fn);
+  return { dispose: () => { rowListeners.delete(fn); } };
+}
+
+export interface BoardNextUpItem {
+  rank: number;
+  gap: string;
+  role: string;
+  id: string;
+  title: string;
+  /** Start opens chat with the step's skill (or a board run, below). */
+  startable: boolean;
+  /** Start runs the story on the board. */
+  boardRun: boolean;
+}
+
+/** The first rows of the queue, as the board shows them. */
+export function boardNextUp(rows: readonly NextUpRow[] = latestRows): { items: BoardNextUpItem[]; total: number } {
+  const items = rows.slice(0, BOARD_ROWS).map(r => ({
+    rank: r.rank, gap: r.gap, role: r.role, id: r.id, title: r.title,
+    startable: startPhrase(r) !== null, boardRun: isBoardRun(r),
+  }));
+  return { items, total: rows.length };
+}
+
+/** Start the row with this id and step, if it is still waiting. */
+export async function startFromBoard(id: unknown, gap: unknown): Promise<void> {
+  const row = latestRows.find(r => r.id === id && r.gap === gap);
+  if (!row) {
+    void vscode.window.showInformationMessage('That item is no longer waiting.');
+    return;
+  }
+  await vscode.commands.executeCommand('agileagentcanvas.nextUp.start', { kind: 'row', row });
 }
 
 /** Implement rows start a board run instead of a chat. */
@@ -128,6 +183,7 @@ export function registerNextUpView(context: vscode.ExtensionContext, store: Arti
 
   const reload = () => {
     const count = provider.reload();
+    publishRows(provider.allRows);
     view.message = count ? undefined : provider.role
       ? `Nothing waiting on the ${provider.role}.`
       : 'Nothing waiting: every step of the process is clear.';

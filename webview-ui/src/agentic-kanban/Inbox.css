@@ -159,3 +159,61 @@ kbd {
 .inbox-detail-card .card-page-body { grid-template-columns: minmax(0, 1fr); }
 .inbox-detail-card .card-page-side { position: static; min-height: auto; border-left: none; border-top: var(--rule-width) solid var(--rule); }
 .inbox-detail-card .card-page-main { padding: var(--space-4) var(--space-5); }
+
+/* Next up in the process: the first waiting steps of the validation queue,
+ * below the items that need a decision. Numbered by the step's place in the
+ * process; the step reads first, the element second. */
+.nextup {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: var(--rule-width) solid var(--rule);
+}
+.nextup-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-1);
+  font-size: 13px;
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
+.nextup-count { font-size: 11px; font-weight: normal; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.nextup-list { list-style: none; margin: 0; padding: 0; }
+.nextup-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+}
+.nextup-row:hover { background: var(--paper-wash); }
+.nextup-rank {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: var(--rule-width) solid var(--rule-strong);
+  font-size: 10px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.nextup-text { display: flex; flex-direction: column; min-width: 0; }
+.nextup-step { font-size: var(--text-small); color: var(--ink); }
+.nextup-role { color: var(--ink-3); }
+.nextup-subject { display: flex; gap: var(--space-1); min-width: 0; font-size: 11px; color: var(--ink-2); }
+.nextup-id { flex: none; font-family: var(--vscode-editor-font-family, monospace); }
+.nextup-id--link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--vscode-textLink-foreground, var(--accent));
+  cursor: pointer;
+}
+.nextup-id--link:hover { text-decoration: underline; }
+.nextup-id--link:focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
+.nextup-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nextup-start { padding-inline: var(--space-2); }
+.nextup-more { margin: var(--space-1) var(--space-2) 0; font-size: 11px; color: var(--ink-3); }
