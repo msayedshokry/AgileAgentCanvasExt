@@ -19,6 +19,7 @@ import { graphQuery, graphPath, loadCommunityWiki } from '../integrations/graphi
 import { trackToolCall, toolTelemetry } from './tool-telemetry';
 import { getTraceRecorder } from '../trace/trace-recorder';
 import { runQueryTool, runTraceTool, runValidateTool } from '../validation/tool-handlers';
+import { runApplyFixTool, runImportResultsTool } from '../validation/action-tools';
 import type { ValidateInput } from '../validation/tool-handlers';
 import microdiff, { type Difference } from 'microdiff';
 import deepmerge, { type Options as DeepmergeOptions } from 'deepmerge';
@@ -1791,6 +1792,9 @@ function registerValidationTools(ctx: AgileAgentCanvasToolContext): vscode.Dispo
         ['agileagentcanvas_validate', (input) => runValidateTool(ctx.store.getState(), input as ValidateInput)],
         ['agileagentcanvas_trace', (input) => runTraceTool(ctx.store.getState(), input as { id?: string })],
         ['agileagentcanvas_validation_query', (input) => runQueryTool(ctx.store.getState(), input as { name?: string; role?: string })],
+        ['agileagentcanvas_apply_fix', (input) => runApplyFixTool(ctx.store, input)],
+        ['agileagentcanvas_import_test_results', (input) =>
+            runImportResultsTool(ctx.store, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? null, input)],
     ];
     return tools.map(([name, handler]) =>
         vscode.lm.registerTool<Record<string, unknown>>(
@@ -1799,7 +1803,7 @@ function registerValidationTools(ctx: AgileAgentCanvasToolContext): vscode.Dispo
                 async invoke(request) {
                     return trackToolCall(name, async () => {
                         try {
-                            return jsonResult(handler(request.input ?? {}));
+                            return jsonResult(await handler(request.input ?? {}));
                         } catch (err) {
                             logger.debug(`[${name}] Error: ${errMsg(err)}`);
                             return jsonResult({ ok: false, reason: 'error', message: errMsg(err) });
