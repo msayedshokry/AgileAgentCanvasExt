@@ -1754,8 +1754,8 @@
           },
           "agileagentcanvas.agents.skipClaudeHooks": {
             "type": "boolean",
-            "default": false,
-            "markdownDescription": "Run Claude Code without your hooks when Agile Agent Canvas starts it (card runs, chat turns, one-off answers). Claude Code runs every hook from your user settings and plugins at the start and end of each run, which can add 15-20 seconds per run. Turning this on skips them for these runs only; your Claude Code settings are not changed and your own sessions keep every hook. Hooks that guard commands do not apply to these runs while it is on."
+            "default": true,
+            "markdownDescription": "Run Claude Code without your hooks when Agile Agent Canvas starts it (card runs, chat turns, one-off answers). Claude Code runs every hook from your user settings and plugins at the start and end of each run, which can add 15-20 seconds per run. On (the default), these runs skip them; your Claude Code settings are not changed and your own sessions keep every hook. Hooks that guard commands do not apply to these runs while it is on: turn it off to keep them."
           },
           "agileagentcanvas.agents.permissionPosture": {
             "type": "string",

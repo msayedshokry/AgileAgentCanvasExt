@@ -63,6 +63,12 @@ vi.mock('../commands/chat-bridge', () => ({
 vi.mock('../trace/trace-recorder', () => ({
     getTraceRecorder: () => ({ record: vi.fn(), flushAll: vi.fn() }),
 }));
+// The run's snapshot for Show/Undo (chat/agent-changes.ts) has its own tests; here it
+// would run git in the test workspace while the test removes it.
+vi.mock('../chat/agent-changes', () => ({
+    cardKey: (id: string) => `card:${id}`,
+    trackChanges: vi.fn(async () => async () => ({ changes: [], snapshotted: true, listOnly: false })),
+}));
 vi.mock('./agent-health-monitor', () => ({
     agentHealthMonitor: { registerCheck: vi.fn(), deregisterCheck: vi.fn() },
 }));

@@ -18,6 +18,8 @@ const MAX_COPY_TOTAL = 200 * 1024 * 1024;
 const MAX_PLAIN_FILE = 1024 * 1024;
 const MAX_PLAIN_TOTAL = 100 * 1024 * 1024;
 const MAX_PLAIN_FILES = 20_000;
+/** Past MAX_PLAIN_FILES, changes are still listed (no copies, so no undo) up to this many files. */
+const MAX_LISTED_FILES = 100_000;
 /** Folders not worth snapshotting outside git: dependencies, builds, VCS data. */
 const SKIP_DIRS = new Set(['node_modules', '.git', '.hg', '.svn', 'dist', 'out', 'build', '.next', '.nuxt', 'coverage', '.venv', 'venv', '__pycache__', 'target', '.gradle', '_terminal-output']);
 /** Copies live here; only the latest few turns are kept. */
@@ -33,6 +35,8 @@ export interface TurnSnapshot {
   readonly copied: ReadonlyMap<string, string | undefined>;
   /** Outside git: each file's size and modification time, to find changes without reading every file. */
   readonly stats?: ReadonlyMap<string, { readonly size: number; readonly mtimeMs: number }>;
+  /** Too many files to copy: changes are listed but cannot be put back. */
+  readonly listOnly?: boolean;
 }
 
 export interface TurnChange {
@@ -86,7 +90,7 @@ function copyAside(workspaceDir: string, files: readonly string[], maxFile: numb
 }
 
 /** The project's files outside git (skipping dependencies and builds); undefined past the file limit. */
-function walkPlain(workspaceDir: string): Map<string, { size: number; mtimeMs: number }> | undefined {
+function walkPlain(workspaceDir: string, limit = MAX_LISTED_FILES): Map<string, { size: number; mtimeMs: number }> | undefined {
   const out = new Map<string, { size: number; mtimeMs: number }>();
   const stack = [''];
   while (stack.length) {
@@ -101,14 +105,18 @@ function walkPlain(workspaceDir: string): Map<string, { size: number; mtimeMs: n
         const st = fs.statSync(path.join(workspaceDir, child));
         out.set(child, { size: st.size, mtimeMs: st.mtimeMs });
       } catch { /* gone meanwhile */ }
-      if (out.size > MAX_PLAIN_FILES) return undefined;
+      if (out.size > limit) return undefined;
     }
   }
   return out;
 }
 
 /** Snapshot the project before a turn; undefined when it cannot be done quickly (a very large project outside git). */
-export async function takeSnapshot(workspaceDir: string): Promise<TurnSnapshot | undefined> {
+export async function takeSnapshot(
+  workspaceDir: string,
+  /** Outside git: copy up to `copy` files, list changes (without copies) up to `list` files. */
+  limits: { readonly copy: number; readonly list: number } = { copy: MAX_PLAIN_FILES, list: MAX_LISTED_FILES },
+): Promise<TurnSnapshot | undefined> {
   try {
     const stash = (await git(workspaceDir, ['stash', 'create'])).trim();
     const commit = stash || (await git(workspaceDir, ['rev-parse', 'HEAD'])).trim();
@@ -119,9 +127,17 @@ export async function takeSnapshot(workspaceDir: string): Promise<TurnSnapshot |
   } catch {
     // Not a git repository, or one git cannot snapshot (no commit yet): copy the files instead.
   }
-  const stats = walkPlain(workspaceDir);
+  const stats = walkPlain(workspaceDir, limits.list);
   if (!stats) return undefined;
+  // A very large project: list what changes, without copying everything first.
+  if (stats.size > limits.copy) return { workspaceDir, copied: new Map(), stats, listOnly: true };
   return { workspaceDir, copied: copyAside(workspaceDir, [...stats.keys()], MAX_PLAIN_FILE, MAX_PLAIN_TOTAL), stats };
+}
+
+/** Whether the file as it was before the turn can be shown (it existed and was kept). */
+export function hasBefore(snap: TurnSnapshot, file: string, kind: TurnChange['kind']): boolean {
+  if (kind === 'added') return false;
+  return snap.commit && !snap.copied.has(file) ? true : snap.copied.get(file) !== undefined;
 }
 
 const sameBytes = (a: string, b: string): boolean => {
@@ -131,7 +147,7 @@ const sameBytes = (a: string, b: string): boolean => {
 /** Outside git: what changed, by size and time, confirmed against the copy when there is one. */
 function plainChanges(snap: TurnSnapshot): Map<string, TurnChange['kind']> {
   const out = new Map<string, TurnChange['kind']>();
-  const now = walkPlain(snap.workspaceDir) ?? new Map();
+  const now = walkPlain(snap.workspaceDir, Number.MAX_SAFE_INTEGER) ?? new Map();
   for (const [rel, st] of now) {
     const before = snap.stats!.get(rel);
     if (!before) { out.set(rel, 'added'); continue; }

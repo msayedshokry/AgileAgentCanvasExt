@@ -7,6 +7,7 @@
 import type * as vscode from 'vscode';
 import { getOutputFolder } from '../workflow/kanban-verdict';
 import { readThread, threadPath } from '../workflow/run-thread';
+import { cardChanges, cardKey, showChange, undoTracked } from '../chat/agent-changes';
 
 /** How often an open thread is checked for new lines. */
 const POLL_MS = 700;
@@ -24,8 +25,28 @@ export function closeAllRunThreads(): void {
   for (const cardId of [...watchers.keys()]) stop(cardId);
 }
 
+/** What a card's last run in your checkout changed, for the card page (see chat/agent-changes.ts). */
+function postCardChanges(cardId: string, webview: vscode.Webview | undefined): void {
+  const { changes, undoable } = cardChanges(cardId);
+  try { void webview?.postMessage({ type: 'kanban:cardChanges', artifactId: cardId, changes, undoable }); } catch { /* page closed */ }
+}
+
 /** Returns true when the message was ours. */
 export function handleRunThreadMessage(message: { type: string; [key: string]: unknown }, webview?: vscode.Webview): boolean {
+  const id = typeof message.artifactId === 'string' ? message.artifactId : undefined;
+  switch (message.type) {
+    case 'kanban:getCardChanges':
+      if (id) postCardChanges(id, webview);
+      return true;
+    case 'kanban:showCardChange':
+      if (id && typeof message.file === 'string') void showChange(cardKey(id), message.file);
+      return true;
+    case 'kanban:undoCardChanges':
+      if (id) void undoTracked(cardKey(id)).then(() => postCardChanges(id, webview));
+      return true;
+    default:
+      break;
+  }
   if (message.type !== 'kanban:runThreadOpen' && message.type !== 'kanban:runThreadClose') return false;
   const cardId = typeof message.artifactId === 'string' ? message.artifactId : undefined;
   if (!cardId) return true;

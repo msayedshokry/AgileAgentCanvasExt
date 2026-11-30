@@ -4,7 +4,7 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { changesMarkdown, changesSince, snapshotContent, takeSnapshot, undoChanges } from './turn-snapshot';
+import { changesMarkdown, changesSince, hasBefore, snapshotContent, takeSnapshot, undoChanges } from './turn-snapshot';
 
 let ws = '';
 const git = (...args: string[]) => cp.execFileSync('git', args, { cwd: ws, stdio: 'pipe' });
@@ -108,6 +108,27 @@ describe("a chat turn's changes", () => {
       expect(fs.readFileSync(path.join(plain, 'src/tasks.js'), 'utf-8')).toBe('export const tasks = [];' + String.fromCharCode(10));
       expect(fs.readFileSync(path.join(plain, 'README.md'), 'utf-8')).toBe('TaskFlow');
       expect(fs.existsSync(path.join(plain, 'src/graph.js'))).toBe(false);
+    } finally {
+      fs.rmSync(plain, { recursive: true, force: true });
+    }
+  });
+
+  it('outside git, a very large project gets its changes listed, not undone', async () => {
+    const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-big-'));
+    try {
+      for (let i = 0; i < 6; i++) fs.writeFileSync(path.join(plain, `f${i}.txt`), String(i));
+      const snap = (await takeSnapshot(plain, { copy: 3, list: 10 }))!;
+      expect(snap.listOnly).toBe(true);
+      await new Promise((r) => setTimeout(r, 20));
+      fs.writeFileSync(path.join(plain, 'f1.txt'), 'changed');
+      fs.writeFileSync(path.join(plain, 'new.txt'), 'new');
+      const changes = await changesSince(snap);
+      expect(changes).toEqual([{ file: 'f1.txt', kind: 'modified' }, { file: 'new.txt', kind: 'added' }]);
+      expect(hasBefore(snap, 'f1.txt', 'modified')).toBe(false);
+      // The agent's new file can be removed; the changed one cannot be put back.
+      expect(await undoChanges(snap, changes)).toEqual(['f1.txt']);
+      expect(fs.existsSync(path.join(plain, 'new.txt'))).toBe(false);
+      expect(await takeSnapshot(plain, { copy: 3, list: 4 })).toBeUndefined();
     } finally {
       fs.rmSync(plain, { recursive: true, force: true });
     }

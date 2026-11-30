@@ -6,6 +6,9 @@
 // Terminals are named "AAC: {workflowId} {artifactId} ({role})" and tracked
 // per artifact so the kanban can offer a "Jump to terminal" action.
 
+import { cardKey, trackChanges } from '../chat/agent-changes';
+import { isBoardStateFile } from '../views/board-state-files';
+import { isOwnWrite } from '../state/own-writes';
 import { OutputRecorder, recordRunStart, recordVerdict } from './run-thread';
 import { beginCardEdits, cardProblemMessage, endCardEdits } from '../chat/agent-edits';
 import { createLogger } from '../utils/logger';
@@ -869,7 +872,7 @@ export class TerminalExecutor implements vscode.Disposable {
         isPty: true,
       };
       this.activeTerminals.set(artifactId, session);
-      this.openCardEdits(artifactId, outputFolder);
+      this.openCardEdits(artifactId, outputFolder, options?.cwd ?? workspaceDir);
 
       // P1 #11: schedule lock-release timeout
       this.scheduleLockTimeout(artifactId);
@@ -1011,7 +1014,7 @@ export class TerminalExecutor implements vscode.Disposable {
       promptFile,
     };
     this.activeTerminals.set(artifactId, session);
-    this.openCardEdits(artifactId, outputFolder);
+    this.openCardEdits(artifactId, outputFolder, options?.cwd ?? workspaceDir);
 
     // Issue #15: pid was captured above (BEFORE sendText, so the health
     // monitor's process-liveness check sees the correct value from
@@ -1409,11 +1412,25 @@ export class TerminalExecutor implements vscode.Disposable {
    * the card's worktree they are only checked against their schemas (see
    * src/chat/agent-edits.ts).
    */
-  private openCardEdits(artifactId: string, outputFolder: string): void {
+  private openCardEdits(artifactId: string, outputFolder: string, workspaceDir: string | undefined): void {
     // In the card's own worktree the canvas does not show the files: check them, do not reload.
     const checkOnly = path.resolve(outputFolder) !== path.resolve(getOutputFolder());
     try { beginCardEdits(artifactId, outputFolder, { checkOnly }); } catch (err) { logger.warn(`[TerminalExecutor] could not watch ${artifactId}'s edits: ${errMsg(err)}`); }
+    // In your checkout (not a worktree, whose branch you review instead): snapshot it so the
+    // card page can show and undo what the run changed. The board's own saves are left out.
+    if (!checkOnly && workspaceDir) {
+      const ignore = (file: string) => {
+        const full = path.join(workspaceDir, file);
+        let mtime: number | undefined;
+        try { mtime = fs.statSync(full).mtimeMs; } catch { /* deleted */ }
+        return isBoardStateFile(full) || isOwnWrite(full, mtime);
+      };
+      this.cardChangeTracking.set(artifactId, trackChanges(cardKey(artifactId), workspaceDir, ignore).catch(() => undefined));
+    }
   }
+
+  /** Snapshots of card runs in your checkout, until the run ends (see openCardEdits). */
+  private readonly cardChangeTracking = new Map<string, Promise<(() => Promise<unknown>) | undefined>>();
 
   /** The card's run ended: reload the canvas and say if an artifact it changed does not match its schema. */
   async finishCardEdits(artifactId: string): Promise<void> {
@@ -1433,6 +1450,12 @@ export class TerminalExecutor implements vscode.Disposable {
       if (message) void vscode.window.showWarningMessage(message);
     } catch (err) {
       logger.warn(`[TerminalExecutor] could not check ${artifactId}'s edits: ${errMsg(err)}`);
+    }
+    // What the run changed in your checkout, for the card page's Show/Undo.
+    const tracking = this.cardChangeTracking.get(artifactId);
+    if (tracking) {
+      this.cardChangeTracking.delete(artifactId);
+      try { await (await tracking)?.(); } catch (err) { logger.warn(`[TerminalExecutor] could not list ${artifactId}'s changes: ${errMsg(err)}`); }
     }
   }
 

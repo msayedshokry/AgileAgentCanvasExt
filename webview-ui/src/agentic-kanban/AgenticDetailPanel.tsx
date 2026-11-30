@@ -6,6 +6,7 @@ import { vscode } from '../vscodeApi';
 import { useEvent } from './useEvent';
 import { AnswerQuestions, RunInsights } from './RunInsights';
 import { RunChat, useRunThread } from './RunChat';
+import { CardChanges } from './CardChanges';
 import { isRunOpen } from '@ext-src/workflow/harness/run-transcript';
 import type { AgentTeamView } from './agent-team-view';
 import { FollowUpComposer } from './FollowUpComposer';
@@ -283,6 +284,9 @@ export function AgenticDetailPanel({
 
           {/* ── The runs as a conversation: what the agent says and does, and what you told it ── */}
           <RunChat artifactId={item.id} items={thread} running={isRunning} answerInThread={askInThread} />
+
+          {/* ── What the last run changed in your checkout: show or undo it ── */}
+          <CardChanges artifactId={item.id} running={isRunning} />
 
           {/* ── Why it stopped + fixes, pull request, one activity feed ── */}
           <RunInsights item={item} trace={recentTrace} hideAnswer={answerElsewhere} hideFix={isPersonCard} />

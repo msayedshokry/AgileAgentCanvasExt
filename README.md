@@ -180,7 +180,7 @@ Two gates use the same checks on the Kanban board, both on by default: `agileage
 | `agileagentcanvas.aiProvider` | `auto` | Chat source: a VS Code language model, Antigravity or OMP |
 | `agileagentcanvas.agents.harness` | `auto` | Coding agent that runs board steps |
 | `agileagentcanvas.agents.permissionPosture` | `sandboxed` | What agents may do without asking |
-| `agileagentcanvas.agents.skipClaudeHooks` | `false` | Run Claude Code without your hooks for board and chat runs (faster; guard hooks don't apply) |
+| `agileagentcanvas.agents.skipClaudeHooks` | `true` | Run Claude Code without your hooks for board and chat runs (15-20 s faster per run; turn off to keep guard hooks) |
 | `agileagentcanvas.budget.perStoryUsd` / `dailyUsd` | `5` / `25` | Spend caps (`0` turns a cap off) |
 | `agileagentcanvas.kanban.autoAdvance` | `false` | Move cards through implement → review → done automatically |
 | `agileagentcanvas.autoSync` | `true` | Save canvas changes to disk automatically |

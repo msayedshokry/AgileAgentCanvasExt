@@ -67,7 +67,7 @@ let extensionContext: vscode.ExtensionContext | undefined;
 export function initBoardHarness(context: vscode.ExtensionContext): void {
   extensionContext = context;
   // Board runs of Claude Code skip the user's hooks when they chose so (see harness-adapters.ts).
-  setClaudeHooksOff(() => vscode.workspace.getConfiguration(CONFIG_SECTION).get<boolean>('agents.skipClaudeHooks', false) === true);
+  setClaudeHooksOff(() => vscode.workspace.getConfiguration(CONFIG_SECTION).get<boolean>('agents.skipClaudeHooks', true) !== false);
 }
 
 /**

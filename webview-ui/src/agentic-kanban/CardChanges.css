@@ -1,0 +1,37 @@
+/* ── Files a card's run changed in your checkout (CardChanges) ──────────────
+ * Quiet monospace rows like the Conversation's steps; colour only in the
+ * small kind marks. */
+.card-changes { display: flex; flex-direction: column; gap: var(--space-2, 8px); }
+.card-changes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
+.card-changes-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 4px; border-radius: var(--radius, 4px); }
+.card-changes-row:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.card-changes-kind { flex: none; width: 12px; text-align: center; font-weight: var(--weight-strong, 600); color: var(--ink-3); }
+.card-changes-kind--added { color: var(--vscode-charts-green, #16a34a); }
+.card-changes-kind--deleted { color: var(--vscode-errorForeground, #dc2626); }
+.card-changes-kind--modified { color: var(--vscode-charts-orange, #f59e0b); }
+.card-changes-file { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.card-changes-what { flex: none; color: var(--ink-3); font-size: 11px; }
+.card-changes-show {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius, 4px);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.card-changes-show:hover { color: var(--ink); border-color: var(--ink-3); }
+.card-changes-show:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
+.card-changes-undo { align-self: flex-start; }
+.card-changes-note { margin: 0; font-size: 12px; color: var(--ink-3); }
