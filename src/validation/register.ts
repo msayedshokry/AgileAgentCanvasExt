@@ -22,7 +22,7 @@ import { locateArtifactIds } from './locate';
 import { readJsonFiles } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
 import { LAUNCHER_FILE, buildLauncher, ensureGitignoreEntry, mergePreCommitHook } from './hook-installer';
-import { applyValidationSettings, refreshCodeLinks } from './vscode-config';
+import { applyValidationSettings, localProjectFolder, refreshCodeLinks } from './vscode-config';
 import { getValidationConfig } from './config';
 import { registerNextUpView } from './next-up-view';
 import { registerSchedulerGate } from './scheduler-gate';
@@ -280,7 +280,7 @@ export function registerValidation(context: vscode.ExtensionContext, store: Arti
     registerNextUpView(context, store, outputUri);
     registerSchedulerGate(context, store);
     registerQuickFixes(context, store, outputUri, () => diagnostics.shownFindings);
-    registerTestResultsImport(context, store);
+    registerTestResultsImport(context, store, () => localProjectFolder(outputUri()));
     registerCardSignalActions(context, store, outputUri);
     void watchGitRefs(context, outputUri, () => diagnostics.scheduleRefresh());
   } catch (err) {
