@@ -18,6 +18,7 @@ import { VisualPlanSections } from '../visual-plan/VisualPlanSections';
 import type { VisualPlan } from '../visual-plan/types';
 import type { ApprovalRequest } from './ApprovalBanner';
 import { InboxView, inboxCount } from './Inbox';
+import { readNextUp, type NextUpData } from './NextUpList';
 import { BoardNav, type BoardView } from './BoardNav';
 import { CardList } from './CardList';
 import { buildInboxEntries, type InboxItem } from './inbox-model';
@@ -157,6 +158,7 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
   const [approvalRequest, setApprovalRequest] = useState<ApprovalRequest | null>(null);
   // Everything else waiting on the user, from the extension's needs-you tracker.
   const [inboxItems, setInboxItems] = useState<InboxItem[]>([]);
+  const [nextUp, setNextUp] = useState<NextUpData>({ items: [], total: 0 });
 
   // ── Imperative refs (NOT state mirrors) ──────────────────────────────────
   // These track backend IPC bookkeeping, not React state. They survive
@@ -403,6 +405,10 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
       }
       case 'kanban:inbox': {
         if (Array.isArray(message.items)) setInboxItems(message.items);
+        break;
+      }
+      case 'kanban:nextUp': {
+        setNextUp(readNextUp(message));
         break;
       }
       case 'kanban:focusCard': {
@@ -1249,6 +1255,7 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
           }}
           onOpenCard={openOnBoard}
           onApprove={(artifactId) => handleDrop(artifactId, 'done')}
+          nextUp={nextUp}
           renderCard={(artifactId) => {
             const card = displayItems.find(i => i.id === artifactId);
             return card ? renderCardPage(card, () => openOnBoard(artifactId), true) : null;

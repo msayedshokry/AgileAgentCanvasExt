@@ -11,6 +11,7 @@ import { FIX_ACTION_LABELS } from '../components/kanban/KanbanTypes';
 import { ApprovalBanner, type ApprovalRequest } from './ApprovalBanner';
 import type { InboxItem as SystemInboxItem } from './AutonomyBar';
 import { KIND_LABEL, waitingFor, type InboxEntry } from './inbox-model';
+import { NextUpList, type NextUpData } from './NextUpList';
 import './Inbox.css';
 
 const SYSTEM_LABEL: Record<SystemInboxItem['type'], string> = {
@@ -40,6 +41,8 @@ interface InboxViewProps {
   onApprove?: (artifactId: string) => void;
   /** The card page for the selected item, shown under it. */
   renderCard?: (artifactId: string) => ReactNode;
+  /** The process's next steps (project validation), listed under what needs you. */
+  nextUp?: NextUpData;
 }
 
 /** An agent's questions with a box to answer them; the answer goes back to the agent. */
@@ -113,7 +116,7 @@ function EntryActions({ entry, onOpenCard, onApprove, withCard = false }: { entr
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLElement && t.isContentEditable);
 
-export function InboxView({ entries, systemItems = [], approval, onRespondApproval, onOpenCard, onApprove, renderCard }: InboxViewProps) {
+export function InboxView({ entries, systemItems = [], approval, onRespondApproval, onOpenCard, onApprove, renderCard, nextUp }: InboxViewProps) {
   // The approval renders as the prompt at the top, not again as a row.
   const rows = useMemo(
     () => (approval ? entries.filter((e) => !(e.kind === 'approval' && e.artifactId === approval.artifactId)) : entries),
@@ -198,6 +201,7 @@ export function InboxView({ entries, systemItems = [], approval, onRespondApprov
             ))}
           </ul>
         )}
+        {nextUp && <NextUpList data={nextUp} onOpenCard={onOpenCard} />}
       </div>
 
       <div className="inbox-view-detail" ref={detailRef}>
