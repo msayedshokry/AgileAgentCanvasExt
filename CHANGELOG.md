@@ -12,6 +12,7 @@
 - **Quarantine** flaky tests so they prove nothing until released.
 - **Post Results to Jira** on demand.
 - **Sign Off** and **Export Audit Trail** (`aac audit`); edits after a sign-off show as `outdated-sign-off`.
+- **Fixed:** story and test-case fields such as `dodConfirmed`, `lastRunAt`, `runHistory` and `automatedIn` now survive a reload, and test cases of one epic no longer overwrite each other on save.
 
 ### Feature: Validation in CI, a traceability matrix, and results from every run
 
