@@ -229,7 +229,7 @@ export function CardSide({ item, team, onEditTeam, onOpenCard, stories, question
       {item.isEpic && <EpicContextEditor epicId={item.id} />}
 
       {/* ── Definition of Done ── */}
-      {item.type === 'story' && <DodChecklist artifactId={item.id} items={dodItems} confirmed={item.dodConfirmed ?? NO_IDS} />}
+      {item.type === 'story' && <DodChecklist artifactId={item.id} items={dodItems} confirmed={item.dodConfirmed ?? NO_IDS} confirmedBy={item.dodConfirmedBy} />}
 
       {/* ── Checks ── */}
       {checks.length > 0 && (

@@ -70,6 +70,8 @@ export interface ProjectIndex {
   acceptanceCriteria: ReadonlyMap<string, readonly string[]>;
   /** The project's required Definition of Done items (definition-of-done.json), id → text. */
   requiredDod: ReadonlyMap<string, string>;
+  /** Definition of Done items only a person may confirm (`confirmBy: "person"`). */
+  personOnlyDod: ReadonlySet<string>;
   edges: readonly TraceEdge[];
   /** Epic or story ids defined more than once (only the first is indexed). */
   duplicates: readonly DuplicateId[];
@@ -187,6 +189,16 @@ export function requiredDodItems(state: Readonly<BmadArtifacts>): Map<string, st
   return out;
 }
 
+/** Definition of Done items marked `confirmBy: "person"`: an agent's confirmation doesn't count. */
+export function personOnlyDodItems(state: Readonly<BmadArtifacts>): Set<string> {
+  const items = (state.definitionOfDone as { items?: unknown } | undefined)?.items;
+  const out = new Set<string>();
+  for (const it of Array.isArray(items) ? items as Record<string, unknown>[] : []) {
+    if (it && typeof it.id === 'string' && it.id && it.confirmBy === 'person') out.add(it.id);
+  }
+  return out;
+}
+
 function indexAcceptanceCriteria(stories: ReadonlyMap<string, StoryEntry>): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const [storyId, { story }] of stories) {
@@ -268,6 +280,7 @@ export function buildProjectIndex(state: Readonly<BmadArtifacts>): ProjectIndex 
   const linked = indexLinked(state, [...epics.values()]);
   const acceptanceCriteria = indexAcceptanceCriteria(stories);
   const requiredDod = requiredDodItems(state);
+  const personOnlyDod = personOnlyDodItems(state);
 
   const resolveEpicId = (raw: string): string | null => {
     if (epics.has(raw)) return raw;
@@ -309,7 +322,7 @@ export function buildProjectIndex(state: Readonly<BmadArtifacts>): ProjectIndex 
     return entry ? { type: entry.kind, artifact: entry.data } : null;
   };
 
-  return { requirements, epics, stories, testCases, decisions, linked, acceptanceCriteria, requiredDod, edges, duplicates, kindOf, resolveEpicId, resolveStoryId, lookup };
+  return { requirements, epics, stories, testCases, decisions, linked, acceptanceCriteria, requiredDod, personOnlyDod, edges, duplicates, kindOf, resolveEpicId, resolveStoryId, lookup };
 }
 
 interface EdgeSources {

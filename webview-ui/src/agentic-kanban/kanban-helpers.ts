@@ -65,12 +65,16 @@ export function artifactToKanbanItem(a: ArtifactLike): KanbanItem {
 const text = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
 /** Description, user story and acceptance criteria, tolerant of partial or odd artifact data. */
-export function cardBrief(a: ArtifactLike): Pick<KanbanItem, 'description' | 'userStory' | 'acceptanceCriteria' | 'dodConfirmed'> {
-  const out: Pick<KanbanItem, 'description' | 'userStory' | 'acceptanceCriteria' | 'dodConfirmed'> = {};
+export function cardBrief(a: ArtifactLike): Pick<KanbanItem, 'description' | 'userStory' | 'acceptanceCriteria' | 'dodConfirmed' | 'dodConfirmedBy'> {
+  const out: Pick<KanbanItem, 'description' | 'userStory' | 'acceptanceCriteria' | 'dodConfirmed' | 'dodConfirmedBy'> = {};
   const description = text(a.description);
   if (description) out.description = description;
-  const meta = (a.metadata ?? {}) as { userStory?: unknown; acceptanceCriteria?: unknown; dodConfirmed?: unknown };
+  const meta = (a.metadata ?? {}) as { userStory?: unknown; acceptanceCriteria?: unknown; dodConfirmed?: unknown; dodConfirmedBy?: unknown };
   if (Array.isArray(meta.dodConfirmed)) out.dodConfirmed = meta.dodConfirmed.filter((x): x is string => typeof x === 'string');
+  if (meta.dodConfirmedBy && typeof meta.dodConfirmedBy === 'object' && !Array.isArray(meta.dodConfirmedBy)) {
+    out.dodConfirmedBy = Object.fromEntries(Object.entries(meta.dodConfirmedBy as Record<string, unknown>)
+      .filter((e): e is [string, string] => typeof e[1] === 'string'));
+  }
   const us = meta.userStory as Record<string, unknown> | undefined;
   if (us && typeof us === 'object' && (text(us.asA) || text(us.iWant) || text(us.soThat))) {
     out.userStory = { asA: text(us.asA), iWant: text(us.iWant), soThat: text(us.soThat) };

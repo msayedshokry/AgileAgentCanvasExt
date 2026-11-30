@@ -39,6 +39,8 @@ export interface KanbanItem {
   acceptanceCriteria?: AcceptanceCriterionView[];
   /** Ids of the project's Definition of Done items confirmed for this story. */
   dodConfirmed?: string[];
+  /** Who confirmed each item: "you" or "agent:<name>". */
+  dodConfirmedBy?: Record<string, string>;
   /** What the running agent is doing now: its latest output line (AgenticKanban only). */
   progressLine?: string;
   /** Named agent this card is assigned to (AgenticKanban only; see agent-team-view.ts). */

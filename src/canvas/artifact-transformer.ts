@@ -1107,6 +1107,7 @@ export function buildArtifacts(store: ArtifactStore, workspaceRoot?: string, pla
                             dodConfirmed: story.dodConfirmed,
                             agentNotes: story.agentNotes,
                             requirementRefs: story.requirementRefs,
+                            dodConfirmedBy: story.dodConfirmedBy,
                             technicalNotes: story.technicalNotes,
                             storyPoints: story.storyPoints,
                             epicId: epicId,

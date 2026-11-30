@@ -171,14 +171,19 @@ async function recordResults(deps: BoardProtocolDeps, cardId: string, effect: Ex
     recorded.push(`${r.id} ${r.status}`);
   }
   let confirmed: string[] = [];
+  let personOnly: string[] = [];
   if (effect.dodConfirmed.length) {
     const card = deps.store.findArtifactById(cardId);
     if (card?.type !== 'story') ignored.push(...effect.dodConfirmed);
     else {
-      const dod = confirmDod(deps.store.getState(), (card.artifact as { dodConfirmed?: unknown }).dodConfirmed, effect.dodConfirmed);
+      const story = card.artifact as { dodConfirmed?: unknown; dodConfirmedBy?: unknown };
+      const dod = confirmDod(deps.store.getState(), story.dodConfirmed, effect.dodConfirmed, `agent:${effect.author}`, story.dodConfirmedBy);
       ignored.push(...dod.unknown);
+      personOnly = dod.personOnly;
       confirmed = dod.added;
-      if (dod.added.length) await deps.store.updateArtifact('story', cardId, { dodConfirmed: dod.next } as ArtifactChanges);
+      if (dod.added.length) {
+        await deps.store.updateArtifact('story', cardId, { dodConfirmed: dod.next, dodConfirmedBy: dod.nextBy } as ArtifactChanges);
+      }
     }
   }
   const parts = [
@@ -188,6 +193,7 @@ async function recordResults(deps: BoardProtocolDeps, cardId: string, effect: Ex
   const text = [
     parts.length ? `Recorded from ${effect.author}'s run: ${parts.join('; ')}.` : '',
     ignored.length ? `Ignored ${ignored.join(', ')}: not this card's test cases or Definition of Done items.` : '',
+    personOnly.length ? `Left ${personOnly.join(', ')} for a person to confirm.` : '',
   ].filter(Boolean).join(' ');
   if (text) await addNote(deps, cardId, 'Board', text);
 }
