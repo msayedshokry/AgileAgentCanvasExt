@@ -5,7 +5,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { readGitHistorySync } from './git-history';
+import { clampDepth, readGitHistorySync, relativeToProject } from './git-history';
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, stdio: 'ignore' });
@@ -29,6 +29,32 @@ describe('readGitHistorySync', () => {
       const merge = commits.find(c => c.message.includes('(S-1.2)'));
       expect(merge?.files).toEqual(['src/refund.ts']);
       expect(commits.some(c => c.message.startsWith('wip'))).toBe(false); // only the main line
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('relativeToProject and depth', () => {
+  it('makes paths relative to a project in a subfolder and drops files outside it', () => {
+    const commits = [{ sha: 'a', message: 'S-1.2: x', files: ['app/src/a.ts', 'docs/readme.md', 'app/b.ts'] }];
+    expect(relativeToProject(commits, 'app/')[0].files).toEqual(['src/a.ts', 'b.ts']);
+    expect(relativeToProject(commits, '')[0].files).toEqual(commits[0].files);
+  });
+
+  it('keeps the depth setting within bounds', () => {
+    expect([clampDepth(undefined), clampDepth(0), clampDepth(500.7), clampDepth(1e9), clampDepth('x')]).toEqual([2000, 1, 500, 100000, 2000]);
+  });
+
+  it('reads a project inside a subfolder of the repository', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-git-sub-'));
+    try {
+      git(dir, 'init', '-q', '-b', 'main');
+      fs.mkdirSync(path.join(dir, 'app', 'src'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'app', 'src', 'a.ts'), '1');
+      fs.writeFileSync(path.join(dir, 'other.txt'), '1');
+      git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'S-1.2: add a');
+      expect(readGitHistorySync(path.join(dir, 'app'))[0].files).toEqual(['src/a.ts']);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

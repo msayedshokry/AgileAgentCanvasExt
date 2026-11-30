@@ -1679,6 +1679,13 @@
             "default": true,
             "markdownDescription": "Count the files changed by git commits whose message names a story (e.g. `S-1.2: add refunds`) as that story's code, alongside its dev record's file list. Used by traces (also from a file: `aac trace src/order.ts`) and by `done-story-without-code`."
           },
+          "agileagentcanvas.validation.gitHistoryDepth": {
+            "type": "number",
+            "default": 2000,
+            "minimum": 1,
+            "maximum": 100000,
+            "description": "How many commits back git code links read (along the main line). Raise it for long-running projects whose stories were built long ago."
+          },
           "agileagentcanvas.validation.testResults": {
             "type": "array",
             "items": { "type": "string" },

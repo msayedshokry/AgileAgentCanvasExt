@@ -19,7 +19,7 @@ import { RULE_IDS } from '../validation/validate';
 import { RULES_ENV } from '../validation/hook-installer';
 import { matchResults, parseJUnit, withResults } from '../validation/test-results';
 import type { TestRunResult } from '../validation/test-results';
-import { readGitHistorySync } from '../validation/git-history';
+import { clampDepth, readGitHistorySync } from '../validation/git-history';
 import type { CommitInfo } from '../validation/code-links';
 
 export interface CliIo {
@@ -150,7 +150,7 @@ function rulesFromEnv(env: NodeJS.ProcessEnv, io: CliIo): unknown {
  */
 export function applyProjectConfig(
   outputFolder: string, io: CliIo, env: NodeJS.ProcessEnv = process.env,
-  readGitHistory: (root: string) => readonly CommitInfo[] = readGitHistorySync,
+  readGitHistory: (root: string, depth: number) => readonly CommitInfo[] = readGitHistorySync,
 ): void {
   const root = findWorkspaceRoot(outputFolder);
   const settings = readWorkspaceSettings(root);
@@ -158,7 +158,8 @@ export function applyProjectConfig(
   const { rules, ignored } = parseRuleSettings(raw, RULE_IDS);
   if (ignored.length) io.stderr(`aac: ignoring agileagentcanvas.validation.rules entries: ${ignored.join(', ')}\n`);
   const gitLinks = settings?.['agileagentcanvas.validation.gitLinks'] !== false;
-  setValidationConfig({ rules, fileExists: fileExistsUnder(root), commits: gitLinks ? readGitHistory(root) : undefined });
+  const depth = clampDepth(settings?.['agileagentcanvas.validation.gitHistoryDepth']);
+  setValidationConfig({ rules, fileExists: fileExistsUnder(root), commits: gitLinks ? readGitHistory(root, depth) : undefined });
 }
 
 /** Find the artifacts folder from `start` upwards, stopping at `stopAt` (inclusive) or the root. */
