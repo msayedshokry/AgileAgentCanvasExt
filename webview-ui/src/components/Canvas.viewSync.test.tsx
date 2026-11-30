@@ -31,7 +31,7 @@ function Harness({ onReport }: { onReport: (mode: LayoutMode, v: View) => void }
   // Distinct objects per slot, like App's makeDefaultView(): a shared object
   // would hide restore-on-mode-switch bugs (the prop identity never changes).
   const [byMode, setByMode] = useState<Record<LayoutMode, View>>(() => ({
-    lanes: { ...DEFAULT_VIEW }, mindmap: { ...DEFAULT_VIEW }, thread: { ...DEFAULT_VIEW },
+    lanes: { ...DEFAULT_VIEW }, mindmap: { ...DEFAULT_VIEW },
   }));
   const handleViewChange = (m: LayoutMode, zoom: number, pan: View['pan']) => {
     onReport(m, { zoom, pan });
@@ -122,7 +122,7 @@ describe('Canvas ⇄ App view sync (flicker regression)', () => {
     expect(transform()).toBe(expected);
   });
 
-  it('cycling lanes → mindmap → thread → lanes restores each mode view and settles', async () => {
+  it('cycling lanes → mindmap → lanes → mindmap restores each mode view and settles', async () => {
     const onReport = vi.fn();
     render(<Harness onReport={onReport} />);
     zoomIn(); panBy(30, 10);
@@ -134,11 +134,6 @@ describe('Canvas ⇄ App view sync (flicker regression)', () => {
     zoomIn(); zoomIn();
     await expectSettled(onReport);
     const mindmapView = transform();
-
-    toggleMode(); // → thread
-    await expectSettled(onReport);
-    zoomIn(); // wheel over the thread page must not destabilise anything
-    await expectSettled(onReport);
 
     toggleMode(); // → lanes
     await expectSettled(onReport);

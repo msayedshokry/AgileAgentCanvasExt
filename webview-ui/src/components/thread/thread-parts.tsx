@@ -81,7 +81,11 @@ export function Tile({ icon, label, value, note, tone, onClick }: {
 }
 
 /** `label` is a short id (shown in the mono id style), `detail` the text. */
-export interface CheckItem { key: string; label?: string; detail?: string; checked: boolean; badge?: string }
+export interface CheckItem {
+  key: string; label?: string; detail?: string; checked: boolean; badge?: string;
+  /** A button after the item, e.g. "Draft test". */
+  action?: { label: string; title: string; onClick: () => void };
+}
 
 /** A titled checklist; ticking calls `onToggle` (the caller saves it). */
 export function Checklist({ title, items, onToggle, summary }: {
@@ -100,6 +104,9 @@ export function Checklist({ title, items, onToggle, summary }: {
               {it.badge && <span className="thread-badge">{it.badge}</span>}
             </span>
           </label>
+          {it.action && (
+            <button type="button" className="thread-more is-inline" title={it.action.title} onClick={it.action.onClick}>{it.action.label}</button>
+          )}
         </li>
       )} />
     </section>

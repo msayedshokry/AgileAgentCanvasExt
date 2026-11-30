@@ -2,13 +2,13 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import './AppHeader.css';
 
-/** The two sections of the app: planning artifacts, and agents running them. */
-export type AppView = 'plan' | 'agents';
+/** The sections of the app: planning artifacts, one card's thread, and agents running them. */
+export type AppView = 'plan' | 'thread' | 'agents';
 
 /** The view to open on: the one saved in the webview state, else Plan. */
 export function savedView(state: unknown): AppView {
   const saved = (state as { mainView?: unknown } | null | undefined)?.mainView;
-  return saved === 'agents' ? 'agents' : 'plan';
+  return saved === 'agents' || saved === 'thread' ? saved : 'plan';
 }
 
 interface AppHeaderProps {
@@ -33,6 +33,7 @@ interface ViewTab {
 
 const TABS: readonly ViewTab[] = [
   { view: 'plan', label: 'Plan', icon: 'plan', hint: 'Plan — your product artifacts on the canvas' },
+  { view: 'thread', label: 'Thread', icon: 'workflow', hint: 'Thread — one card from brief to proof: why it exists, what it needs, what is next' },
   { view: 'agents', label: 'Agents', icon: 'agent', hint: 'Agents — AI agents work through your stories on the board' },
 ];
 
@@ -43,7 +44,7 @@ function agentsTabName(running: number, needsYou: number): string {
   return parts.join(', ');
 }
 
-/** Top bar: project, the Plan | Agents switch, and global actions. */
+/** Top bar: project, the Plan | Thread | Agents switch, and global actions. */
 export function AppHeader({ view, onViewChange, projectName, onSwitchProject, runningCount, needsYouCount, children }: AppHeaderProps) {
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;

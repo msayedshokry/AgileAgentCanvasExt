@@ -11,11 +11,15 @@ import { Icon, ARTIFACT_TYPE_ICON } from '../Icon';
 import { TYPE_LABELS } from '../ArtifactCard';
 import { vscode } from '../../vscodeApi';
 import type { CardThread } from './thread-model';
-import { act, Checklist, KIND_LABEL, RefList, Tile } from './thread-parts';
+import { act, Checklist, KIND_LABEL, Tile } from './thread-parts';
+import { Relations } from './thread-relations';
+import { Evidence } from './thread-evidence';
 
 export interface ThreadCardProps {
   t: CardThread;
   artifact: Artifact;
+  /** Every card, for adding dependencies and trace links. */
+  artifacts: Artifact[];
   agentStatus?: string;
   canGoBack: boolean;
   onBack: () => void;
@@ -91,13 +95,24 @@ function Checklists({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'arti
     <>
       <Checklist title="Acceptance criteria" onToggle={setCriterion}
         summary={untested ? `${untested} without a test` : undefined}
-        items={t.criteria.map(c => ({ key: String(c.index), label: c.id, detail: c.text !== c.id ? c.text : undefined, checked: c.verified, badge: c.untested ? 'no test' : undefined }))} />
+        items={t.criteria.map(c => {
+          const draft = t.fixes.find(f => f.kind === 'draft-test' && f.ac === c.id);
+          return {
+            key: String(c.index), label: c.id, detail: c.text !== c.id ? c.text : undefined, checked: c.verified,
+            badge: c.untested ? 'no test' : undefined,
+            action: draft ? { label: 'Draft test', title: draft.title, onClick: () => applyFix(artifact.id, draft) } : undefined,
+          };
+        })} />
       <Checklist title="Tasks" onToggle={setTask}
         items={t.taskList.map(task => ({ key: String(task.index), label: task.id, detail: task.text, checked: task.done }))} />
       <Checklist title="Definition of Done" onToggle={setDod}
         items={(t.dod ?? []).map(d => ({ key: d.id, detail: d.item, checked: d.confirmed, badge: d.required ? undefined : 'optional' }))} />
     </>
   );
+}
+
+function applyFix(id: string, fix: CardThread['fixes'][number]) {
+  vscode.postMessage({ type: 'applyCardFix', id, message: fix.message, kind: fix.kind });
 }
 
 function Attention({ t }: { t: CardThread }) {
@@ -115,13 +130,21 @@ function Attention({ t }: { t: CardThread }) {
             </button>
           </li>
         ))}
-        {t.gaps.messages.map((m, i) => (
-          <li key={i}>
-            <button type="button" className="thread-issue" onClick={() => act(id, 'source')} title="Open in the project file">
-              <Icon name="risk" size={12} /> {m}
-            </button>
-          </li>
-        ))}
+        {t.gaps.messages.map((m, i) => {
+          const fix = t.fixes.find(f => f.message === m);
+          return (
+            <li key={i} className="thread-gap">
+              <button type="button" className="thread-issue" onClick={() => act(id, 'source')} title="Open in the project file">
+                <Icon name="risk" size={12} /> {m}
+              </button>
+              {fix && (
+                <button type="button" className="thread-btn is-small" onClick={() => applyFix(id, fix)} title={fix.title}>
+                  {fix.kind === 'draft-test' ? 'Draft test' : 'Fix'}
+                </button>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -166,12 +189,16 @@ function Header({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'artifact
 }
 
 function RunBanner({ id, status }: { id: string; status?: string }) {
+  const terminal = status === 'running';
   if (!status || status === 'idle' || !RUN_LABEL[status]) return null;
   const live = status === 'running' || status === 'queued';
   return (
     <div className={`thread-run is-${status}`} role="status">
       <span className={`thread-run-dot${live ? ' is-live' : ''}`} aria-hidden="true" />
       <span>{RUN_LABEL[status]}</span>
+      {terminal && (
+        <button type="button" className="thread-btn is-small" onClick={() => vscode.postMessage({ type: 'kanban:jumpToTerminal', artifactId: id })}>Terminal</button>
+      )}
       <button type="button" className="thread-btn is-small" onClick={() => act(id, 'board')}>See on board</button>
     </div>
   );
@@ -196,7 +223,7 @@ function Path({ t, canGoBack, onBack, onSelect }: Pick<ThreadCardProps, 't' | 'c
   );
 }
 
-export function ThreadCard({ t, artifact, agentStatus, canGoBack, onBack, onSelect, onOpenDetail, onUpdate }: ThreadCardProps) {
+export function ThreadCard({ t, artifact, artifacts, agentStatus, canGoBack, onBack, onSelect, onOpenDetail, onUpdate }: ThreadCardProps) {
   const select = (id: string) => onSelect(id);
   return (
     <article className="thread-page" aria-label={`Thread for ${t.card.id}`}>
@@ -208,11 +235,8 @@ export function ThreadCard({ t, artifact, agentStatus, canGoBack, onBack, onSele
         <Checklists t={t} artifact={artifact} onUpdate={onUpdate} />
       </div>
       <div className="thread-columns">
-        <RefList title="Made of" refs={t.children} onSelect={select} />
-        <RefList title="Depends on" refs={t.dependsOn} onSelect={select} />
-        <RefList title="Blocks" refs={t.blocks} onSelect={select} />
-        <RefList title="Traces to" refs={t.tracesTo} onSelect={select} />
-        <RefList title="Traced by" refs={t.tracedBy} onSelect={select} />
+        <Relations t={t} artifact={artifact} artifacts={artifacts} onSelect={select} onUpdate={onUpdate} />
+        <Evidence t={t} />
         <Attention t={t} />
       </div>
       <footer className="thread-foot">

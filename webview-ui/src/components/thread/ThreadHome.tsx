@@ -2,6 +2,7 @@
  * The thread view with no card selected: the project, its next steps, what
  * needs attention and its epics. Long lists show the first few and expand.
  */
+import type { Artifact } from '../../types';
 import type { ProjectHome } from './thread-model';
 import { act, Bar, Expandable, RefButton } from './thread-parts';
 
@@ -9,7 +10,40 @@ const NEXT_LIMIT = 3;
 const GAP_LIMIT = 5;
 const EPIC_LIMIT = 12;
 
-export function ThreadHome({ h, onSelect }: { h: ProjectHome; onSelect: (id: string) => void }) {
+const LIVE = new Set(['running', 'queued']);
+
+/** Agents working right now, and the latest commits naming cards. */
+function Activity({ h, artifacts, agentStatuses, onSelect }: {
+  h: ProjectHome; artifacts: Artifact[]; agentStatuses?: ReadonlyMap<string, string>; onSelect: (id: string) => void;
+}) {
+  const running = [...(agentStatuses ?? new Map<string, string>()).entries()]
+    .filter(([, s]) => LIVE.has(s))
+    .flatMap(([id, s]) => { const a = artifacts.find(x => x.id === id); return a ? [{ a, s }] : []; });
+  if (running.length === 0 && h.activity.length === 0) return null;
+  return (
+    <section className="thread-list thread-epics">
+      <h3 className="thread-kicker">Recent activity</h3>
+      <ul className="thread-log">
+        {running.map(({ a, s }) => (
+          <li key={`run-${a.id}`} className="thread-activity">
+            <span className="thread-log-who"><span className="thread-run-dot is-live" aria-hidden="true" /> {s === 'queued' ? 'Agent queued' : 'Agent running'}</span>
+            <button type="button" className="thread-crumb" onClick={() => onSelect(a.id)}>{a.id}</button> {a.title}
+          </li>
+        ))}
+        {h.activity.map(c => (
+          <li key={`${c.ref.id}-${c.sha}`} className="thread-activity">
+            <span className="thread-log-who"><code>{c.sha}</code>{c.date && <> · {c.date.slice(0, 10)}</>}</span>
+            <button type="button" className="thread-crumb" onClick={() => onSelect(c.ref.id)}>{c.ref.id}</button> {c.message}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function ThreadHome({ h, onSelect, artifacts = [], agentStatuses }: {
+  h: ProjectHome; onSelect: (id: string) => void; artifacts?: Artifact[]; agentStatuses?: ReadonlyMap<string, string>;
+}) {
   return (
     <article className="thread-page" aria-label="Project overview">
       <header className="thread-head">
@@ -51,6 +85,8 @@ export function ThreadHome({ h, onSelect }: { h: ProjectHome; onSelect: (id: str
             )} />
           )}
         </section>
+
+        <Activity h={h} artifacts={artifacts} agentStatuses={agentStatuses} onSelect={onSelect} />
 
         <section className="thread-list thread-epics">
           <h3 className="thread-kicker">Epics</h3>

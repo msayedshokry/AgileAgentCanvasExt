@@ -36,9 +36,18 @@ describe('AppHeader', () => {
   });
 
   it('moves between tabs with the arrow keys', () => {
-    const { onViewChange } = setup();
+    const { onViewChange } = setup({ view: 'plan' });
     fireEvent.keyDown(screen.getByRole('tab', { name: /Plan/ }), { key: 'ArrowRight' });
-    expect(onViewChange).toHaveBeenCalledWith('agents');
+    expect(onViewChange).toHaveBeenCalledWith('thread');
+  });
+
+  it('moves from Thread to Agents with ArrowRight and back to Plan with ArrowLeft', () => {
+    const { onViewChange } = setup({ view: 'thread' });
+    const tab = screen.getByRole('tab', { name: /Thread/ });
+    fireEvent.keyDown(tab, { key: 'ArrowRight' });
+    expect(onViewChange).toHaveBeenLastCalledWith('agents');
+    fireEvent.keyDown(tab, { key: 'ArrowLeft' });
+    expect(onViewChange).toHaveBeenLastCalledWith('plan');
   });
 
   it('says how many agents are running and how many need you', () => {

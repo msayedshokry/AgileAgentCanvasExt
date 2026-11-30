@@ -38,11 +38,35 @@ export function findingForDiagnostic(findings: readonly ValidationFinding[], mes
 /** The findings behind the Problems panel right now (the last refresh). */
 export type FindingsGetter = () => readonly ValidationFinding[];
 
-function fixContext(store: ArtifactStore): FixContext {
+export function fixContext(store: ArtifactStore): FixContext {
   return {
     artifact: (id) => store.findArtifactById(id)?.artifact as Record<string, unknown> | undefined,
     decisions: () => (store.getState().architecture?.decisions ?? []) as ArchitectureDecision[],
   };
+}
+
+/** The fix a canvas card can offer for a finding (thread view), or null. */
+export function planCardFix(f: ValidationFinding, ctx: FixContext): { kind: 'fix' | 'draft-test'; title: string } | null {
+  const draft = planDraftTest(f, ctx);
+  if (draft) return { kind: 'draft-test', title: draft.title };
+  const plan = planFix(f, ctx);
+  return plan ? { kind: 'fix', title: plan.title } : null;
+}
+
+/**
+ * A fix clicked in the thread view: find the card's finding by its message in
+ * the current project and run it the way the light bulb does (which re-plans
+ * and says "Already fixed" when it no longer applies).
+ */
+export async function applyCardFix(store: ArtifactStore, cardId: unknown, message: unknown, kind: unknown): Promise<void> {
+  if (typeof cardId !== 'string' || typeof message !== 'string') return;
+  const finding = validateProject(store.getState()).findings.find(f => f.artifactId === cardId && f.message === message);
+  if (!finding) {
+    void vscode.window.showInformationMessage('Already fixed: that problem is no longer reported.');
+    return;
+  }
+  const command = kind === 'draft-test' ? CREATE_TEST_COMMAND : APPLY_COMMAND;
+  await vscode.commands.executeCommand(command, diagnosticMessage(finding));
 }
 
 class ValidationQuickFixes implements vscode.CodeActionProvider {

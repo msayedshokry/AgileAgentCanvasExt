@@ -46,6 +46,7 @@ describe('attachCardSignals', () => {
     const out = byId(attachCardSignals(cards, index, { commits }, []));
     expect(out.get('S-1.1')!.code).toEqual({ files: 2, commits: 0 });
     expect(out.get('S-1.2')!.code).toEqual({ files: 1, commits: 1 });
+    expect(out.get('S-1.2')!.recentCommits).toEqual([{ sha: 'a1', message: 'S-1.2: refunds' }]);
     expect(out.get('FR-1')!.code).toBeUndefined();
   });
 

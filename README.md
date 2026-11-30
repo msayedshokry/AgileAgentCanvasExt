@@ -46,11 +46,21 @@ Not sure which command to use? Ask `@agileagentcanvas /help` and describe what y
 
 ### Visual Canvas
 
-Every artifact is a card, color-coded by lane and connected to what it depends on. Switch between three views with `L`: **Lanes**, **Mind Map** and **Thread**. Each card has a **Refine with AI** menu with the workflows that fit it, such as Dev Story, Code Review or Sprint Planning. The **Next Up** view in the sidebar lists what the process says to do next, grouped by step and role.
+Every artifact is a card, color-coded by lane and connected to what it depends on. Switch between **Lanes** and **Mind Map** with `L`. Each card has a **Refine with AI** menu with the workflows that fit it, such as Dev Story, Code Review or Sprint Planning. The **Next Up** view in the sidebar lists what the process says to do next, grouped by step and role.
 
 - **Mind Map** lays the project out as a tree, one column per level from brief to tasks. Fold branches or show the tree down to a level, turn on **Problems only** to see just what needs attention, and drag a story onto another epic (or an epic onto another requirement) to move it.
-- **Thread** tells one card's story on a single page: where it sits (brief → requirement → epic), why it exists, what it's made of, what it depends on and blocks, proof that it works (acceptance criteria, tests, code, UX), what needs attention and its next step, with a **Start** button. Tick acceptance criteria, tasks and Definition of Done items, or change the status, right there; a running agent shows live. Click any name to follow the thread there and **Back** to return. With no card selected it shows the project: its epics with progress, the biggest gaps and the next steps. **Show Thread** opens it from the sidebar tree, Next Up, a card's page or a mind-map card.
 - **Status chips** on cards in every view show test results, code files, UX coverage and the card's Next Up step. Click one to list the tests, open a code file or the UX journey, or start the step.
+
+### Thread
+
+The **Thread** tab (next to Plan and Agents) tells one card's story on a single page, so you can understand it and act on it without hunting through files.
+
+- **Where it sits and why:** its path from the brief, its description, and what it's made of, depends on, blocks and traces to. Click any name to follow the thread there; **Back** returns.
+- **Proof:** acceptance criteria verified, tests (failing, flaky and stale ones named, each test case with its last runs), code files and commits, UX coverage and the Definition of Done.
+- **Act in place:** change the status; tick criteria, tasks and Definition of Done items; add or remove dependencies and requirements; add a story or test case; **Fix** a validation gap or **Draft test** for an untested criterion; **Start** the next step and watch the agent run live.
+- **With no card selected** it shows the project: next steps, what needs attention, recent activity and epics with progress.
+
+Open it from the tab, with **Show Thread** in the sidebar tree, Next Up and a card's page, from any card's hover actions, or press `G` with a card selected.
 
 ![Canvas cards for the product brief, vision, PRD, risks and requirements, with the Next Up view in the sidebar](images/canvas-cards.png)
 
@@ -260,7 +270,8 @@ Run these from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
 | `F` | Focus mode |
 | `M` | Minimap |
 | `T` | Type and status filters |
-| `L` | Switch view (Lanes → Mind Map → Thread) |
+| `L` | Switch between Lanes and Mind Map |
+| `G` | Show the selected card in the Thread tab |
 | `/` | Search |
 | `Esc` | Close panel / deselect (in Thread, back to the project) |
 | `Backspace` / `S` / `O` | Thread: back to the previous card, start its next step, open the card |

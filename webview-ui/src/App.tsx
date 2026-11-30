@@ -2,6 +2,7 @@ import { Component, useState, useEffect, useMemo, useRef } from 'react';
 import { useEvent } from './agentic-kanban/useEvent';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Canvas } from './components/Canvas';
+import { ThreadView } from './components/thread/ThreadView';
 import type { LayoutMode } from './components/Canvas';
 import { AICursor } from './components/AICursor';
 import { Toolbar } from './components/Toolbar';
@@ -226,7 +227,7 @@ function App() {
   });
 
   // ── Canvas view (zoom + pan) persistence — PER LAYOUT MODE ───────────────
-  // Each of `lanes | mindmap | thread` remembers its own view so panning
+  // Each of `lanes | mindmap` remembers its own view so panning
   // the mindmap doesn't clobber the lanes view (and vice versa). Storage
   // shape is `canvasViewByMode: Record<LayoutMode, {zoom, pan}>`.
   //
@@ -261,13 +262,11 @@ function App() {
       return {
         lanes: slot('lanes'),
         mindmap: slot('mindmap'),
-        thread: slot('thread'),
       };
     } catch (_) { /* ignore */ }
     return {
       lanes: makeDefaultView(),
       mindmap: makeDefaultView(),
-      thread: makeDefaultView(),
     };
   });
 
@@ -333,7 +332,7 @@ function App() {
     }, 150);
   });
 
-  // ── Layout mode (lanes ⇄ mindmap ⇄ thread) persistence ────────────────
+  // ── Layout mode (lanes ⇄ mindmap) persistence ────────────────
   // Mirrors the canvasView pattern above: lazy-seed from vscode.getState on
   // first mount, then write back on every user toggle. Layout flips are
   // discrete user actions (keyboard 'L' or the canvas toggle button), not
@@ -341,12 +340,13 @@ function App() {
   // warranted and would only complicate the "last choice wins" contract.
   // Validation guards against stale / corrupted persisted values being
   // promoted to an unknown LayoutMode.
-  const VALID_LAYOUT_MODES: ReadonlyArray<LayoutMode> = ['lanes', 'mindmap', 'thread'];
+  const VALID_LAYOUT_MODES: ReadonlyArray<LayoutMode> = ['lanes', 'mindmap'];
   const [layoutMode, setLayoutMode] = useState<LayoutMode>(() => {
     try {
       const saved = (vscode.getState() as Record<string, unknown> | undefined)?.layoutMode;
-      // The 3D corpus view became the thread view.
-      if (saved === 'corpus3d') return 'thread';
+      // Older third views (the 3D corpus, then the thread as a canvas mode)
+      // now live elsewhere; open the mind map, the closest canvas view.
+      if (saved === 'corpus3d' || saved === 'thread') return 'mindmap';
       if (typeof saved === 'string' && (VALID_LAYOUT_MODES as readonly string[]).includes(saved)) {
         return saved as LayoutMode;
       }
@@ -903,18 +903,15 @@ function App() {
     // Keep selectedId so card stays highlighted
   });
 
-  // Show thread: the canvas's thread view on one card. A new nonce makes the
-  // Canvas switch even when App's layoutMode already says 'thread'.
-  const [layoutRequest, setLayoutRequest] = useState<{ mode: LayoutMode; nonce: number } | undefined>(undefined);
+  // Show thread: the Thread tab on one card.
   const showThread = useEvent((id: string) => {
     if (detailPanelOpen && detailPanelDirty) {
       setPendingNavigation({ type: 'select', id });
       return;
     }
-    handleViewChange('plan');
     setDetailPanelOpen(false);
     setSelectedId(id);
-    setLayoutRequest(prev => ({ mode: 'thread', nonce: (prev?.nonce ?? 0) + 1 }));
+    handleViewChange('thread');
   });
 
   // --- Unsaved changes navigation guard handlers ---
@@ -1434,6 +1431,19 @@ function App() {
           </ErrorBoundary>
         ) : (
           <>
+            {view === 'thread' ? (
+              <ErrorBoundary label="Thread">
+                <ThreadView
+                  artifacts={artifacts}
+                  selectedId={selectedId}
+                  onSelect={handleArtifactSelect}
+                  onOpenDetail={handleOpenDetailPanel}
+                  onUpdate={handleArtifactUpdate}
+                  agentStatuses={agentStatuses}
+                  onOpenSearch={handleOpenSearch}
+                />
+              </ErrorBoundary>
+            ) : (
             <Canvas
               artifacts={artifacts}
               selectedId={selectedId}
@@ -1463,9 +1473,9 @@ function App() {
               onShowPlan={handleShowPlan}
               initialLayoutMode={layoutMode}
               onLayoutModeChange={handleLayoutModeChange}
-              layoutRequest={layoutRequest}
-              agentStatuses={agentStatuses}
+              onShowThread={showThread}
             />
+            )}
             
             {detailPanelOpen && selectedArtifact && (
               <ErrorBoundary label="Detail Panel" key={selectedArtifact.id}>

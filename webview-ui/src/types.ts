@@ -1409,6 +1409,10 @@ export interface Artifact {
   dod?: { id: string; item: string; required: boolean; confirmed: boolean }[];
   /** A story's acceptance criteria that no test case covers (set by the extension). */
   untestedAcs?: string[];
+  /** One-click fixes for this card's findings (set by the extension). */
+  fixes?: { message: string; kind: 'fix' | 'draft-test'; title: string; ac?: string }[];
+  /** The latest commits naming this story (set by the extension). */
+  recentCommits?: { sha: string; date?: string; message: string }[];
 }
 
 // =============================================================================

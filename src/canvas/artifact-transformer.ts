@@ -7,6 +7,8 @@ import { latestNextUpRows } from '../validation/next-up-latest';
 import { attachCardSignals } from './card-signals';
 import type { CardSignalExtras } from './card-signals';
 import { dodItemsForBoard } from '../validation/dod';
+import { attachCardFixes, fixesByCard } from './card-fixes';
+import { fixContext, planCardFix } from '../validation/quick-fixes';
 import { ArtifactStore } from '../state/artifact-store';
 import { createLogger } from '../utils/logger';
 import type { AcceptanceCriterion } from '../types/index';
@@ -1103,6 +1105,8 @@ export function buildArtifacts(store: ArtifactStore, workspaceRoot?: string, pla
                             userStory: story.userStory,
                             acceptanceCriteria: story.acceptanceCriteria,
                             dodConfirmed: story.dodConfirmed,
+                            agentNotes: story.agentNotes,
+                            requirementRefs: story.requirementRefs,
                             technicalNotes: story.technicalNotes,
                             storyPoints: story.storyPoints,
                             epicId: epicId,
@@ -1127,7 +1131,8 @@ export function buildArtifacts(store: ArtifactStore, workspaceRoot?: string, pla
                                 preconditions: tc.preconditions,
                                 priority: tc.priority,
                                 tags: tc.tags,
-                                relatedRequirements: tc.relatedRequirements
+                                relatedRequirements: tc.relatedRequirements,
+                                runHistory: tc.runHistory
                             })) : undefined
                         }
                     });
@@ -1455,6 +1460,8 @@ export function buildArtifacts(store: ArtifactStore, workspaceRoot?: string, pla
         const report = validateProject(state);
         extras.findings = report.findings;
         result = attachValidationSummaries(artifacts, report);
+        const ctx = fixContext(store);
+        result = attachCardFixes(result, fixesByCard(report.findings, f => planCardFix(f, ctx)));
     } catch (err) {
         logger.warn(`[ArtifactTransformer] Validation badges skipped: ${err instanceof Error ? err.message : String(err)}`);
     }

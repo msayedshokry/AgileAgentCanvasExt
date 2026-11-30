@@ -1113,53 +1113,36 @@ describe('Canvas', () => {
       fireEvent.keyDown(canvas, { key: 'l' });
       expect(screen.getByText('120%')).toBeInTheDocument();
 
-      // L cycles lanes → mindmap → thread → lanes. The thread view has its
-      // own camera, so the 2D zoom readout is hidden there.
+      // L toggles back to lanes; the zoom readout is unchanged.
       fireEvent.keyDown(canvas, { key: 'l' });
-      expect(screen.queryByText('120%')).toBeNull();
+      expect(screen.getByText('120%')).toBeInTheDocument();
 
-      // Back to lanes: zoom is not forcibly reset.
-      // The manual reset was removed to eliminate flickering on
-      // mode switches (the [initialCanvasView, layoutMode] effect
-      // re-seeds from App's saved state instead).
+      // Back to mindmap once more: still not reset.
       fireEvent.keyDown(canvas, { key: 'l' });
-      // In test mode (no App parent, no initialCanvasView), zoom
-      // stays at 120% after the round-trip.
       expect(screen.getByText('120%')).toBeInTheDocument();
     });
 
-    // Lock the thread reachability restored by the 3-mode cycle on the
-    // .mindmap-toggle button. The 'L' keyboard shortcut stays 2-mode (per
-    // the 2-press-reset contract above) so thread is only reachable via
-    // the cycle button. The button cycles: lanes → mindmap → thread → lanes.
-    it('should cycle to thread via mindmap-toggle button — 2nd click leaves lanes/mindmap chrome', () => {
+    // The .mindmap-toggle button toggles lanes ⇄ mindmap (the thread is a
+    // header tab, not a canvas layout mode).
+    it('should toggle lanes and mindmap via mindmap-toggle button', () => {
       render(<Canvas {...defaultProps} />);
 
       const toggleBtn = document.querySelector('.mindmap-toggle') as HTMLElement;
       expect(toggleBtn).toBeInTheDocument();
+      expect(toggleBtn).toHaveAttribute('title', 'Switch to mind map (L)');
 
       // Click 1: lanes → mindmap
       fireEvent.click(toggleBtn);
       expect(document.querySelector('.mindmap-mode-indicator')).toBeInTheDocument();
       expect(document.querySelector('.canvas')).toHaveClass('mindmap-mode');
       expect(document.querySelector('.column-headers')).not.toBeInTheDocument();
+      expect(toggleBtn).toHaveAttribute('title', 'Switch to lane view (L)');
 
-      // Click 2: mindmap → thread
-      // In thread mode Canvas renders <ThreadView> instead of
-      // <div className="canvas-content">; the mindmap-mode-indicator
-      // (mindmap-only), column-headers (lanes-only), and swim-lanes
-      // (lanes-only) are all gone. The button still has the class so
-      // clicking it advances the cycle one more stop.
-      fireEvent.click(toggleBtn);
-      expect(document.querySelector('.mindmap-mode-indicator')).not.toBeInTheDocument();
-      expect(document.querySelector('.canvas-content')).not.toBeInTheDocument();
-      expect(document.querySelector('.column-headers')).not.toBeInTheDocument();
-
-      // Click 3: thread → lanes (back to the start, with zoom/pan reset)
+      // Click 2: mindmap → lanes (no thread stop)
       fireEvent.click(toggleBtn);
       expect(document.querySelector('.column-headers')).toBeInTheDocument();
       expect(document.querySelector('.mindmap-mode-indicator')).not.toBeInTheDocument();
-      expect(screen.getByText('100%')).toBeInTheDocument();
+      expect(toggleBtn).toHaveAttribute('title', 'Switch to mind map (L)');
     });
   });
 
@@ -2026,11 +2009,10 @@ describe('Canvas', () => {
       zoomIn();
       const [, lanesZoom, lanesPan] = onCanvasViewChange.mock.lastCall!;
 
-      // Mindmap: a different view, then on through thread back to lanes.
+      // Mindmap: a different view, then back to lanes.
       toggleMode();
       rerender(renderWith({ zoom: 0.5, pan: { x: 10, y: 10 } }));
       zoomIn();
-      toggleMode();
       toggleMode();
 
       // App restores the saved lanes view V. The mode change must have cleared

@@ -42,6 +42,8 @@ interface ArtifactCardProps {
   onToggleStoryExpand?: (id: string) => void;
   onRefineWithAI?: (artifact: Artifact) => void;
   onElicit?: (artifact: Artifact) => void;
+  /** Show the card in the Thread tab. */
+  onShowThread?: (id: string) => void;
 }
 
 export const TYPE_LABELS: Record<Artifact['type'], string> = {
@@ -144,7 +146,8 @@ export const ArtifactCard = React.memo(
     onToggleCategoryExpand,
     onToggleStoryExpand,
     onRefineWithAI,
-    onElicit
+    onElicit,
+    onShowThread
   }: ArtifactCardProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState(artifact.title);
@@ -342,6 +345,17 @@ export const ArtifactCard = React.memo(
           >
             <Icon name="info" size={14} />
           </button>
+
+          {onShowThread && (
+            <button
+              className="card-thread-btn"
+              onClick={(e) => { e.stopPropagation(); onShowThread(artifact.id); }}
+              title="Show thread"
+              aria-label="Show thread"
+            >
+              <Icon name="workflow" size={14} />
+            </button>
+          )}
 
           {/* Documentation button */}
           <button

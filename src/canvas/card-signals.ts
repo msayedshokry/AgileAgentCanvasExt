@@ -8,6 +8,7 @@
 //   nextUp  — the card's row in Next Up: rank, step and role
 //   dod     — a story's Definition of Done checklist (project items, ticked)
 //   untestedAcs — a story's acceptance criteria no test case covers
+//   recentCommits — the latest commits naming a story (thread activity)
 // Pure: index, config and Next Up rows in, new card objects out.
 
 import type { ProjectIndex } from '../validation/project-index';
@@ -48,7 +49,13 @@ export interface CardSignals {
   nextUp?: CardNextUp;
   dod?: CardDodItem[];
   untestedAcs?: string[];
+  recentCommits?: CardCommit[];
 }
+
+export interface CardCommit { sha: string; date?: string; message: string }
+
+const MAX_RECENT_COMMITS = 3;
+const MAX_COMMIT_SUBJECT = 120;
 
 export interface NextUpRowLike { rank: number; gap: string; role: string; id: string }
 
@@ -169,8 +176,15 @@ export function attachCardSignals<T extends CardLike>(
       const acs = untested.get(card.id);
       if (acs?.length) signals.untestedAcs = acs;
       const files = storyCodeFiles(index, card.id, config).length;
-      const commits = config.commits?.length ? storyCommits(card.id, config.commits).length : 0;
+      const named = config.commits?.length ? storyCommits(card.id, config.commits) : [];
+      const commits = named.length;
       if (files > 0 || commits > 0) signals.code = { files, commits };
+      if (named.length) {
+        signals.recentCommits = [...named]
+          .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
+          .slice(0, MAX_RECENT_COMMITS)
+          .map(c => ({ sha: c.sha.slice(0, 7), ...(c.date ? { date: c.date } : {}), message: c.message.split(/\r?\n/)[0].slice(0, MAX_COMMIT_SUBJECT) }));
+      }
     }
     const u = ux.get(card.id);
     if (u?.length) signals.ux = u;

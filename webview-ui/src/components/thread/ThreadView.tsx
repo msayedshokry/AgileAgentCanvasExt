@@ -5,9 +5,10 @@
  * it shows the project home. Every name re-centres the thread; Back returns
  * to the card you came from.
  *
- * Keys (when focus is not in a field): ↑/↓ move between links and controls,
- * Backspace or Alt+← goes back, S starts the next step, O opens the card.
- * Esc (handled by the canvas) returns to the project.
+ * It is its own tab (Plan · Thread · Agents). Keys (when focus is not in a
+ * field): ↑/↓ move between links and controls, Backspace or Alt+← goes back,
+ * S starts the next step, O opens the card, Esc returns to the project and
+ * / searches for a card.
  */
 import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -16,6 +17,7 @@ import { buildHome, buildThread } from './thread-model';
 import { ThreadCard } from './ThreadCard';
 import { ThreadHome } from './ThreadHome';
 import { act } from './thread-parts';
+import { vscode } from '../../vscodeApi';
 import './thread.css';
 
 interface ThreadViewProps {
@@ -26,14 +28,27 @@ interface ThreadViewProps {
   onUpdate?: (id: string, updates: Partial<Artifact>) => void;
   /** Live agent run status by card id. */
   agentStatuses?: ReadonlyMap<string, string>;
+  /** `/`: find a card to follow. */
+  onOpenSearch?: () => void;
 }
 
 const MAX_HISTORY = 50;
 const FOCUSABLE = 'button, select, input, [href]';
 
-/** Cards visited before the current one; going back doesn't add to it. */
+const HISTORY_KEY = 'threadHistory';
+
+function savedHistory(): (string | null)[] {
+  const saved = (vscode.getState() as Record<string, unknown> | undefined)?.[HISTORY_KEY];
+  return Array.isArray(saved) ? saved.filter((x): x is string | null => x === null || typeof x === 'string').slice(-MAX_HISTORY) : [];
+}
+
+/** Cards visited before the current one (kept across reloads); going back doesn't add to it. */
 function useHistory(selectedId: string | null, onSelect: (id: string | null) => void) {
-  const [stack, setStack] = useState<(string | null)[]>([]);
+  const [stack, setStack] = useState<(string | null)[]>(savedHistory);
+  useEffect(() => {
+    const current = (vscode.getState() as Record<string, unknown> | undefined) ?? {};
+    vscode.setState({ ...current, [HISTORY_KEY]: stack });
+  }, [stack]);
   const previous = useRef(selectedId);
   const goingBack = useRef(false);
   useEffect(() => {
@@ -64,7 +79,7 @@ function moveFocus(root: HTMLElement, step: 1 | -1) {
   items[next].focus();
 }
 
-export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUpdate, agentStatuses }: ThreadViewProps) {
+export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUpdate, agentStatuses, onOpenSearch }: ThreadViewProps) {
   const thread = useMemo(() => (selectedId ? buildThread(artifacts, selectedId) : null), [artifacts, selectedId]);
   const home = useMemo(() => (thread ? null : buildHome(artifacts)), [thread, artifacts]);
   const artifact = thread ? artifacts.find(a => a.id === thread.card.id) : undefined;
@@ -79,6 +94,8 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
     const handled = (() => {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { moveFocus(root.current!, e.key === 'ArrowDown' ? 1 : -1); return true; }
       if (e.key === 'Backspace' || (e.altKey && e.key === 'ArrowLeft')) { back(); return canGoBack; }
+      if (e.key === '/' && onOpenSearch) { onOpenSearch(); return true; }
+      if (e.key === 'Escape' && selectedId) { onSelect(null); return true; }
       if (!thread || e.altKey) return false;
       if (e.key === 's' || e.key === 'S') { if (thread.nextUp) act(thread.card.id, 'next-up'); return !!thread.nextUp; }
       if (e.key === 'o' || e.key === 'O') { onOpenDetail(thread.card.id); return true; }
@@ -90,9 +107,12 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
   return (
     <div className="thread-view" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       {thread && artifact
-        ? <ThreadCard t={thread} artifact={artifact} agentStatus={agentStatuses?.get(thread.card.id)}
+        ? <ThreadCard t={thread} artifact={artifact} artifacts={artifacts} agentStatus={agentStatuses?.get(thread.card.id)}
             canGoBack={canGoBack} onBack={back} onSelect={onSelect} onOpenDetail={onOpenDetail} onUpdate={onUpdate} />
-        : home && <ThreadHome h={home} onSelect={id => onSelect(id)} />}
+        : home && <ThreadHome h={home} onSelect={id => onSelect(id)} artifacts={artifacts} agentStatuses={agentStatuses} />}
+      <p className="thread-keys" aria-hidden="true">
+        <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>⌫</kbd> back · <kbd>S</kbd> start · <kbd>O</kbd> open card · <kbd>Esc</kbd> project · <kbd>/</kbd> find a card
+      </p>
     </div>
   );
 }

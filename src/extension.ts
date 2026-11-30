@@ -1082,7 +1082,7 @@ async function openCanvasPanel(context: vscode.ExtensionContext, store: Artifact
                     break;
                 case 'addArtifact':
                     // Handle adding new artifacts - create, select, and open in edit mode
-                    await handleAddArtifact(message.artifactType, panel, store);
+                    await handleAddArtifact(message.artifactType, panel, store, message.parentId);
                     break;
                 case 'selectArtifact':
                     // Handle artifact selection - update the store to trigger workflow panel refresh

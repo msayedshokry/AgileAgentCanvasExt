@@ -8,7 +8,8 @@ import { ThreadView } from './ThreadView';
 import type { Artifact } from '../../types';
 
 const postMessage = vi.hoisted(() => vi.fn());
-vi.mock('../../vscodeApi', () => ({ vscode: { postMessage, getState: () => ({}), setState: () => undefined } }));
+const setState = vi.hoisted(() => vi.fn());
+vi.mock('../../vscodeApi', () => ({ vscode: { postMessage, getState: () => ({}), setState } }));
 
 function art(id: string, type: Artifact['type'], parentId?: string, extra: Partial<Artifact> = {}): Artifact {
   return {
@@ -20,6 +21,7 @@ function art(id: string, type: Artifact['type'], parentId?: string, extra: Parti
 
 const items: Artifact[] = [
   art('vision', 'vision', undefined, { title: 'TaskFlow', description: 'Help teams stay in flow.' }),
+  art('FR-1', 'requirement', 'vision', { title: 'Boards' }),
   art('E-1', 'epic', 'vision', { status: 'in-progress' }),
   art('S-1', 'story', 'E-1', { status: 'done' }),
   art('S-2', 'story', 'E-1', {
@@ -30,10 +32,18 @@ const items: Artifact[] = [
     validation: { errors: 0, warnings: 1, messages: ['AC-3 has no test case'] },
     nextUp: { rank: 1, step: 'fix', role: 'developer' },
     untestedAcs: ['AC-2'],
+    fixes: [
+      { message: 'AC-3 has no test case', kind: 'fix', title: 'Remove the broken reference' },
+      { message: 'Acceptance criterion AC-2 is not covered by any test case', kind: 'draft-test', title: 'Create a draft test case for AC-2', ac: 'AC-2' },
+    ],
+    recentCommits: [{ sha: 'abc1234', date: '2026-11-29T10:00:00Z', message: 'S-2: drag between columns' }],
     dod: [{ id: 'DOD-1', item: 'Code reviewed', required: true, confirmed: false }],
     metadata: {
       acceptanceCriteria: [{ id: 'AC-1', criterion: 'Cards move', status: 'verified' }, { id: 'AC-2', criterion: 'Order kept', status: 'draft' }],
       tasks: [{ id: 'T-1', description: 'Wire drag', status: 'todo' }],
+      dependencies: { blockedBy: ['S-1'] },
+      testCases: [{ id: 'TC-7', title: 'Drag reorders', status: 'failed', relatedRequirements: ['AC-1'], runHistory: [{ status: 'passed', at: 'a' }, { status: 'failed', at: 'b' }] }],
+      agentNotes: [{ author: 'Dev', text: 'Used dnd-kit', at: '2026-11-29 10:00' }],
     } as Artifact['metadata'],
   }),
 ];
@@ -96,7 +106,7 @@ describe('ThreadView — a card', () => {
     const onSelect = vi.fn();
     const onOpenDetail = vi.fn();
     renderS2(onSelect, onOpenDetail);
-    fireEvent.click(screen.getByRole('button', { name: /S-1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^S-1s*Title S-1/ }));
     expect(onSelect).toHaveBeenCalledWith('S-1');
     fireEvent.click(screen.getByRole('button', { name: 'Open card' }));
     expect(onOpenDetail).toHaveBeenCalledWith('S-2');
@@ -115,7 +125,7 @@ describe('ThreadView — working from the thread', () => {
   it('goes back to the card you came from', () => {
     render(<Live />);
     expect(screen.queryByRole('button', { name: /Back/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /S-1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^S-1s*Title S-1/ }));
     expect(screen.getByRole('article', { name: 'Thread for S-1' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Back/ }));
     expect(screen.getByRole('article', { name: 'Thread for S-2' })).toBeInTheDocument();
@@ -124,7 +134,7 @@ describe('ThreadView — working from the thread', () => {
 
   it('goes back with Backspace and starts the step with S', () => {
     render(<Live />);
-    fireEvent.click(screen.getByRole('button', { name: /S-1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^S-1s*Title S-1/ }));
     fireEvent.keyDown(document.querySelector('.thread-view')!, { key: 'Backspace' });
     expect(screen.getByRole('article', { name: 'Thread for S-2' })).toBeInTheDocument();
     fireEvent.keyDown(document.querySelector('.thread-view')!, { key: 's' });
@@ -184,5 +194,62 @@ describe('ThreadView — working from the thread', () => {
     expect(screen.getAllByRole('button', { name: /^Start implement/ })).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Show all 5 steps' }));
     expect(screen.getAllByRole('button', { name: /^Start implement/ })).toHaveLength(5);
+  });
+});
+
+describe('ThreadView — fixing and linking from the thread', () => {
+  it('fixes a gap and drafts a test for an untested criterion', () => {
+    render(<Live />);
+    const gap = screen.getByRole('button', { name: /AC-3 has no test case/ }).closest('li')!;
+    fireEvent.click(within(gap).getByRole('button', { name: 'Fix' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'applyCardFix', id: 'S-2', message: 'AC-3 has no test case', kind: 'fix' });
+    fireEvent.click(screen.getByRole('button', { name: 'Draft test' }));
+    expect(postMessage).toHaveBeenCalledWith({
+      type: 'applyCardFix', id: 'S-2', message: 'Acceptance criterion AC-2 is not covered by any test case', kind: 'draft-test',
+    });
+  });
+
+  it('removes and adds dependencies and trace links on a story', () => {
+    const onUpdate = vi.fn();
+    render(<Live onUpdate={onUpdate} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove S-1 from Depends on' }));
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: expect.objectContaining({ dependencies: { blockedBy: [] } }) });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Add a requirement it implements' }), { target: { value: 'FR-1' } });
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: expect.objectContaining({ requirementRefs: ['FR-1'] }) });
+  });
+
+  it('adds a child card under an epic', () => {
+    render(<Live start="E-1" />);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add story' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'addArtifact', artifactType: 'story', parentId: 'E-1' });
+  });
+
+  it('shows test cases with their last runs, agent notes and commits', () => {
+    render(<Live />);
+    const tests = screen.getByRole('heading', { name: 'Test cases' }).closest('section')!;
+    expect(within(tests).getByRole('img', { name: 'Last 2 runs: 1 passed, 1 failed' })).toBeInTheDocument();
+    expect(within(tests).getByText('covers AC-1')).toBeInTheDocument();
+    const work = screen.getByRole('heading', { name: 'Latest work' }).closest('section')!;
+    expect(within(work).getByText('Used dnd-kit')).toBeInTheDocument();
+    expect(within(work).getByText('S-2: drag between columns')).toBeInTheDocument();
+  });
+
+  it('jumps to the terminal of a running agent', () => {
+    render(<Live statuses={new Map([['S-2', 'running']])} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Terminal' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'kanban:jumpToTerminal', artifactId: 'S-2' });
+  });
+
+  it('shows running agents and recent commits on the project page', () => {
+    render(<Live start={null} statuses={new Map([['S-2', 'running']])} />);
+    const activity = screen.getByRole('heading', { name: 'Recent activity' }).closest('section')!;
+    expect(within(activity).getByText('Agent running')).toBeInTheDocument();
+    expect(within(activity).getByText(/drag between columns/)).toBeInTheDocument();
+  });
+
+  it('keeps the way back across reloads', () => {
+    render(<Live />);
+    fireEvent.click(screen.getByRole('button', { name: /^S-1s*Title S-1/ }));
+    expect(setState).toHaveBeenLastCalledWith(expect.objectContaining({ threadHistory: ['S-2'] }));
   });
 });

@@ -276,7 +276,7 @@ availability/state.
 **The React app** (`webview-ui/src`, ~68 TS/TSX files) renders three modes driven
 by `window.__AC_MODE__` (`detail` vs panel) and message traffic: the **canvas**
 (`components/`), the **agentic kanban** (`agentic-kanban/`, `components/kanban/`),
-and the canvas's **thread view** (`components/thread/`: one card's path, proof,
+and the **Thread tab** (`components/thread/`: one card's path, proof,
 relations and next step, or the project home). It
 renders artifact bodies with `marked` and exports images with `html2canvas`.
 

@@ -56,15 +56,13 @@ interface HarnessProps {
   onUpdate?: (id: string, updates: Partial<Artifact>) => void;
   onRefineWithAI?: (a: Artifact) => void;
   onElicit?: (a: Artifact) => void;
-  mode?: 'mindmap' | 'thread';
+  onShowThread?: (id: string) => void;
   initialSelected?: string | null;
-  screenshotTrigger?: number;
-  onScreenshotReady?: (dataUrl: string, format: 'png' | 'pdf') => void;
 }
 
 function Harness({
   items = artifacts, onOpenDetail = vi.fn(), onUpdate = vi.fn(), onRefineWithAI = vi.fn(), onElicit = vi.fn(),
-  mode = 'mindmap', initialSelected = null, screenshotTrigger, onScreenshotReady,
+  onShowThread, initialSelected = null,
 }: HarnessProps) {
   const [selected, setSelected] = useState<string | null>(initialSelected);
   return (
@@ -82,10 +80,8 @@ function Harness({
       onElicit={onElicit}
       onExpandLane={vi.fn()}
       onCollapseLane={vi.fn()}
-      initialLayoutMode={mode}
-      screenshotTrigger={screenshotTrigger}
-      screenshotFormat="png"
-      onScreenshotReady={onScreenshotReady}
+      initialLayoutMode="mindmap"
+      onShowThread={onShowThread}
     />
   );
 }
@@ -271,13 +267,6 @@ describe('Canvas mind map', () => {
     expect(card('S-1')).toBeNull();
   });
 
-  it('hides the 2D zoom controls and shows thread hints in the thread view', () => {
-    render(<Harness mode="thread" />);
-    expect(screen.queryByText('Reset')).toBeNull();
-    expect(screen.queryByText(/\d+%/)).toBeNull();
-    expect(screen.getByText('Follow a card')).toBeInTheDocument();
-  });
-
   it('shows tests, code, UX and Next Up on cards', () => {
     const items = artifacts.map(a => (a.id === 'S-2'
       ? {
@@ -367,36 +356,18 @@ describe('Canvas mind map', () => {
     expect(document.querySelectorAll('.dependency-arrows path[stroke-dasharray]').length).toBeGreaterThan(0);
   });
 
-  it('shows a mind-map card in the thread view from its hover actions', () => {
-    render(<Harness />);
+  it('asks to show a mind-map card in the thread view from its hover actions', () => {
+    const onShowThread = vi.fn();
+    render(<Harness onShowThread={onShowThread} />);
     fireEvent.click(within(card('S-2')!).getByRole('button', { name: 'Show thread' }));
-    expect(screen.getByRole('article', { name: 'Thread for S-2' })).toBeInTheDocument();
+    expect(onShowThread).toHaveBeenCalledWith('S-2');
   });
 
-  it('opens on the project home and follows a card into its thread', () => {
-    render(<Harness mode="thread" />);
-    expect(screen.getByRole('article', { name: 'Project overview' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /E-1/ }));
-    expect(screen.getByRole('article', { name: 'Thread for E-1' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Project' }));
-    expect(screen.getByRole('article', { name: 'Project overview' })).toBeInTheDocument();
-  });
-
-  it('re-centres the thread on a related card and opens the card', () => {
-    const onOpenDetail = vi.fn();
-    render(<Harness mode="thread" initialSelected="E-1" onOpenDetail={onOpenDetail} />);
-    fireEvent.click(screen.getByRole('button', { name: /S-2/ }));
-    expect(screen.getByRole('article', { name: 'Thread for S-2' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Open card' }));
-    expect(onOpenDetail).toHaveBeenCalledWith('S-2');
-  });
-
-  it('exports a screenshot of the thread view', async () => {
-
-    const onScreenshotReady = vi.fn();
-    const { rerender } = render(<Harness mode="thread" screenshotTrigger={0} onScreenshotReady={onScreenshotReady} />);
-    rerender(<Harness mode="thread" screenshotTrigger={1} onScreenshotReady={onScreenshotReady} />);
-    await waitFor(() => expect(onScreenshotReady).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/png/), 'png'));
+  it('asks to show the selected card in the thread view when g is pressed', () => {
+    const onShowThread = vi.fn();
+    render(<Harness onShowThread={onShowThread} initialSelected="S-2" />);
+    fireEvent.keyDown(canvas(), { key: 'g' });
+    expect(onShowThread).toHaveBeenCalledWith('S-2');
   });
 
   it('moves an epic under the requirement it is dropped on, and undoes the move', () => {

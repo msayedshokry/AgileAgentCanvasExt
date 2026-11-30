@@ -10,11 +10,10 @@ import { useMindmapInteraction } from './useMindmapInteraction';
 import { fitMindmapView } from './mindmap-fit';
 import { MindmapToolbar, PickedActions } from './MindmapToolbar';
 import { MindmapCard, mindmapNodeDomId } from './MindmapCard';
-import { ThreadView } from './thread/ThreadView';
 import html2canvas from 'html2canvas';
 import { useEvent } from '../agentic-kanban/useEvent';
 
-export type LayoutMode = 'lanes' | 'mindmap' | 'thread';
+export type LayoutMode = 'lanes' | 'mindmap';
 
 
 interface CanvasProps {
@@ -53,7 +52,7 @@ interface CanvasProps {
    * Initial zoom + pan restored from persistent storage (vscode.setState).
    * Used as the seed for the first render only; subsequent pan/zoom changes
    * are reported back via {@link onCanvasViewChange} so they survive
-   * layout-mode switches (lanes ↔ mindmap ↔ thread).
+   * layout-mode switches (lanes ↔ mindmap).
    */
   initialCanvasView?: { zoom: number; pan: { x: number; y: number } };
   /**
@@ -75,7 +74,7 @@ interface CanvasProps {
   /**
    * Initial layout mode restored from persistent storage (vscode.setState).
    * Used as the seed for first render only; subsequent layout-mode toggles
-   * (lanes ↔ mindmap ↔ thread) are reported back via {@link onLayoutModeChange}
+   * (lanes ↔ mindmap) are reported back via {@link onLayoutModeChange}
    * so the user's last layout choice survives reload and tab-switch.
    */
   initialLayoutMode?: LayoutMode;
@@ -93,10 +92,8 @@ interface CanvasProps {
    * (useEvent) upstream is what makes this safe to omit from deps.
    */
   onLayoutModeChange?: (mode: LayoutMode) => void;
-  /** Switch view from outside (Show thread from the card page or the extension); a new nonce re-applies it. */
-  layoutRequest?: { mode: LayoutMode; nonce: number };
-  /** Live agent run status by card id (board runs), for the thread view. */
-  agentStatuses?: ReadonlyMap<string, string>;
+  /** Show a card in the Thread tab (mind-map and lane card actions, the G key). */
+  onShowThread?: (id: string) => void;
 }
 
 // Map each phase lane to the artifact types whose expand/collapse buttons live there.
@@ -218,14 +215,12 @@ const EMPTY_COLUMNS: MindmapColumn[] = [];
 const EMPTY_GROUPS: MindmapGroup[] = [];
 /** "1 node", "3 nodes". */
 const countOf = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-/** Canvas pan/zoom/minimap keys: the thread page scrolls natively instead. */
-const THREAD_IGNORED_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', '+', '=', '-', '0', 'm', 'M']);
 /** Below this zoom, mind-map cards drop detail and enlarge their titles. */
 const MINDMAP_FAR_ZOOM = 0.6;
 const viewKey = (zoom: number, pan: { x: number; y: number }): string =>
   `${zoom}|${pan.x}|${pan.y}`;
 
-export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpand, expandedIds, expandedCategories, onToggleCategoryExpand, onRefineWithAI, onElicit, onExpandLane, onCollapseLane, centerOnId, onCentered, onOpenSearch, searchMatchIds, screenshotTrigger, screenshotFormat, onScreenshotReady, onScreenshotError, onOpenDetail, initialCanvasView, onCanvasViewChange, childPlanMap, onShowPlan, initialLayoutMode, onLayoutModeChange, hasCustomMindmapView, layoutRequest, agentStatuses }: CanvasProps) {
+export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpand, expandedIds, expandedCategories, onToggleCategoryExpand, onRefineWithAI, onElicit, onExpandLane, onCollapseLane, centerOnId, onCentered, onOpenSearch, searchMatchIds, screenshotTrigger, screenshotFormat, onScreenshotReady, onScreenshotError, onOpenDetail, initialCanvasView, onCanvasViewChange, childPlanMap, onShowPlan, initialLayoutMode, onLayoutModeChange, hasCustomMindmapView, onShowThread }: CanvasProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   // Seed pan/zoom from props.initialCanvasView so a layout-mode switch +
@@ -300,13 +295,6 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
   // lazy useState; subsequent changes flow back up through the
   // onLayoutModeChange effect below so vscode.setState persists them.
   const [layoutMode, setLayoutMode] = useState<LayoutMode>(() => initialLayoutMode ?? 'lanes');
-  useEffect(() => {
-    if (layoutRequest) setLayoutMode(layoutRequest.mode);
-  }, [layoutRequest]);
-  const showThread = useCallback((id: string) => {
-    onSelect(id);
-    setLayoutMode('thread');
-  }, [onSelect]);
 
   // Report every layoutMode change back to the parent for persistence.
   // Intentionally NOT including `onLayoutModeChange` in deps — upstream wires
@@ -350,17 +338,6 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     const trigger = screenshotTrigger ?? 0;
     if (trigger === prevTriggerRef.current) return;
     prevTriggerRef.current = trigger;
-
-    // Thread view: an HTML page, captured as it is.
-    if (layoutMode === 'thread') {
-      const page = canvasRef.current?.querySelector('.thread-page') as HTMLElement | null;
-      if (!page || !onScreenshotReady) return;
-      const bg = getComputedStyle(document.body).getPropertyValue('--vscode-editor-background').trim() || '#1e1e1e';
-      html2canvas(page, { backgroundColor: bg, scale: 2, logging: false })
-        .then(c => onScreenshotReady(c.toDataURL('image/png', 1.0), screenshotFormat ?? 'png'))
-        .catch(err => onScreenshotError?.(`Could not capture the thread view: ${err instanceof Error ? err.message : String(err)}`));
-      return;
-    }
 
     const el = contentRef.current;
     if (!el || !onScreenshotReady) return;
@@ -1387,8 +1364,6 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
 
   // Handle mouse wheel for zooming
   const handleWheel = useCallback((e: React.WheelEvent) => {
-    // The thread page scrolls natively; don't pan the hidden 2D canvas.
-    if (layoutMode === 'thread') return;
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       
@@ -1478,8 +1453,6 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     // Mind map: arrows walk the tree while a card is selected.
     if (layoutMode === 'mindmap' && mindmapUi.handleKey(e)) return;
-    // Thread page: arrows and +/- scroll the page natively; don't move the hidden canvas.
-    if (layoutMode === 'thread' && THREAD_IGNORED_KEYS.has(e.key)) return;
 
     const PAN_STEP = 60;
     switch (e.key) {
@@ -1533,15 +1506,19 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
       case 'l':
       case 'L':
         e.preventDefault();
-        // Cycle: lanes → mindmap → thread → lanes.
+        // Toggle lanes ⇄ mind map (the Thread view is its own tab).
         // Pan + zoom are deliberately preserved across the swap (canvas
         // view is persisted via vscode.setState) so the user returns to
         // the same board position after toggling. To reset, press `0`.
-        setLayoutMode(m => {
-          if (m === 'lanes') return 'mindmap';
-          if (m === 'mindmap') return 'thread';
-          return 'lanes';
-        });
+        setLayoutMode(m => (m === 'lanes' ? 'mindmap' : 'lanes'));
+        break;
+      case 'g':
+      case 'G':
+        // Go to the selected card's thread.
+        if (selectedId && onShowThread) {
+          e.preventDefault();
+          onShowThread(selectedId);
+        }
         break;
       case '/':
         e.preventDefault();
@@ -1757,7 +1734,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
 
   // When in mindmap mode, recompute positions using the tree layout engine.
   // In lanes mode, pass through displayArtifacts unchanged.
-  // The mind map and thread view show every artifact (the lanes' expand/collapse
+  // The mind map shows every artifact (the lanes' expand/collapse
   // and lane hiding don't apply there), but honour focus mode and filters.
   const mindmapSource = useMemo(() => {
     if (layoutMode === 'lanes') return displayArtifacts;
@@ -1926,16 +1903,6 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
       onDoubleClick={handleCanvasDoubleClick}
       onContextMenu={handleContextMenu}
     >
-      {layoutMode === 'thread' ? (
-        <ThreadView
-          artifacts={mindmapSource}
-          selectedId={selectedId}
-          onSelect={onSelect}
-          onOpenDetail={onOpenDetail}
-          onUpdate={onUpdate}
-          agentStatuses={agentStatuses}
-        />
-      ) : (
       <div
         ref={contentRef}
         className="canvas-content"
@@ -1973,7 +1940,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
             onUpdate={onUpdate}
             onRefineWithAI={onRefineWithAI}
             onElicit={onElicit}
-            onShowThread={showThread}
+            onShowThread={onShowThread}
             onToggleFold={mindmapUi.toggleFold}
             onHover={mindmapUi.setHovered}
             isPicked={mindmapUi.picked.has(artifact.id)}
@@ -2003,6 +1970,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
             onToggleStoryExpand={handleToggleStoryExpand}
             onRefineWithAI={onRefineWithAI}
             onElicit={onElicit}
+            onShowThread={onShowThread}
           />
         ))}
 
@@ -2195,11 +2163,10 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
         </>)}
         {/* ── End lane chrome ── */}
       </div>
-      )}
       {/* ── End canvas content ── */}
       
       {/* Interactive minimap for spatial navigation */}
-      {showMinimap && layoutMode !== 'thread' && (
+      {showMinimap && (
         <Minimap
           artifacts={layoutMode === 'mindmap' ? finalArtifacts : artifacts}
           visibleArtifacts={layoutMode === 'mindmap' ? finalArtifacts : visibleArtifacts}
@@ -2323,35 +2290,26 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
 
       {/* Zoom controls */}
       <div className="zoom-controls">
-        {layoutMode !== 'thread' && (<>
         <button onClick={() => setZoom(z => Math.min(2, z * 1.2))}>+</button>
         <span>{Math.round(zoom * 100)}%</span>
         <button onClick={() => setZoom(z => Math.max(0.25, z * 0.8))}>−</button>
-        </>)}
         <button
           className={`mindmap-toggle ${layoutMode !== 'lanes' ? 'active' : ''}`}
           title={
-            layoutMode === 'lanes' ? 'Switch to mind map (L)' :
-            layoutMode === 'mindmap' ? 'Switch to thread view (L)' :
-            'Switch to lane view (L)'
+            layoutMode === 'lanes' ? 'Switch to mind map (L)' : 'Switch to lane view (L)'
           }
           onClick={() => {
             // Persist (zoom, pan) across layout-mode switches:
-            // cycling into another view (mindmap / thread / lanes) deliberately
+            // switching between lanes and the mind map deliberately
             // keeps the user's position on the board.  The seeded initial state
             // recomputes from `vscode.getState` whenever Canvas remounts, so a
             // navigation remount (e.g. from another webview surface) restores
             // the same view.  Press `0` to reset view explicitly.
-            setLayoutMode(m => {
-              if (m === 'lanes') return 'mindmap';
-              if (m === 'mindmap') return 'thread';
-              return 'lanes';
-            });
+            setLayoutMode(m => (m === 'lanes' ? 'mindmap' : 'lanes'));
           }}
         >
           <Icon name="split" size={14} />
         </button>
-        {layoutMode !== 'thread' && (<>
         <button
           className="minimap-toggle"
           title={showMinimap ? 'Hide minimap' : 'Show minimap'}
@@ -2360,7 +2318,6 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
           <Icon name="search" size={14} />
         </button>
         <button onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}>Reset</button>
-        </>)}
       </div>
 
       {/* Pan instructions – collapsible */}
@@ -2375,19 +2332,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
           <span className="canvas-hint-icon">&#9000;</span>
           {!showHint && <span className="canvas-hint-label">Keys</span>}
         </button>
-        {showHint && layoutMode === 'thread' && (
-          <div className="canvas-hint-items">
-            <span className="canvas-hint-item"><kbd>Click</kbd> Follow a card</span>
-            <span className="canvas-hint-item"><kbd>↑↓</kbd> Move</span>
-            <span className="canvas-hint-item"><kbd>⌫</kbd> Back</span>
-            <span className="canvas-hint-item"><kbd>S</kbd> Start</span>
-            <span className="canvas-hint-item"><kbd>O</kbd> Open card</span>
-            <span className="canvas-hint-item"><kbd>Esc</kbd> Project overview</span>
-            <span className="canvas-hint-item"><kbd>L</kbd> Lanes</span>
-            <span className="canvas-hint-item"><kbd>/</kbd> Search</span>
-          </div>
-        )}
-        {showHint && layoutMode !== 'thread' && (
+        {showHint && (
           <div className="canvas-hint-items">
             <span className="canvas-hint-item"><kbd>Drag</kbd> Pan</span>
             <span className="canvas-hint-item"><kbd>Scroll</kbd> Pan</span>
@@ -2403,7 +2348,8 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
             <span className="canvas-hint-item"><kbd>M</kbd> Minimap</span>
             <span className="canvas-hint-item"><kbd>F</kbd> Focus</span>
             <span className="canvas-hint-item"><kbd>T</kbd> Filters</span>
-            <span className="canvas-hint-item"><kbd>L</kbd> {layoutMode === 'lanes' ? 'Mind Map' : layoutMode === 'mindmap' ? 'Thread' : 'Lanes'}</span>
+            <span className="canvas-hint-item"><kbd>L</kbd> {layoutMode === 'lanes' ? 'Mind Map' : 'Lanes'}</span>
+            {selectedId && onShowThread && <span className="canvas-hint-item"><kbd>G</kbd> Thread</span>}
             <span className="canvas-hint-item"><kbd>/</kbd> Search</span>
             <span className="canvas-hint-item"><kbd>Esc</kbd> {focusMode ? 'Exit focus' : showFilterBar ? 'Close filters' : 'Deselect'}</span>
           </div>

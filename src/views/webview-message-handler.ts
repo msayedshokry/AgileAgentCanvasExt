@@ -142,6 +142,13 @@ export async function handleCommonWebviewMessage(
             return true;
         }
 
+        case 'applyCardFix': {
+            // Thread view: a gap's one-click fix (or a draft test for a criterion).
+            const { applyCardFix } = await import('../validation/quick-fixes.js');
+            await applyCardFix(store, message.id, message.message, message.kind);
+            return true;
+        }
+
         case 'cardSignal':
             // Status chip click (tests / code / UX / Next up) on a canvas card.
             await vscode.commands.executeCommand('agileagentcanvas.cardSignal', message.id, message.signal);

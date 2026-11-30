@@ -85,6 +85,14 @@ describe('App', () => {
       });
     });
 
+    it('shows the project overview when the Thread tab is clicked with nothing selected', async () => {
+      render(<App />);
+      fireEvent.click(screen.getByRole('tab', { name: /Thread/ }));
+      await waitFor(() => {
+        expect(screen.getByRole('article', { name: 'Project overview' })).toBeInTheDocument();
+      });
+    });
+
     it('opens the thread view on a card for a showThread message', async () => {
       render(<App />);
       act(() => {
@@ -2262,7 +2270,6 @@ describe('App - Canvas View & Last-Opened Plan Persistence', () => {
         canvasViewByMode: {
           lanes:    { zoom: SEED_ZOOM, pan: { x: SEED_X, y: SEED_Y } },
           mindmap:  { zoom: 1.0, pan: { x: 0, y: 0 } },
-          thread: { zoom: 1.0, pan: { x: 0, y: 0 } },
         },
       });
       // Same React-18 act-flush as the suppress test above: ensures all
@@ -2375,7 +2382,7 @@ describe('App - Canvas View & Last-Opened Plan Persistence', () => {
 });
 
 // ============================================================================
-// NEW TESTS — Layout Mode (lanes ⇄ mindmap ⇄ thread view) persistence
+// NEW TESTS — Layout Mode (lanes ⇄ mindmap) persistence
 // ============================================================================
 //
 // Mirrors the canvasView + lastOpenedPlanId persistence tests above. The
@@ -2386,14 +2393,14 @@ describe('App - Canvas View & Last-Opened Plan Persistence', () => {
 // Detection asserts we're in the right mode via stable DOM markers:
 //   - 'lanes'      → mindmap-toggle button title is "Switch to mind map (L)"
 //   - 'mindmap'    → .mindmap-mode-indicator (with "Mind Map" label) renders
-//                     AND mindmap-toggle title flips to "Switch to thread view (L)"
-//   - 'thread'   → mindmap-toggle title flips to "Switch to lane view (L)"
+//                     AND mindmap-toggle title flips to "Switch to lane view (L)"
+//   - a saved 'thread' / 'corpus3d' (retired modes) seeds 'mindmap'
 //
 // We deliberately AVOID asserting which container element renders for the
 // modes — those are deeply internal to Canvas and we have separate unit
 // tests in Canvas's own suite for visual-mode diff. The toggle-button title
 // is the canonical user-facing surface that always tracks the current mode.
-describe('App - Layout Mode (lanes ⇄ mindmap ⇄ thread view) persistence', () => {
+describe('App - Layout Mode (lanes ⇄ mindmap) persistence', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     document.body.classList.remove('ac-force-light', 'ac-force-dark');
@@ -2424,24 +2431,21 @@ describe('App - Layout Mode (lanes ⇄ mindmap ⇄ thread view) persistence', ()
       mockVsCodeApi.getState.mockReturnValue({ layoutMode: 'mindmap' });
       render(<App />);
       await waitFor(() => {
-        expect(getToggleTitle()).toBe('Switch to thread view (L)');
+        expect(getToggleTitle()).toBe('Switch to lane view (L)');
         expect(document.querySelector('.mindmap-mode-indicator')).toBeInTheDocument();
       });
     });
 
-    it('seeds "thread" from vscode.getState() on first mount', async () => {
-      // thread renders through ThreadView which replaces canvas-content.
-      // The robust observable here is JUST the toggle-button title flipping
-      // to "Switch to lane view (L)" — that path always renders regardless
-      // of whether the underlying view is Thread or lane grid.
+    it('seeds "mindmap" from a saved "thread" layout (the retired canvas mode)', async () => {
       mockVsCodeApi.getState.mockReturnValue({ layoutMode: 'thread' });
       render(<App />);
       await waitFor(() => {
         expect(getToggleTitle()).toBe('Switch to lane view (L)');
+        expect(document.querySelector('.mindmap-mode-indicator')).toBeInTheDocument();
       });
     });
 
-    it('opens the thread view for a saved 3D corpus mode (the view it replaced)', async () => {
+    it('seeds "mindmap" from a saved 3D corpus mode (the view it replaced)', async () => {
       mockVsCodeApi.getState.mockReturnValue({ layoutMode: 'corpus3d' });
       render(<App />);
       await waitFor(() => expect(getToggleTitle()).toBe('Switch to lane view (L)'));
@@ -2473,7 +2477,7 @@ describe('App - Layout Mode (lanes ⇄ mindmap ⇄ thread view) persistence', ()
       fireEvent.click(toggleBtn);
 
       await waitFor(() => {
-        expect(getToggleTitle()).toBe('Switch to thread view (L)');
+        expect(getToggleTitle()).toBe('Switch to lane view (L)');
       });
 
       const writesWithLayout = mockVsCodeApi.setState.mock.calls
@@ -2484,31 +2488,11 @@ describe('App - Layout Mode (lanes ⇄ mindmap ⇄ thread view) persistence', ()
       expect(last.layoutMode).toBe('mindmap');
     });
 
-    it('writes the new layoutMode to setState on the second toggle (mindmap→thread)', async () => {
+    it('writes "lanes" to setState on the second toggle (mindmap→lanes)', async () => {
       mockVsCodeApi.getState.mockReturnValue({});
       render(<App />);
       const toggleBtn = document.querySelector('.mindmap-toggle') as HTMLElement;
 
-      // Cycle once → mindmap, twice → thread
-      fireEvent.click(toggleBtn);
-      await waitFor(() => expect(getToggleTitle()).toBe('Switch to thread view (L)'));
-      fireEvent.click(toggleBtn);
-      await waitFor(() => expect(getToggleTitle()).toBe('Switch to lane view (L)'));
-
-      const writesWithLayout = mockVsCodeApi.setState.mock.calls
-        .map(c => c[0] as Record<string, unknown>)
-        .filter(s => s && 'layoutMode' in s);
-      const last = writesWithLayout[writesWithLayout.length - 1];
-      expect(last.layoutMode).toBe('thread');
-    });
-
-    it('cycles back to "lanes" on the third toggle', async () => {
-      mockVsCodeApi.getState.mockReturnValue({});
-      render(<App />);
-      const toggleBtn = document.querySelector('.mindmap-toggle') as HTMLElement;
-
-      fireEvent.click(toggleBtn);
-      await waitFor(() => expect(getToggleTitle()).toBe('Switch to thread view (L)'));
       fireEvent.click(toggleBtn);
       await waitFor(() => expect(getToggleTitle()).toBe('Switch to lane view (L)'));
       fireEvent.click(toggleBtn);
@@ -2628,7 +2612,6 @@ describe('App - Layout Mode (lanes ⇄ mindmap ⇄ thread view) persistence', ()
         canvasViewByMode: {
           lanes: { zoom: 1.4, pan: { x: 80, y: -40 } },
           mindmap: { zoom: 0.6, pan: { x: -200, y: 120 } },
-          thread: { zoom: 1, pan: { x: 0, y: 0 } },
         },
       });
       // Same React-18 act()-flushed mount pattern as the echo-suppress
@@ -2733,9 +2716,9 @@ describe('App - Layout Mode (lanes ⇄ mindmap ⇄ thread view) persistence', ()
 //      `canvasViewByMode` blob.
 //   2. After switching modes, writes targeting one slot DON'T touch the
 //      other modes' slots (the spread path preserves all keys).
-//   3. Legacy `{canvasView: {...}}` shape hydrates all three slots equally
+//   3. Legacy `{canvasView: {...}}` shape hydrates both slots equally
 //      so the upgrade preserves the user's last view at every layout.
-describe('App - Per-mode canvas view isolation (lanes+mindmap+thread)', () => {
+describe('App - Per-mode canvas view isolation (lanes+mindmap)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     document.body.classList.remove('ac-force-light', 'ac-force-dark');
@@ -2746,7 +2729,7 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+thread)', () => {
   });
 
   it('persisted canvasViewByMode keys load as the starting view for each layout (no bleed)', async () => {
-    // Seed three distinct views so a regression that flattens to "global"
+    // Seed two distinct views so a regression that flattens to "global"
     // blob is obvious — the toggle title flips are a stable observable
     // for which mode is currently active, while the actual view lives in
     // App's canvasViewByMode state (we don't have a JSDOM-friendly way to
@@ -2756,7 +2739,6 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+thread)', () => {
       canvasViewByMode: {
         lanes:      { zoom: 0.5, pan: { x: -300, y: 200 } },
         mindmap:    { zoom: 1.6, pan: { x: 100, y: -150 } },
-        thread:   { zoom: 1.1, pan: { x: 25, y: -75 } },
       },
     };
     mockVsCodeApi.getState.mockReturnValue(seed);
@@ -2764,7 +2746,7 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+thread)', () => {
 
     // Seeded layoutMode defaults to 'lanes' for a fresh state — that's
     // fine for this test; we only care that the storage shape loaded
-    // correctly. Confirm no errors crashed, and each of the three slots
+    // correctly. Confirm no errors crashed, and each of the two slots
     // made it through validation (i.e. a regression that over-restricted
     // the validation ledger would lose a slot and surface as a default
     // fallback inside the canvasViewByMode write).
@@ -2781,29 +2763,22 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+thread)', () => {
       canvasViewByMode: {
         lanes:      { zoom: 0.5, pan: { x: -300, y: 200 } },
         mindmap:    { zoom: 1.6, pan: { x: 100, y: -150 } },
-        thread:   { zoom: 1.0, pan: { x: 0, y: 0 } },
       },
     };
     mockVsCodeApi.getState.mockReturnValue(seed);
     await act(async () => { render(<App />); });
 
-    // Step 2: cycle lanes → mindmap → thread → lanes via clicks. Track
+    // Step 2: toggle lanes → mindmap → lanes via clicks. Track
     // each setState mutation keyed by which slot was touched.
     const toggleBtn = document.querySelector('.mindmap-toggle') as HTMLElement;
 
     fireEvent.click(toggleBtn); // lanes → mindmap
     await waitFor(() => {
       expect(document.querySelector('.mindmap-toggle')?.getAttribute('title'))
-        .toBe('Switch to thread view (L)');
-    });
-
-    fireEvent.click(toggleBtn); // mindmap → thread
-    await waitFor(() => {
-      expect(document.querySelector('.mindmap-toggle')?.getAttribute('title'))
         .toBe('Switch to lane view (L)');
     });
 
-    fireEvent.click(toggleBtn); // thread → lanes
+    fireEvent.click(toggleBtn); // mindmap → lanes
     await waitFor(() => {
       expect(document.querySelector('.mindmap-toggle')?.getAttribute('title'))
         .toBe('Switch to mind map (L)');
@@ -2829,18 +2804,12 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+thread)', () => {
       const v = bm?.mindmap;
       return v && !(v.zoom === 1.6 && v.pan.x === 100 && v.pan.y === -150);
     }).length;
-    const threadMutations = writes.filter(s => {
-      const bm = s.canvasViewByMode as { thread?: { zoom: number; pan: { x: number; y: number } } };
-      const v = bm?.thread;
-      return v && !(v.zoom === 1.0 && v.pan.x === 0 && v.pan.y === 0);
-    }).length;
 
     expect(laneMutations).toBe(0);
     expect(mindmapMutations).toBe(0);
-    expect(threadMutations).toBe(0);
   });
 
-  it('legacy `canvasView` blob hydrates ALL three modes equally on first mount (upgrades preserve users’ last view)', async () => {
+  it('legacy `canvasView` blob hydrates BOTH modes equally on first mount (upgrades preserve users’ last view)', async () => {
     // Legacy: only `canvasView` exists, no `canvasViewByMode`. On first
     // mount we hydrate every slot from the legacy value so the user keeps
     // their last-known view at every layout until they re-enter each one
@@ -2864,12 +2833,7 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+thread)', () => {
     await waitFor(() => {
       expect(document.querySelector('.mindmap-mode-indicator')).toBeInTheDocument();
     });
-    fireEvent.click(toggleBtn); // mindmap → thread
-    await waitFor(() => {
-      expect(document.querySelector('.mindmap-toggle')?.getAttribute('title'))
-        .toBe('Switch to lane view (L)');
-    });
-    fireEvent.click(toggleBtn); // thread → lanes
+    fireEvent.click(toggleBtn); // mindmap → lanes
     await waitFor(() => {
       expect(document.querySelector('.mindmap-toggle')?.getAttribute('title'))
         .toBe('Switch to mind map (L)');
@@ -2888,26 +2852,25 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+thread)', () => {
 
     // Integrity check: any new canvasViewByMode write would imply the
     // resync→[zoom,pan] effect fired with values different from what
-    // the slot already held. If hydration is working, all three slots
+    // the slot already held. If hydration is working, both slots
     // were hydrated to the same legacy value AND each resync reported
     // exactly that value — so suppression keeps the IPC channel quiet.
     expect(afterByModeWrites).toBe(initialByModeWrites);
   });
 
-  it('only the active mode re-syncs on mode switch — the other two slots are untouched (no context bleed)', async () => {
-    // Seat three distinct seeds for each mode. Sandboxed mounting means
+  it('only the active mode re-syncs on mode switch — the other slot is untouched (no context bleed)', async () => {
+    // Seat two distinct seeds for each mode. Sandboxed mounting means
     // we can't observe Canvas's internal zoom/pan state, but we CAN
     // observe App's IPC behaviour: per-mode isolation requires that
     // switching modes NEVER triggers a write to the slot of the mode
     // we're leaving. Drive a wheel-zoom inside the lanes mode (which
     // SHOULD produce a write to the lanes slot) and then switch modes
-    // (which should NOT produce a write to the mindmap/thread slots).
+    // (which should NOT produce a write to the mindmap slot).
     mockVsCodeApi.getState.mockReturnValue({
       layoutMode: 'lanes',
       canvasViewByMode: {
         lanes:    { zoom: 0.7, pan: { x: -100, y: 60 } },
         mindmap:  { zoom: 1.4, pan: { x: 200, y: -80 } },
-        thread: { zoom: 1.0, pan: { x: 0, y: 0 } },
       },
     });
     await act(async () => { render(<App />); });
@@ -2964,14 +2927,5 @@ describe('App - Per-mode canvas view isolation (lanes+mindmap+thread)', () => {
       return v && !(v.zoom === 1.4 && v.pan.x === 200 && v.pan.y === -80);
     });
     expect(mindmapMutations).toEqual([]);
-
-    // And the thread slot must still be (1.0, {0, 0}) — completely
-    // untouched by the lanes-side wheel-zoom or the mode flip.
-    const threadMutations = writesAfterFlip.filter(s => {
-      const bm = s.canvasViewByMode as { thread?: { zoom: number; pan: { x: number; y: number } } };
-      const v = bm?.thread;
-      return v && !(v.zoom === 1.0 && v.pan.x === 0 && v.pan.y === 0);
-    });
-    expect(threadMutations).toEqual([]);
   });
 });

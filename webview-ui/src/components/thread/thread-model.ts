@@ -39,6 +39,15 @@ export interface ThreadCriterion { index: number; id: string; text: string; veri
 /** One task; `index` is its place in the story's list. */
 export interface ThreadTask { index: number; id: string; text: string; done: boolean }
 
+/** One of a story's test cases: last runs (oldest first), the criteria it covers and its flags. */
+export interface ThreadTestCase {
+  id: string; title: string; status: string;
+  runs: ('passed' | 'failed')[]; covers: string[]; flaky: boolean; stale: boolean;
+}
+export interface ThreadNote { author: string; text: string; at: string }
+/** A story's own relation lists, which the thread can edit (ids as stored). */
+export interface ThreadEditable { blockedBy: string[]; requirementRefs: string[] }
+
 export interface CardThread {
   card: ThreadRef;
   /** Ancestors from the root down to the parent. */
@@ -65,6 +74,44 @@ export interface CardThread {
   blocks: ThreadRef[];
   gaps: { errors: number; warnings: number; messages: string[] };
   nextUp?: Artifact['nextUp'];
+  fixes: NonNullable<Artifact['fixes']>;
+  testCases: ThreadTestCase[];
+  /** The latest notes agents left on the card, newest first. */
+  notes: ThreadNote[];
+  commits: NonNullable<Artifact['recentCommits']>;
+  editable?: ThreadEditable;
+}
+
+const MAX_NOTES = 3;
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+
+function testCasesOf(meta: Record<string, unknown>, criteria: readonly ThreadCriterion[], tests: Artifact['tests']): ThreadTestCase[] {
+  const acIds = new Set(criteria.map(c => c.id));
+  const list = Array.isArray(meta.testCases) ? meta.testCases as Record<string, unknown>[] : [];
+  return list.filter(tc => tc && str(tc.id)).map(tc => {
+    const id = str(tc.id);
+    const runs = (Array.isArray(tc.runHistory) ? tc.runHistory as { status?: unknown }[] : [])
+      .map(r => r?.status).filter((s): s is 'passed' | 'failed' => s === 'passed' || s === 'failed');
+    return {
+      id, title: str(tc.title), status: str(tc.status) || 'draft', runs,
+      covers: strings(tc.relatedRequirements).filter(r => acIds.has(r)),
+      flaky: !!tests?.flaky?.includes(id), stale: !!tests?.stale?.includes(id),
+    };
+  });
+}
+
+function notesOf(meta: Record<string, unknown>): ThreadNote[] {
+  const list = Array.isArray(meta.agentNotes) ? meta.agentNotes as Record<string, unknown>[] : [];
+  return list.filter(n => n && str(n.text)).slice(-MAX_NOTES).reverse()
+    .map(n => ({ author: str(n.author) || 'Agent', text: str(n.text), at: str(n.at) }));
+}
+
+function editableOf(meta: Record<string, unknown>): ThreadEditable {
+  const deps = (meta.dependencies && typeof meta.dependencies === 'object' ? meta.dependencies : {}) as { blockedBy?: unknown };
+  const blockedBy = (Array.isArray(deps.blockedBy) ? deps.blockedBy : [])
+    .map(d => (typeof d === 'string' ? d : str((d as { storyId?: unknown } | null)?.storyId))).filter(Boolean);
+  return { blockedBy, requirementRefs: strings(meta.requirementRefs) };
 }
 
 const WHY_MAX = 220;
@@ -152,6 +199,20 @@ export function buildThread(artifacts: readonly Artifact[], id: string): CardThr
     blocks: artifacts.filter(a => a.dependencies?.includes(id)).map(refOf),
     gaps: card.validation ?? { errors: 0, warnings: 0, messages: [] },
     nextUp: card.nextUp,
+    fixes: card.fixes ?? [],
+    ...storyExtras(card),
+  };
+}
+
+function storyExtras(card: Artifact): Pick<CardThread, 'testCases' | 'notes' | 'commits' | 'editable'> {
+  if (card.type !== 'story') return { testCases: [], notes: [], commits: [] };
+  const meta = (card.metadata ?? {}) as Record<string, unknown>;
+  const criteria = criteriaOf(meta as StoryMetadata, card.untestedAcs ?? []);
+  return {
+    testCases: testCasesOf(meta, criteria, card.tests),
+    notes: notesOf(meta),
+    commits: card.recentCommits ?? [],
+    editable: editableOf(meta),
   };
 }
 
@@ -164,7 +225,11 @@ export interface ProjectHome {
   /** The next steps of the process, best-ranked first (all of them). */
   nextUp: { ref: ThreadRef; nextUp: NonNullable<Artifact['nextUp']> }[];
   counts: { cards: number; done: number; blocked: number };
+  /** The latest commits naming cards, newest first. */
+  activity: { ref: ThreadRef; sha: string; date?: string; message: string }[];
 }
+
+const HOME_ACTIVITY = 8;
 
 
 export function buildHome(artifacts: readonly Artifact[]): ProjectHome {
@@ -190,12 +255,17 @@ export function buildHome(artifacts: readonly Artifact[]): ProjectHome {
     .map(a => ({ ref: refOf(a), nextUp: a.nextUp }));
 
   const kinds = artifacts.map(a => statusKind(a.status));
+  const activity = artifacts
+    .flatMap(a => (a.recentCommits ?? []).map(c => ({ ref: refOf(a), ...c })))
+    .sort((x, y) => (y.date ?? '').localeCompare(x.date ?? ''))
+    .slice(0, HOME_ACTIVITY);
   return {
     title: anchor?.title ?? 'Your project',
     why: trim(anchor?.description),
     epics: artifacts.filter(a => a.type === 'epic').map(a => ({ ref: refOf(a), progress: progress.get(a.id) })),
     gaps,
     nextUp,
+    activity,
     counts: {
       cards: artifacts.length,
       done: kinds.filter(k => k === 'done').length,
