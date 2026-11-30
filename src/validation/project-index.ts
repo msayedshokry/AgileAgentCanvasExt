@@ -66,6 +66,8 @@ export interface ProjectIndex {
   decisions: ReadonlyMap<string, Readonly<ArchitectureDecision>>;
   /** Use cases and risks by id. */
   linked: ReadonlyMap<string, LinkedEntry>;
+  /** Acceptance criterion id → the story it belongs to (criteria with an id only). */
+  acceptanceCriteria: ReadonlyMap<string, string>;
   edges: readonly TraceEdge[];
   /** Epic or story ids defined more than once (only the first is indexed). */
   duplicates: readonly DuplicateId[];
@@ -163,6 +165,24 @@ function indexLinked(state: Readonly<BmadArtifacts>, epics: readonly Epic[]): Ma
   return out;
 }
 
+/** The acceptance criteria ids of a story, in order (criteria without an id are skipped). */
+export function acceptanceCriterionIds(story: Readonly<Story>): string[] {
+  const list = (story as { acceptanceCriteria?: unknown }).acceptanceCriteria;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap(ac => {
+    const id = ac && typeof ac === 'object' ? (ac as { id?: unknown }).id : undefined;
+    return typeof id === 'string' && id.trim() ? [id.trim()] : [];
+  });
+}
+
+function indexAcceptanceCriteria(stories: ReadonlyMap<string, StoryEntry>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [storyId, { story }] of stories) {
+    for (const id of acceptanceCriterionIds(story)) if (!out.has(id)) out.set(id, storyId);
+  }
+  return out;
+}
+
 function indexRequirements(state: Readonly<BmadArtifacts>): Map<string, RequirementEntry> {
   const out = new Map<string, RequirementEntry>();
   const categories: RequirementCategory[] = ['functional', 'nonFunctional', 'additional'];
@@ -212,6 +232,7 @@ export function buildProjectIndex(state: Readonly<BmadArtifacts>): ProjectIndex 
   const testCases = new Map((state.testCases ?? []).filter(t => t?.id).map(t => [t.id, t] as const));
   const decisions = indexDecisions(state);
   const linked = indexLinked(state, [...epics.values()]);
+  const acceptanceCriteria = indexAcceptanceCriteria(stories);
 
   const resolveEpicId = (raw: string): string | null => {
     if (epics.has(raw)) return raw;
@@ -233,7 +254,7 @@ export function buildProjectIndex(state: Readonly<BmadArtifacts>): ProjectIndex 
     return linked.get(id)?.kind ?? null;
   };
 
-  const edges = buildEdges({ requirements, epics, stories, testCases, decisions, linked, resolveEpicId, resolveStoryId });
+  const edges = buildEdges({ requirements, epics, stories, testCases, decisions, linked, acceptanceCriteria, resolveEpicId, resolveStoryId });
 
   const lookup: ArtifactLookup = (id) => {
     const req = requirements.get(id);
@@ -253,7 +274,7 @@ export function buildProjectIndex(state: Readonly<BmadArtifacts>): ProjectIndex 
     return entry ? { type: entry.kind, artifact: entry.data } : null;
   };
 
-  return { requirements, epics, stories, testCases, decisions, linked, edges, duplicates, kindOf, resolveEpicId, resolveStoryId, lookup };
+  return { requirements, epics, stories, testCases, decisions, linked, acceptanceCriteria, edges, duplicates, kindOf, resolveEpicId, resolveStoryId, lookup };
 }
 
 interface EdgeSources {
@@ -263,6 +284,7 @@ interface EdgeSources {
   testCases: ReadonlyMap<string, Readonly<TestCase>>;
   decisions: ReadonlyMap<string, Readonly<ArchitectureDecision>>;
   linked: ReadonlyMap<string, LinkedEntry>;
+  acceptanceCriteria: ReadonlyMap<string, string>;
   resolveEpicId(raw: string): string | null;
   resolveStoryId(raw: string): string | null;
 }
@@ -300,7 +322,7 @@ function buildEdges(src: EdgeSources): TraceEdge[] {
     for (const s of stringList(r.data.relatedStories)) add(src.resolveStoryId(s) ?? '', r.id, 'traces');
   }
   for (const tc of src.testCases.values()) {
-    for (const id of stringList(tc.relatedRequirements)) add(tc.id, req(id), 'traces');
+    for (const id of stringList(tc.relatedRequirements)) add(tc.id, req(id) ?? src.acceptanceCriteria.get(id) ?? null, 'traces');
     if (typeof tc.storyId === 'string') add(tc.id, src.resolveStoryId(tc.storyId), 'traces');
     const epicId = tc.epicId ?? tc.epicInfo?.epicId;
     if (typeof epicId === 'string') add(tc.id, src.resolveEpicId(epicId), 'contains');

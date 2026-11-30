@@ -131,6 +131,7 @@ export const PROCESS_STEPS: readonly ProcessStep[] = [
   step(5, 'pm', 'split into stories', 'epic-without-stories', 'aac-create-epics-and-stories'),
   step(6, 'analyst', 'write acceptance criteria', 'story-without-acceptance-criteria', 'aac-create-story'),
   step(7, 'tester', 'design the tests', 'unverified-requirement', 'aac-tester'),
+  step(7, 'tester', 'cover the acceptance criteria', 'untested-acceptance-criterion', 'aac-tester'),
   { rank: 8, role: 'tester', gap: 'run the tests', rule: 'unproven-requirement', skill: 'aac-tester', waiting: awaitingTestRun },
   step(9, 'tester', 'link the test', 'orphan-test-case', 'aac-tester'),
   { rank: 10, role: 'dev', gap: 'implement', skill: 'aac-dev-story', waiting: readyToImplement },

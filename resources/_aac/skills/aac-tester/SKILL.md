@@ -36,7 +36,7 @@ description: 'Find the gaps project validation reports and write the missing tes
    - `type` — `acceptance`, `integration`, `e2e`, `performance` or `unit`, matching the requirement;
    - `status` — `draft`;
    - `storyId`, `epicId` — from the trace;
-   - `relatedRequirements` — `["<requirement id>"]`;
+   - `relatedRequirements` — `["<requirement id>"]`, plus the id of each acceptance criterion of the story the test checks (e.g. `["FR-3", "AC-2.1.2"]`), so validation can tell which criteria still have no test;
    - `steps` / `expectedResult` when the check has more than one action.
    Validate the file against `{bmad-path}/schemas/tea/test-cases.schema.json`.
    When you also write the automated test, put the test case id at the start of its name (for example `it('2.1-ACC-003 rejects an expired token', …)`). Test results are matched to test cases by that id: a run's JUnit XML report then marks the test case passed or failed. Suggest the project set `agileagentcanvas.validation.testResults` to its report path (e.g. `["reports/junit.xml"]`) so results import after every run.

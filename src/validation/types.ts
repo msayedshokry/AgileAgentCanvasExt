@@ -17,7 +17,8 @@ export type ValidationRuleId =
   | 'unproven-requirement'
   | 'done-story-without-code'
   | 'missing-code-file'
-  | 'nfr-without-decision';
+  | 'nfr-without-decision'
+  | 'untested-acceptance-criterion';
 
 export type ArtifactKind = 'requirement' | 'epic' | 'story' | 'test-case' | 'decision' | 'use-case' | 'risk' | 'ux';
 
