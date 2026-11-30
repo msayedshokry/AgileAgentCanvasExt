@@ -4,6 +4,7 @@
  */
 import type { CardThread, ThreadTestCase } from './thread-model';
 import { act } from './thread-parts';
+import { addChild } from './thread-relations';
 
 function RunStrip({ runs }: { runs: ThreadTestCase['runs'] }) {
   if (runs.length === 0) return <span className="thread-muted">never run</span>;
@@ -16,10 +17,11 @@ function RunStrip({ runs }: { runs: ThreadTestCase['runs'] }) {
 }
 
 function TestCases({ t }: { t: CardThread }) {
-  if (t.testCases.length === 0) return null;
+  if (t.card.type !== 'story') return null;
   return (
     <section className="thread-list">
       <h3 className="thread-kicker">Test cases</h3>
+      {t.testCases.length === 0 && <p className="thread-muted">No test cases yet.</p>}
       <ul>
         {t.testCases.map(tc => (
           <li key={tc.id} className="thread-tc">
@@ -37,6 +39,7 @@ function TestCases({ t }: { t: CardThread }) {
           </li>
         ))}
       </ul>
+      <button type="button" className="thread-more" onClick={() => addChild('test-case', t.card.id)}>+ Add test case</button>
     </section>
   );
 }

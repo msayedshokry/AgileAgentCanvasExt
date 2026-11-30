@@ -56,11 +56,13 @@ export function EditableRefList({ title, refs, removable, candidates, addLabel, 
   );
 }
 
-/** What child a card can get from the thread, and the type to create. */
+/** What child card a card can get from the thread (stories add test cases under Test cases). */
 const CHILD_OF: Partial<Record<Artifact['type'], { type: string; label: string }>> = {
   epic: { type: 'story', label: 'Add story' },
-  story: { type: 'test-case', label: 'Add test case' },
 };
+
+export const addChild = (artifactType: string, parentId: string): void =>
+  vscode.postMessage({ type: 'addArtifact', artifactType, parentId });
 
 export function Relations({ t, artifact, artifacts, onSelect, onUpdate }: {
   t: CardThread; artifact: Artifact; artifacts: Artifact[];
@@ -73,17 +75,17 @@ export function Relations({ t, artifact, artifacts, onSelect, onUpdate }: {
   const child = CHILD_OF[artifact.type];
   return (
     <>
-      <section className="thread-list">
-        <h3 className="thread-kicker">Made of</h3>
-        {t.children.length > 0
-          ? <Expandable items={t.children} limit={LIST_LIMIT} what="cards" render={r => <li key={r.id}><RefButton r={r} onSelect={onSelect} /></li>} />
-          : <p className="thread-muted">Nothing under this card yet.</p>}
-        {child && (
-          <button type="button" className="thread-more" onClick={() => vscode.postMessage({ type: 'addArtifact', artifactType: child.type, parentId: artifact.id })}>
-            + {child.label}
-          </button>
-        )}
-      </section>
+      {(t.children.length > 0 || child) && (
+        <section className="thread-list">
+          <h3 className="thread-kicker">Made of</h3>
+          {t.children.length > 0
+            ? <Expandable items={t.children} limit={LIST_LIMIT} what="cards" render={r => <li key={r.id}><RefButton r={r} onSelect={onSelect} /></li>} />
+            : <p className="thread-muted">Nothing under this card yet.</p>}
+          {child && (
+            <button type="button" className="thread-more" onClick={() => addChild(child.type, artifact.id)}>+ {child.label}</button>
+          )}
+        </section>
+      )}
       <EditableRefList title="Depends on" refs={t.dependsOn} removable={t.editable?.blockedBy ?? []}
         candidates={artifacts.filter(a => a.type === 'story' && a.id !== artifact.id)} addLabel="Add a story it depends on"
         onSelect={onSelect} onChange={edit ? setBlockedBy : undefined} />

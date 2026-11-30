@@ -224,6 +224,15 @@ describe('ThreadView — fixing and linking from the thread', () => {
     expect(postMessage).toHaveBeenCalledWith({ type: 'addArtifact', artifactType: 'story', parentId: 'E-1' });
   });
 
+  it('adds a test case under a story from its Test cases section', () => {
+    render(<Live start="S-1" />);
+    const tests = screen.getByRole('heading', { name: 'Test cases' }).closest('section')!;
+    expect(within(tests).getByText('No test cases yet.')).toBeInTheDocument();
+    fireEvent.click(within(tests).getByRole('button', { name: '+ Add test case' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'addArtifact', artifactType: 'test-case', parentId: 'S-1' });
+    expect(screen.queryByRole('heading', { name: 'Made of' })).toBeNull();
+  });
+
   it('shows test cases with their last runs, agent notes and commits', () => {
     render(<Live />);
     const tests = screen.getByRole('heading', { name: 'Test cases' }).closest('section')!;
