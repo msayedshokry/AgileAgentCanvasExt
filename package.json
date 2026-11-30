@@ -1605,24 +1605,6 @@
         }
       },
       {
-        "title": "Headroom",
-        "order": 6,
-        "properties": {
-          "agileagentcanvas.headroom.enabled": {
-            "type": "boolean",
-            "default": true,
-            "description": "Enable Headroom context compression. When enabled, chat messages are transparently compressed before reaching the AI provider, saving tokens. Requires the Headroom proxy to be running (npx headroom-ai proxy). Disable to opt out of compression."
-          },
-          "agileagentcanvas.headroom.compressionLevel": {
-            "type": "number",
-            "default": 3,
-            "minimum": 1,
-            "maximum": 5,
-            "description": "Compression aggressiveness level (1-5). 1 = light compression (preserve more context), 3 = balanced (default), 5 = aggressive (max token savings). Maps to the bias parameter in Headroom's CompressionProfile."
-          }
-        }
-      },
-      {
         "title": "Visual Plan",
         "order": 7,
         "properties": {
@@ -2090,7 +2072,6 @@
     "ajv": "^6.14.0",
     "deepmerge": "^4.3.1",
     "gpt-tokenizer": "^3.4.0",
-    "headroom-ai": "^0.45.0",
     "microdiff": "^1.5.0",
     "pdfkit": "^0.17.2",
     "simple-git": "^3.36.0",

@@ -14,6 +14,10 @@
 - **Sign Off** and **Export Audit Trail** (`aac audit`); edits after a sign-off show as `outdated-sign-off`.
 - **Fixed:** story and test-case fields such as `dodConfirmed`, `lastRunAt`, `runHistory` and `automatedIn` now survive a reload, and test cases of one epic no longer overwrite each other on save.
 
+### Removed: Headroom context compression
+
+Headroom is gone: no local proxy on port 8787, no status bar item, no `agileagentcanvas.headroom.*` settings, no `headroom_simulate` / `headroom_retrieve` tools, and no `headroom-ai` dependency. It only trimmed earlier replies and repeated messages in chat, so savings were small, and board agents never went through it. Chat and agent handoffs now send messages unchanged.
+
 ### Feature: Validation in CI, a traceability matrix, and results from every run
 
 - **CI output.** `aac validate --format github` (annotations) or `--format sarif` (code scanning); the README has a workflow.
@@ -187,7 +191,6 @@ Ported the useful parts of upstream Test Architect 1.27.2, Creative Intelligence
 - Creative Intelligence agents introduce themselves by name and have working capability menus. The Presentation Master's seven capabilities now run real prompts.
 - The agent and workflow builders produce skills that load real config, follow a shared prompt-quality guide and pass their own path checks.
 - Party mode gained an anti-consensus room and stays open until you end it. Added two elicitation methods (Subtraction, Map Is Not the Territory). Epics stay in draft until final validation passes.
-- Upgraded the Headroom compression engine from 0.22 to 0.45; every compression call the extension makes behaves the same. The built-in proxy answers a request whose message list is malformed with a clear 400 error instead of failing.
 
 ### Feature: Project validation
 
@@ -229,7 +232,6 @@ The "Transition failed" toast lists each failing policy with its reason, instead
 - Plans are written by the board's agent (its agent chip), like cards and Build with AI, instead of the chat dropdown's provider. A CLI agent runs in the background with the sandboxed permissions; with VS Code's model the plan request opens in Copilot Chat. Deleting or retrying a plan stops the agent still writing it, and a plan whose agent stops without writing it shows **Failed** at once with what the agent said.
 - While a plan is being written, its views show which agent is writing it and the last lines it printed. Up to 2 plans are written at a time; others show **Waiting to start** until a slot frees up. A plan sent to Copilot Chat says that deleting it here does not stop the chat.
 - Plan runs and Build with AI drafts count like card runs: they appear in the run history and per-agent usage, their cost counts toward the budget (measured from Claude Code and Codex logs, estimated otherwise), and neither starts once the budget is spent.
-- With Headroom compression on (the default), messages over 4,000 characters were cut to their first 4,000, including your own prompt and any files or documents sent with it. Now only earlier model replies are shortened; what you send reaches the model in full.
 - Canvas buttons (Refine, Develop, Break down, Enhance, Document, Workflows, Continue, Status) always open the `@agileagentcanvas` chat in the editor's chat panel. Before, with the Claude Code extension installed or a CLI picked as the chat tool, they could send the message to Claude Code's panel or a terminal, which don't know `@agileagentcanvas`. Cursor, Windsurf and Antigravity keep their own chat.
 - When a chat workflow on the board's CLI stops to ask you something, your reply continues that workflow with its skill again. A message after a finished workflow is a plain chat turn.
 - **One place to choose the agent.** The canvas's separate chat-tool picker (the "Auto" dropdown, its status bar item and the `chatProvider` settings) is gone: the board's agent chip decides, for cards, plans and the chat alike. Canvas buttons open the `@agileagentcanvas` chat; they no longer start a CLI in a terminal.

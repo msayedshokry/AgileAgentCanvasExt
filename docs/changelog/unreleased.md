@@ -45,12 +45,6 @@ These sections carry the CHANGELOG summary; see the commit that added them for m
 - The "Schema issues detected" and Fix Schemas result messages list each file with its first error, a count of the rest, and the full text in a tooltip. The suggested fix, such as the allowed values, shows in full on its own line.
 - `src/state/sample-project-schemas.test.ts` validates every sample artifact, and `src/state/schema-repair-engine.test.ts` covers alias, typo, abbreviation and no-guess cases.
 
-## Headroom proxy
-
-- `POST /v1/compress` with a `messages` value that isn't a list returns a 400 `invalid_request` error instead of a server error. Multi-part content with non-object parts is skipped safely.
-- Its tests bind an OS-assigned port, so another process holding 8787 (a VS Code dev host, a real headroom-ai engine) no longer fails them.
-
-
 ## BMAD v6.12 parity: sharper code review
 
 Review and prompt improvements from upstream BMAD v6.10–v6.12.4 are ported into the matching `aac-*` skills. Skill IDs, canvas wiring and the Phase 4 story chain are unchanged.
@@ -127,5 +121,4 @@ Content ported from upstream BMB v2.2.2, CIS v0.3.2 and TEA v1.27.2 (TEA's last 
 
 ## Dependencies
 
-- **`headroom-ai` 0.22.4 → 0.45.0.** Every compression API the extension uses was smoke-tested against the new version and behaves the same. The upstream breaking changes in 0.40, 0.43 and 0.44 only affect the Python proxy packaging.
 

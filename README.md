@@ -304,7 +304,6 @@ Built on and inspired by open-source work, used under each project's license (MI
 | [yaml](https://github.com/eemeli/yaml) | YAML parsing | ISC |
 | [@iarna/toml](https://github.com/iarna/iarna-toml) | TOML parsing | ISC |
 | [gpt-tokenizer](https://github.com/niieani/gpt-tokenizer) | Token counting for context budgets | MIT |
-| [headroom-ai](https://github.com/team-headroom/headroom) | Chat message compression | Apache-2.0 |
 | [pdfkit](https://github.com/foliojs/pdfkit) | PDF export | MIT |
 | [simple-git](https://github.com/steveukx/git-js) | Git operations | MIT |
 | [deepmerge](https://github.com/TehShrike/deepmerge) / [microdiff](https://github.com/AsyncBanana/microdiff) | Merging and diffing artifacts | MIT |

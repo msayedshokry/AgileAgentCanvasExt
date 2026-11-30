@@ -75,7 +75,7 @@ Runtime dependencies of the **extension host** are deliberately thin
 (`package.json` → `dependencies`): `ajv` (schema validation), `yaml` /
 `@iarna/toml` / `deepmerge` (config + workflow front-matter), `gpt-tokenizer`
 (token estimation), `microdiff` (artifact diffing), `simple-git` (autonomous
-git), `pdfkit` (exports), and `headroom-ai` (optional context compression).
+git), and `pdfkit` (exports).
 Tests use **Cucumber BDD** (`features/`) with `c8` coverage; the webview uses
 **Vitest**.
 
@@ -125,12 +125,11 @@ but linear bootstrap. The order matters and encodes the dependency graph:
 15. **File watcher** on `<outputFolder>/**/*.{json,md,yaml,yml}` notifies the
     webview of external edits and detects whole-folder deletion
     (`extension.ts:1082-1156`).
-16. **Status bars** for graphify, headroom, codeburn, and chat-provider; optional
+16. **Status bars** for graphify, codeburn, and chat-provider; optional
     graphify auto-bootstrap and auto-update-on-save watchers
     (`extension.ts:682-779`).
 
-`deactivate()` (`extension.ts:1262`) tears down the autonomy lifecycle, the
-Headroom client, A2A polling, the file watcher, and the store — i.e. everything
+`deactivate()` (`extension.ts:1262`) tears down the autonomy lifecycle, A2A polling, the file watcher, and the store — i.e. everything
 that holds a timer or socket.
 
 **Singleton pattern.** Many subsystems export a module-level singleton
@@ -161,7 +160,7 @@ extension.ts ── composition root, command + view registration
 ├── acp/           Agent Communication Protocol: bus, registry, A2A, teams
 ├── harness/       Policy engine (governance gates over autonomous runs)
 ├── trace/         Append-only execution trace recorder (crash recovery)
-├── integrations/  graphify, codeburn, headroom, Jira
+├── integrations/  graphify, codeburn, Jira
 ├── learning/ trace/ lib/ utils/  cross-cutting helpers
 └── resources/_aac BMAD framework content (skills, schemas, agents, configs)
 ```
@@ -269,7 +268,7 @@ Message handling is centralized:
   terminal jump, dependency badges).
 
 **Status bars** are their own small modules: `graphify-status-bar.ts`,
-`codeburn-status-bar.ts`, `headroom-status-bar.ts`, `chat-provider-status-bar.ts`
+`codeburn-status-bar.ts`, `chat-provider-status-bar.ts`
 — each exposes `create…` and `refresh…` functions and reflects integration
 availability/state.
 
@@ -302,14 +301,12 @@ The conversational surface and the AI plumbing.
   'ollama' | 'antigravity' | 'omp'` (`:21`). `selectModel()` resolves the
   configured/available model into a `BmadModel`. `streamChatResponse(...)`
   (`:250`) is the single choke point for *all* model traffic:
-  1. **Headroom compression** — `compressMessages` transparently shrinks the
-     prompt before the call; silently no-ops when Headroom is absent (`:264-269`).
-  2. A `switch (model.provider)` dispatches to per-provider streamers
+  1. A `switch (model.provider)` dispatches to per-provider streamers
      (`streamVsCodeLm`, `streamOpenAI`, `streamAnthropic`, `streamGemini`,
      `streamOllama`, `sendToAntigravity`, `sendToOmp`) (`:275-322`). Antigravity
      and OMP delegate to a *separate host process* and therefore report no token
      usage.
-  3. **Cost tracking** — prefers API-reported token usage, falls back to a
+  2. **Cost tracking** — prefers API-reported token usage, falls back to a
      `gpt-tokenizer` estimate, and records to `costTracker` keyed by
      `workflow:<name>` when available, tagging entries `api` vs `estimate`
      (`:330-372`). This is what feeds the budget gauge and `cost-tracking.jsonl`.
@@ -491,12 +488,6 @@ external tool is absent.
   (Claude, Copilot, Antigravity, opencode). Detector + runner + commands +
   dashboard, surfaced via the `/codeburn`, `/cost`, `/tokens` chat commands and a
   status bar. `codeburn.enabled` / `codeburn.path`.
-- **headroom** (`headroom/`) — transparent LLM **context compression** via the
-  `headroom-ai` package and a local proxy. `headroom-compressor.ts` auto-detects
-  the proxy on activation and `compressMessages` is called inside
-  `streamChatResponse` (§4.5). Silent no-op when absent — the import is even kept
-  lazy so a missing dependency never breaks load. `headroom.enabled` /
-  `headroom.compressionLevel`.
 - **Jira** (`jira-client.ts`, `jira-importer.ts`, `jira-secrets.ts`) — `JiraClient`
   (`:100`) talks to Jira Cloud REST; `jira-importer.ts` maps Jira epics/stories
   into BMAD artifacts and back (`mergeJiraIntoArtifacts`); `JiraSecrets` stores
@@ -535,7 +526,7 @@ Not code — the *content* the engine executes. Structure:
 User: @agileagentcanvas /epics ...
  → chat-participant.handleChat (:66) → handleCommand (:96) → handleEpicsCommand
  → ai-provider.selectModel + streamChatResponse (:250)
-     → Headroom compress → provider switch → stream tokens to ChatResponseStream
+     → provider switch → stream tokens to ChatResponseStream
      → costTracker.record
  → JSON parsed (lib/json-extract) → SchemaValidator validates
  → ArtifactStore.updateArtifact → onDidChangeArtifacts fires
@@ -588,7 +579,7 @@ visibility), and tell the webview the detected-project count.
 
 - **Configuration** — 40 `agileagentcanvas.*` settings (`package.json` →
   `contributes.configuration`) covering provider/model/keys, output folder/format,
-  Jira, graphify, codeburn, headroom, agentic kanban (terminal provider, WIP
+  Jira, graphify, codeburn, agentic kanban (terminal provider, WIP
   limits, max iterations, auto-advance), trace, harness (sprint capacity),
   `yoloMode`, and catalogue paths. Changes are observed live via
   `onDidChangeConfiguration` (catalogue watcher restart, codeburn cache
@@ -605,7 +596,7 @@ visibility), and tell the webview the detected-project count.
 - **Resilience** — concurrency locks, circuit breaker, budget caps, retry engine,
   health monitors, trace-based crash recovery, and orphaned-terminal detection all
   compose so an autonomous run fails safe rather than runs away.
-- **Graceful degradation** — Copilot chat, graphify, codeburn, headroom, and Jira
+- **Graceful degradation** — Copilot chat, graphify, codeburn, and Jira
   are each optional; the extension activates and the canvas works without any of
   them.
 
@@ -650,7 +641,7 @@ Kanban drag into a guard-railed dev→review loop — locked, budgeted, circuit-
 retried, health-checked, traced, and git-automated — that runs either inside
 Copilot or in a headless CLI terminal. The **ACP layer** lets several such agents
 coordinate, even across processes (A2A). Everything optional (graphify, codeburn,
-headroom, Jira, Copilot itself) is detected and degrades to a silent no-op. The
+Jira, Copilot itself) is detected and degrades to a silent no-op. The
 BMAD *content* (skills + schemas under `resources/_aac/`) is data the engine
 executes, not code — which is why new workflows appear by adding skill folders, not
 by editing TypeScript.

@@ -2,7 +2,6 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { sendSimplePrompt } from '../antigravity/antigravity-orchestrator';
-import { compressMessages } from '../integrations/headroom';
 import { costTracker, estimateTokens, TokenUsage } from './cost-tracker';
 import { errMsg } from '../utils/error';
 import { runHarnessChatTurn, type HarnessChatTarget } from './harness-chat';
@@ -201,15 +200,6 @@ export async function streamChatResponse(
     options: StreamOptions = {}
 ): Promise<string> {
     const { forceStructuredOutput = false } = options;
-
-    // ── Headroom compression ────────────────────────────────────────────
-    // Transparently compress messages before reaching the LLM.
-    // Silently no-ops when Headroom isn't available (compressMessages handles all errors internally).
-    const compressed = await compressMessages(messages, model.label);
-    if (compressed.saved > 0) {
-        messages = compressed.messages as ChatMessage[];
-    }
-    // ─────────────────────────────────────────────────────────────────────
 
     let full = '';
     // Audit gap #5/#23 — capture API-reported token usage from each provider.
