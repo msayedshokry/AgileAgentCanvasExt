@@ -721,6 +721,51 @@
             "name"
           ]
         }
+      },
+      {
+        "name": "agileagentcanvas_apply_fix",
+        "displayName": "Agile Agent Canvas Apply Validation Fix",
+        "modelDescription": "Apply the safe automatic fix for one finding from agileagentcanvas_validate: remove a broken reference (dangling-reference: from an epic, story, test case, architecture decision or use case), drop a missing file from a story's changed files (missing-code-file), or move a story back to the furthest status it may have (status-order). Pass the finding's ruleId and artifactId, and target (the missing id or file path) when the artifact has more than one finding of that rule. Other rules have no automatic fix: follow the finding's hint.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "ruleId": {
+              "type": "string",
+              "enum": ["dangling-reference", "missing-code-file", "status-order"],
+              "description": "The finding's ruleId"
+            },
+            "artifactId": {
+              "type": "string",
+              "description": "The finding's artifactId"
+            },
+            "target": {
+              "type": "string",
+              "description": "The missing id or file path the finding names (needed when there are several)"
+            }
+          },
+          "required": [
+            "ruleId",
+            "artifactId"
+          ]
+        }
+      },
+      {
+        "name": "agileagentcanvas_import_test_results",
+        "displayName": "Agile Agent Canvas Import Test Results",
+        "modelDescription": "Import JUnit XML test reports (written by vitest, jest, pytest, JUnit and most runners) into the project: each test case whose id appears in a test's name or class name becomes passed or failed. Use after running the tests, so validation (unproven-requirement, failing-test-case) and the Done gate see the real results. Paths are relative to the workspace root.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Report files relative to the workspace root, e.g. [\"reports/junit.xml\"]"
+            }
+          },
+          "required": [
+            "paths"
+          ]
+        }
       }
     ],
     "languageModelChatProviders": [
