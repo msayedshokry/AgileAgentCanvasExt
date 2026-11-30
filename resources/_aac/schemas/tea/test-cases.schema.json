@@ -77,6 +77,15 @@
                 "type": "array",
                 "items": { "type": "string" },
                 "description": "Free-form tags for filtering (e.g., 'R-001', 'concurrency', 'security')."
+              },
+              "lastRunAt": {
+                "type": "string",
+                "description": "When a test run last reported this test case's status (ISO 8601), set by importing JUnit results."
+              },
+              "automatedIn": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Source files of the automated tests that run this test case, from imported reports."
               }
             }
           }

@@ -527,6 +527,8 @@ export interface TestCase {
     tags?: string[];
     /** When a test run last reported this test case's status (ISO time). */
     lastRunAt?: string;
+    /** Source files of the automated tests that run this test case (from imported reports). */
+    automatedIn?: string[];
 }
 
 export interface TestStrategy {

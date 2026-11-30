@@ -95,3 +95,13 @@ describe('stale test results', () => {
     expect(rows.map(r => `${r.rank} ${r.gap} ${r.id}`)).toContain('8 rerun the tests TC-1');
   });
 });
+
+describe('test files in traces', () => {
+  it('traces a requirement down to the automated test files of its test cases', () => {
+    const withFiles = { ...state, testCases: [{ id: 'TC-1', title: 'T', status: 'passed', relatedRequirements: ['FR-1'], automatedIn: ['tests/order.spec.ts'] }] } as unknown as BmadArtifacts;
+    const rows = traceElement(buildProjectIndex(withFiles), 'FR-1', {})!;
+    expect(rows.filter(r => r.type === 'file' && r.status === 'test')).toEqual([
+      { direction: 'downstream', id: 'tests/order.spec.ts', type: 'file', status: 'test', title: 'automated test for TC-1' },
+    ]);
+  });
+});

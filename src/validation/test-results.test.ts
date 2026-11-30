@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { BmadArtifacts, TestCase } from '../types';
-import { matchResults, mentionsId, parseJUnit, withResults } from './test-results';
+import { matchResults, mentionsId, mergeAutomatedIn, parseJUnit, withResults } from './test-results';
 
 const REPORT = `<?xml version="1.0" encoding="UTF-8"?>
 <testsuites>
@@ -59,5 +59,22 @@ describe('matchResults', () => {
     const next = withResults(state, new Map([['TC-1', 'passed']]));
     expect(next.testCases![0].status).toBe('passed');
     expect(state.testCases![0].status).toBe('draft');
+  });
+});
+
+describe('test files from reports', () => {
+  it('reads the file attribute, or a class name that is a source path', () => {
+    expect(parseJUnit(`<testcase name="TC-1 a" classname="x" file="./tests/a.spec.ts"/><testcase name="TC-2 b" classname="tests\\b.test.ts"/><testcase name="TC-3" classname="OrderTests"/>`)
+      .map(r => r.file)).toEqual(['tests/a.spec.ts', 'tests/b.test.ts', undefined]);
+  });
+
+  it('records each test case\'s files, skipped runs included, and merges them with what it had', () => {
+    const results = parseJUnit(`<testcase name="TC-1 a" file="t/a.spec.ts"/><testcase name="TC-1 b" file="t/b.spec.ts"><skipped/></testcase>`);
+    const { files } = matchResults(tcs, results);
+    expect(files.get('TC-1')).toEqual(['t/a.spec.ts', 't/b.spec.ts']);
+    expect(mergeAutomatedIn(['t/a.spec.ts', 'old.ts'], files.get('TC-1'))).toEqual(['t/a.spec.ts', 'old.ts', 't/b.spec.ts']);
+    expect(mergeAutomatedIn(undefined, undefined)).toBeUndefined();
+    const state = withResults({ testCases: [{ id: 'TC-1', title: 'a' }] } as unknown as BmadArtifacts, new Map(), files);
+    expect(state.testCases![0].automatedIn).toEqual(['t/a.spec.ts', 't/b.spec.ts']);
   });
 });

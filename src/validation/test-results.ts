@@ -13,6 +13,16 @@ export interface TestRunResult {
   name: string;
   classname: string;
   outcome: RunOutcome;
+  /** The test's source file, when the report says (a `file` attribute, or a class name that is a path). */
+  file?: string;
+}
+
+/** A class name that is a source path (vitest, jest and others use the file as the suite name). */
+const SOURCE_PATH = /^[^\s<>"|?*]+[\\/][^\s<>"|?*]*\.(ts|tsx|js|jsx|mjs|cjs|py|go|rb|java|kt|cs|php|rs|swift|feature)$/i;
+
+function testFile(fileAttr: string, classname: string): string | undefined {
+  const candidate = fileAttr.trim() || (SOURCE_PATH.test(classname.trim()) ? classname.trim() : '');
+  return candidate ? candidate.replace(/\\/g, '/').replace(/^\.\//, '') : undefined;
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -39,7 +49,9 @@ export function parseJUnit(xml: string): TestRunResult[] {
     const attrs = m[1];
     const body = m[3] ?? '';
     const outcome: RunOutcome = /<(failure|error)\b/.test(body) ? 'failed' : /<skipped\b/.test(body) ? 'skipped' : 'passed';
-    out.push({ name: attribute(attrs, 'name'), classname: attribute(attrs, 'classname'), outcome });
+    const classname = attribute(attrs, 'classname');
+    const file = testFile(attribute(attrs, 'file'), classname);
+    out.push({ name: attribute(attrs, 'name'), classname, outcome, ...(file ? { file } : {}) });
   }
   return out;
 }
@@ -63,27 +75,46 @@ export interface ResultMatch {
   statuses: Map<string, 'passed' | 'failed'>;
   /** Results that name no test case. */
   unmatched: number;
+  /** Test case id → the source files of the tests that ran it (when the report names them). */
+  files: Map<string, string[]>;
 }
 
 export function matchResults(testCases: readonly Readonly<TestCase>[], results: readonly TestRunResult[]): ResultMatch {
   const statuses = new Map<string, 'passed' | 'failed'>();
+  const files = new Map<string, string[]>();
   let unmatched = 0;
   const patterns = testCases.filter(tc => tc.id).map(tc => ({ id: tc.id, re: idPattern(tc.id) })); // compiled once
   for (const r of results) {
     const haystack = `${r.classname} ${r.name}`;
     const hits = patterns.filter(p => p.re.test(haystack));
     if (!hits.length) { unmatched++; continue; }
+    for (const { id } of hits) {
+      if (r.file && !(files.get(id) ?? []).includes(r.file)) files.set(id, [...(files.get(id) ?? []), r.file]);
+    }
     if (r.outcome === 'skipped') continue;
     for (const { id } of hits) {
       if (statuses.get(id) === 'failed') continue;
       statuses.set(id, r.outcome);
     }
   }
-  return { statuses, unmatched };
+  return { statuses, unmatched, files };
+}
+
+/** The test case's automated test files after a run: what it had, plus the files this run named. */
+export function mergeAutomatedIn(existing: unknown, found: readonly string[] | undefined): string[] | undefined {
+  const had = Array.isArray(existing) ? existing.filter((f): f is string => typeof f === 'string') : [];
+  if (!found?.length) return had.length ? had : undefined;
+  return [...new Set([...had, ...found])];
 }
 
 /** The project with these results applied to its test cases (new objects; for read-only use, e.g. the CLI). */
-export function withResults(state: Readonly<BmadArtifacts>, statuses: ReadonlyMap<string, 'passed' | 'failed'>): BmadArtifacts {
-  const testCases = (state.testCases ?? []).map(tc => (statuses.has(tc.id) ? { ...tc, status: statuses.get(tc.id)! } : tc));
+export function withResults(
+  state: Readonly<BmadArtifacts>, statuses: ReadonlyMap<string, 'passed' | 'failed'>, files: ReadonlyMap<string, string[]> = new Map(),
+): BmadArtifacts {
+  const testCases = (state.testCases ?? []).map(tc => {
+    if (!statuses.has(tc.id) && !files.has(tc.id)) return tc;
+    const automatedIn = mergeAutomatedIn(tc.automatedIn, files.get(tc.id));
+    return { ...tc, ...(statuses.has(tc.id) ? { status: statuses.get(tc.id)! } : {}), ...(automatedIn ? { automatedIn } : {}) };
+  });
   return { ...state, testCases } as BmadArtifacts;
 }

@@ -278,7 +278,7 @@ export function applyResultFiles(state: BmadArtifacts, list: string, cwd: string
       return null;
     }
   }
-  const { statuses, unmatched } = matchResults(state.testCases ?? [], results);
+  const { statuses, unmatched, files } = matchResults(state.testCases ?? [], results);
   io.stderr(`aac: ${results.length} test results → ${statuses.size} test cases updated for this run${unmatched ? `, ${unmatched} named no test case` : ''}\n`);
-  return withResults(state, statuses);
+  return withResults(state, statuses, files);
 }

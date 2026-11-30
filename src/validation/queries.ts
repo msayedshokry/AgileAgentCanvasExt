@@ -186,6 +186,13 @@ function fileRows(index: ProjectIndex, ids: readonly string[], config: Validatio
   const seen = new Set<string>();
   const out: TraceRow[] = [];
   for (const id of ids) {
+    // A test case's automated test files (recorded when its results were imported).
+    const tc = index.testCases.get(id);
+    for (const path of tc ? stringList(tc.automatedIn) : []) {
+      if (seen.has(path)) continue;
+      seen.add(path);
+      out.push({ direction: 'downstream', id: path, type: 'file', status: 'test', title: `automated test for ${id}` });
+    }
     if (!index.stories.has(id)) continue;
     for (const file of storyCodeFiles(index, id, config)) {
       if (seen.has(file.path)) continue;
