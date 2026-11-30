@@ -5,7 +5,7 @@ import type { BmadArtifacts } from '../types';
 import { validateProject } from './validate';
 import { buildProjectIndex } from './project-index';
 import { nextUp } from './next-up';
-import { sanitizeDodConfirmed, setDodConfirmed } from './dod';
+import { setDodConfirmed, toggleDodConfirmed } from './dod';
 import type { ArtifactStore } from '../state/artifact-store';
 
 const ac = [{ id: 'AC-1' }];
@@ -49,22 +49,26 @@ describe('definition-of-done-unconfirmed', () => {
 });
 
 describe('saving confirmations', () => {
-  it('keeps only items the project defines, once each, in its order', () => {
-    expect(sanitizeDodConfirmed(project('done'), ['DOD-3', 'DOD-9', 'DOD-1', 'DOD-3', 4])).toEqual(['DOD-1', 'DOD-3']);
-    expect(sanitizeDodConfirmed(project('done'), 'DOD-1')).toEqual([]);
+  it('changes one item at a time and keeps every other confirmation, even ids the project no longer defines', () => {
+    const state = project('done');
+    expect(toggleDodConfirmed(state, ['DOD-1', 'DOD-OLD'], 'DOD-3', true)).toEqual(['DOD-1', 'DOD-OLD', 'DOD-3']);
+    expect(toggleDodConfirmed(state, ['DOD-1', 'DOD-OLD'], 'DOD-1', false)).toEqual(['DOD-OLD']);
+    expect(toggleDodConfirmed(state, ['DOD-1'], 'evil', true)).toBeNull();
+    expect(toggleDodConfirmed(state, ['DOD-1'], 'DOD-3', 'yes')).toBeNull();
   });
 
-  it('updates the story through the store, and refuses unknown or non-story ids', async () => {
-    const state = project('done');
+  it('updates the story through the store, and refuses unknown items or non-story ids', async () => {
+    const state = project('done', ['DOD-1']);
     const updates: unknown[] = [];
     const store = {
       getState: () => state,
       findArtifactById: (id: string) => buildProjectIndex(state).lookup(id),
       updateArtifact: async (...args: unknown[]) => { updates.push(args); },
     } as unknown as ArtifactStore;
-    expect(await setDodConfirmed(store, 'S-1.1', ['DOD-1', 'evil'])).toBe(true);
-    expect(updates).toEqual([['story', 'S-1.1', { dodConfirmed: ['DOD-1'] }]]);
-    expect(await setDodConfirmed(store, 'FR-1', ['DOD-1'])).toBe(false);
-    expect(await setDodConfirmed(store, 42, ['DOD-1'])).toBe(false);
+    expect(await setDodConfirmed(store, 'S-1.1', 'DOD-3', true)).toBe(true);
+    expect(updates).toEqual([['story', 'S-1.1', { dodConfirmed: ['DOD-1', 'DOD-3'] }]]);
+    expect(await setDodConfirmed(store, 'S-1.1', 'evil', true)).toBe(false);
+    expect(await setDodConfirmed(store, 'FR-1', 'DOD-1', true)).toBe(false);
+    expect(await setDodConfirmed(store, 42, 'DOD-1', true)).toBe(false);
   });
 });

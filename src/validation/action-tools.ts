@@ -62,7 +62,7 @@ export async function runImportResultsTool(store: ArtifactStore, root: string | 
     files.push(vscode.Uri.file(path.join(root, ...rel.split('/'))));
   }
   try {
-    const summary = await importResults(store, files);
+    const summary = await importResults(store, files, undefined, root);
     return { ok: true, summary: describeImport(summary), ...summary };
   } catch (err) {
     return fail('read_failed', `Could not read the reports: ${err instanceof Error ? err.message : String(err)}`);

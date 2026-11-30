@@ -5,7 +5,9 @@
 // "TC-12 refunds a paid order" or a suite "1.1-ACC-001". Pure: text in,
 // statuses out; reading files and saving artifacts is the caller's job.
 
+import * as path from 'path';
 import type { BmadArtifacts, TestCase } from '../types';
+import { workspaceRelative } from './config';
 
 export type RunOutcome = 'passed' | 'failed' | 'skipped';
 
@@ -100,21 +102,44 @@ export function matchResults(testCases: readonly Readonly<TestCase>[], results: 
   return { statuses, unmatched, files };
 }
 
-/** The test case's automated test files after a run: what it had, plus the files this run named. */
-export function mergeAutomatedIn(existing: unknown, found: readonly string[] | undefined): string[] | undefined {
+/**
+ * A report's test file as the project stores it: relative to the project root
+ * ("tests/a.spec.ts"), never a machine's absolute path. Null for a file
+ * outside the project.
+ */
+export function projectTestFile(file: string, root?: string): string | null {
+  const unified = file.replace(/\\/g, '/');
+  if (/^([a-zA-Z]:)?\//.test(unified)) {
+    if (!root) return null;
+    const rel = path.relative(root, file).replace(/\\/g, '/');
+    return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel : null;
+  }
+  return workspaceRelative(unified);
+}
+
+/**
+ * The test case's automated test files after a run: the files this run named
+ * (project-relative), or what it had when the run named none. A run replaces
+ * the list, so renamed or deleted tests drop out.
+ */
+export function mergeAutomatedIn(existing: unknown, found: readonly string[] | undefined, root?: string): string[] | undefined {
+  const fresh = [...new Set((found ?? []).map(f => projectTestFile(f, root)).filter((f): f is string => !!f))];
+  if (fresh.length) return fresh;
   const had = Array.isArray(existing) ? existing.filter((f): f is string => typeof f === 'string') : [];
-  if (!found?.length) return had.length ? had : undefined;
-  return [...new Set([...had, ...found])];
+  return had.length ? had : undefined;
 }
 
 /** The project with these results applied to its test cases (new objects; for read-only use, e.g. the CLI). */
 export function withResults(
   state: Readonly<BmadArtifacts>, statuses: ReadonlyMap<string, 'passed' | 'failed'>, files: ReadonlyMap<string, string[]> = new Map(),
+  ranAt: string = new Date().toISOString(), root?: string,
 ): BmadArtifacts {
   const testCases = (state.testCases ?? []).map(tc => {
     if (!statuses.has(tc.id) && !files.has(tc.id)) return tc;
-    const automatedIn = mergeAutomatedIn(tc.automatedIn, files.get(tc.id));
-    return { ...tc, ...(statuses.has(tc.id) ? { status: statuses.get(tc.id)! } : {}), ...(automatedIn ? { automatedIn } : {}) };
+    const automatedIn = mergeAutomatedIn(tc.automatedIn, files.get(tc.id), root);
+    // A result from this run is as fresh as the run: the same as an import in VS Code.
+    const result = statuses.has(tc.id) ? { status: statuses.get(tc.id)!, lastRunAt: ranAt } : {};
+    return { ...tc, ...result, ...(automatedIn ? { automatedIn } : {}) };
   });
   return { ...state, testCases } as BmadArtifacts;
 }

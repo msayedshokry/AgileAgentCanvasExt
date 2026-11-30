@@ -42,7 +42,8 @@ const FIELD_SEP = '\x1f';
 export const DEFAULT_GIT_DEPTH = 2000;
 
 export function gitLogArgs(depth: number = DEFAULT_GIT_DEPTH): { commits: string[]; merges: string[] } {
-  const common = ['-n', String(depth), '--name-only', `--format=${RECORD_SEP}%H${FIELD_SEP}%cI${FIELD_SEP}%B${FIELD_SEP}`];
+  // %aI: the author date, which a rebase, cherry-pick or amend keeps (the committer date moves).
+  const common = ['-n', String(depth), '--name-only', `--format=${RECORD_SEP}%H${FIELD_SEP}%aI${FIELD_SEP}%B${FIELD_SEP}`];
   return {
     commits: ['-c', 'core.quotePath=false', 'log', '--no-merges', ...common],
     merges: ['-c', 'core.quotePath=false', 'log', '--merges', '-m', '--first-parent', ...common],
@@ -80,24 +81,39 @@ function idTokens(message: string): Set<string> {
  * the same commit list and story ids come back (validation runs often — on
  * every canvas render — and builds a new index each time).
  */
-let commitFilesCache: { commits: readonly CommitInfo[]; storyKey: string; byStory: Map<string, CodeFile[]> } | null = null;
+let commitFilesCache: { commits: readonly CommitInfo[]; storyKey: string; artifactsDir: string; byStory: Map<string, CodeFile[]> } | null = null;
+/** Same index, same answer: skips rebuilding the story key on every call within a validation. */
+const perIndex = new WeakMap<ProjectIndex, { commits: readonly CommitInfo[]; artifactsDir: string; byStory: Map<string, CodeFile[]> }>();
 
-function commitFilesByStory(index: ProjectIndex, commits: readonly CommitInfo[]): Map<string, CodeFile[]> {
+/** True for files inside the project's artifacts folder: editing artifacts is not code. */
+export function isArtifactPath(file: string, artifactsDir: string | undefined): boolean {
+  const dir = (artifactsDir ?? '').replace(/\\/g, '/').replace(/\/+$/, '');
+  return !!dir && (file === dir || file.startsWith(`${dir}/`));
+}
+
+function commitFilesByStory(index: ProjectIndex, commits: readonly CommitInfo[], artifactsDir = ''): Map<string, CodeFile[]> {
+  const hit = perIndex.get(index);
+  if (hit && hit.commits === commits && hit.artifactsDir === artifactsDir) return hit.byStory;
   const storyKey = [...index.stories.keys()].join('\n');
-  if (commitFilesCache && commitFilesCache.commits === commits && commitFilesCache.storyKey === storyKey) return commitFilesCache.byStory;
+  if (commitFilesCache && commitFilesCache.commits === commits && commitFilesCache.storyKey === storyKey && commitFilesCache.artifactsDir === artifactsDir) {
+    perIndex.set(index, { commits, artifactsDir, byStory: commitFilesCache.byStory });
+    return commitFilesCache.byStory;
+  }
   const byStory = new Map<string, Map<string, CodeFile>>();
   for (const c of commits) {
     for (const token of idTokens(c.message)) {
       if (!index.stories.has(token)) continue;
       const files = byStory.get(token) ?? new Map<string, CodeFile>();
       for (const f of c.files) {
+        if (isArtifactPath(f, artifactsDir)) continue;
         if (!files.has(f)) files.set(f, { path: f, action: `commit ${c.sha.slice(0, 7)}`, description: c.message.split('\n')[0], source: 'commit' });
       }
       byStory.set(token, files);
     }
   }
   const result = new Map<string, CodeFile[]>([...byStory].map(([id, files]) => [id, [...files.values()]]));
-  commitFilesCache = { commits, storyKey, byStory: result };
+  commitFilesCache = { commits, storyKey, artifactsDir, byStory: result };
+  perIndex.set(index, { commits, artifactsDir, byStory: result });
   return result;
 }
 
@@ -107,7 +123,7 @@ export function storyCodeFiles(index: ProjectIndex, storyId: string, config: Val
   if (!entry) return [];
   const recorded: CodeFile[] = storyFiles(entry.story).map(f => ({ ...f, source: 'record' }));
   const seen = new Set(recorded.map(f => workspaceRelative(f.path) ?? f.path));
-  const fromCommits = config.commits?.length ? commitFilesByStory(index, config.commits).get(storyId) ?? [] : [];
+  const fromCommits = config.commits?.length ? commitFilesByStory(index, config.commits, config.artifactsDir).get(storyId) ?? [] : [];
   return [...recorded, ...fromCommits.filter(f => !seen.has(workspaceRelative(f.path) ?? f.path))];
 }
 

@@ -105,3 +105,20 @@ describe('test files in traces', () => {
     ]);
   });
 });
+
+describe('what counts as a code change', () => {
+  it('leaves artifact files out of code links and stale checks, and ignores run times without a zone', () => {
+    const commits: CommitInfo[] = [{ sha: 'c3', date: '2026-11-25T09:00:00Z', message: 'S-1.1: update story notes', files: ['.ctx/epics/epic-1/stories/S-1.1.json'] }];
+    const s = { ...state, testCases: [{ id: 'TC-1', title: 'T', status: 'passed', storyId: 'S-1.1', lastRunAt: '2026-11-22T00:00:00Z' }] } as unknown as BmadArtifacts;
+    const index = buildProjectIndex(s);
+    expect(storyCodeFiles(index, 'S-1.1', { commits, artifactsDir: '.ctx' }).map(f => f.path)).toEqual(['src/order.ts']);
+    expect(validateProject(s, { commits, artifactsDir: '.ctx' }).findings.filter(f => f.ruleId === 'stale-test-result')).toEqual([]);
+    const local = { ...s, testCases: [{ ...s.testCases![0], lastRunAt: '2026-11-22' }] } as unknown as BmadArtifacts;
+    const change: CommitInfo[] = [{ sha: 'c4', date: '2026-11-25T09:00:00Z', message: 'fix', files: ['src/order.ts'] }];
+    expect(validateProject(local, { commits: change }).findings.filter(f => f.ruleId === 'stale-test-result')).toEqual([]);
+  });
+
+  it('reads commits by author date, which a rebase keeps', () => {
+    expect(GIT_LOG_ARGS.join(' ')).toContain('%aI');
+  });
+});

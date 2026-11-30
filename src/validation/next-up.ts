@@ -204,7 +204,7 @@ function workOrder(index: ProjectIndex): (id: string) => number {
     let key = cache.get(id);
     if (key !== undefined) return key;
     const data = (index.lookup(id)?.artifact ?? {}) as { priority?: unknown; epicId?: unknown };
-    const priority = PRIORITY_RANK[String(data.priority ?? '').trim().toLowerCase()] ?? NO_PRIORITY;
+    const priority = PRIORITY_RANK[String(data.priority ?? '').trim().toLowerCase().replace(/[\s_]+/g, '-')] ?? NO_PRIORITY;
     const storyId = index.resolveStoryId(id);
     const epicId = storyId ? index.stories.get(storyId)!.epicId : (index.resolveEpicId(id) ?? (typeof data.epicId === 'string' ? index.resolveEpicId(data.epicId) : null));
     key = priority * (NO_EPIC + 1) + (epicId !== null && epicPos.has(epicId) ? epicPos.get(epicId)! : NO_EPIC);

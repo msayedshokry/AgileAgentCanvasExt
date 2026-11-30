@@ -272,3 +272,25 @@ describe('acceptance criteria coverage', () => {
       .filter(r => r.includes('untested-acceptance'))).toEqual([]);
   });
 });
+
+describe('acceptance criteria ids shared across stories', () => {
+  function twoStories(tests: Loose[]): BmadArtifacts {
+    const base = project({ tests });
+    return {
+      ...base,
+      epics: [{ ...base.epics![0], stories: [
+        { id: 'S-1.1', title: 'A', status: 'in-progress', acceptanceCriteria: [{ id: 'AC-1' }], requirementRefs: ['FR-1'] },
+        { id: 'S-1.2', title: 'B', status: 'in-progress', acceptanceCriteria: [{ id: 'AC-1' }], requirementRefs: ['FR-1'] },
+      ] }],
+    } as unknown as BmadArtifacts;
+  }
+
+  it("counts a test for its own story's AC-1 only, and asks for storyId when it names none", () => {
+    const state = twoStories([{ id: 'TC-1', title: 'T', status: 'passed', storyId: 'S-1.2', relatedRequirements: ['FR-1', 'AC-1'] }]);
+    expect(validateProject(state, {}).findings.filter(f => f.ruleId === 'untested-acceptance-criterion').map(f => f.artifactId)).toEqual(['S-1.1']);
+    expect(traceElement(buildProjectIndex(state), 'TC-1')!.map(r => r.id)).toContain('S-1.2');
+    const loose = twoStories([{ id: 'TC-1', title: 'T', status: 'passed', relatedRequirements: ['FR-1', 'AC-1'] }]);
+    expect(validateProject(loose, {}).findings.find(f => f.ruleId === 'dangling-reference')?.message)
+      .toBe('relatedRequirements names AC-1, which several stories have');
+  });
+});

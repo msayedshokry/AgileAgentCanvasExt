@@ -2,7 +2,8 @@
 
 import { describe, it, expect } from 'vitest';
 import type { BmadArtifacts, TestCase } from '../types';
-import { matchResults, mentionsId, mergeAutomatedIn, parseJUnit, withResults } from './test-results';
+import * as path from 'path';
+import { matchResults, mentionsId, mergeAutomatedIn, parseJUnit, projectTestFile, withResults } from './test-results';
 
 const REPORT = `<?xml version="1.0" encoding="UTF-8"?>
 <testsuites>
@@ -68,13 +69,28 @@ describe('test files from reports', () => {
       .map(r => r.file)).toEqual(['tests/a.spec.ts', 'tests/b.test.ts', undefined]);
   });
 
-  it('records each test case\'s files, skipped runs included, and merges them with what it had', () => {
+  it('records each test case\'s files (skipped runs included); a run replaces the list, a run naming none keeps it', () => {
     const results = parseJUnit(`<testcase name="TC-1 a" file="t/a.spec.ts"/><testcase name="TC-1 b" file="t/b.spec.ts"><skipped/></testcase>`);
     const { files } = matchResults(tcs, results);
     expect(files.get('TC-1')).toEqual(['t/a.spec.ts', 't/b.spec.ts']);
-    expect(mergeAutomatedIn(['t/a.spec.ts', 'old.ts'], files.get('TC-1'))).toEqual(['t/a.spec.ts', 'old.ts', 't/b.spec.ts']);
+    expect(mergeAutomatedIn(['t/a.spec.ts', 'renamed-away.ts'], files.get('TC-1'))).toEqual(['t/a.spec.ts', 't/b.spec.ts']);
+    expect(mergeAutomatedIn(['t/a.spec.ts'], [])).toEqual(['t/a.spec.ts']);
     expect(mergeAutomatedIn(undefined, undefined)).toBeUndefined();
     const state = withResults({ testCases: [{ id: 'TC-1', title: 'a' }] } as unknown as BmadArtifacts, new Map(), files);
     expect(state.testCases![0].automatedIn).toEqual(['t/a.spec.ts', 't/b.spec.ts']);
+  });
+
+  it('stores test files relative to the project, never as a machine\'s absolute path', () => {
+    const root = path.resolve('/proj');
+    expect(projectTestFile(path.join(root, 'tests', 'a.spec.ts'), root)).toBe('tests/a.spec.ts');
+    expect(projectTestFile(path.resolve('/other/x.spec.ts'), root)).toBeNull();
+    expect(projectTestFile('C:/Users/me/x.spec.ts')).toBeNull();
+    expect(projectTestFile('./tests/b.spec.ts')).toBe('tests/b.spec.ts');
+  });
+
+  it('records when the run happened for results it applies (the CLI, like an import)', () => {
+    const state = withResults({ testCases: [{ id: 'TC-1', title: 'a', status: 'draft' }] } as unknown as BmadArtifacts,
+      new Map([['TC-1', 'passed']]), new Map(), '2026-11-30T12:00:00.000Z');
+    expect(state.testCases![0]).toMatchObject({ status: 'passed', lastRunAt: '2026-11-30T12:00:00.000Z' });
   });
 });

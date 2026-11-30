@@ -159,7 +159,8 @@ export function applyProjectConfig(
   if (ignored.length) io.stderr(`aac: ignoring agileagentcanvas.validation.rules entries: ${ignored.join(', ')}\n`);
   const gitLinks = settings?.['agileagentcanvas.validation.gitLinks'] !== false;
   const depth = clampDepth(settings?.['agileagentcanvas.validation.gitHistoryDepth']);
-  setValidationConfig({ rules, fileExists: fileExistsUnder(root), commits: gitLinks ? readGitHistory(root, depth) : undefined });
+  const artifactsDir = path.relative(root, path.resolve(outputFolder)).replace(/\\/g, '/');
+  setValidationConfig({ rules, fileExists: fileExistsUnder(root), commits: gitLinks ? readGitHistory(root, depth) : undefined, artifactsDir });
 }
 
 /** Find the artifacts folder from `start` upwards, stopping at `stopAt` (inclusive) or the root. */
@@ -260,7 +261,7 @@ export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLo
   }
   applyProjectConfig(folder, io);
   if (typeof args.flags.results === 'string') {
-    const withRun = applyResultFiles(state, args.flags.results, cwd, io);
+    const withRun = applyResultFiles(state, args.flags.results, cwd, io, findWorkspaceRoot(folder));
     if (!withRun) return 2;
     state = withRun;
   }
@@ -268,7 +269,7 @@ export async function runCli(argv: readonly string[], io: CliIo, load: ProjectLo
 }
 
 /** The project with JUnit results counted (in memory only), or null when a report can't be read. */
-export function applyResultFiles(state: BmadArtifacts, list: string, cwd: string, io: CliIo): BmadArtifacts | null {
+export function applyResultFiles(state: BmadArtifacts, list: string, cwd: string, io: CliIo, root: string = cwd): BmadArtifacts | null {
   const results: TestRunResult[] = [];
   for (const file of list.split(',').map(f => f.trim()).filter(Boolean)) {
     try {
@@ -280,5 +281,5 @@ export function applyResultFiles(state: BmadArtifacts, list: string, cwd: string
   }
   const { statuses, unmatched, files } = matchResults(state.testCases ?? [], results);
   io.stderr(`aac: ${results.length} test results → ${statuses.size} test cases updated for this run${unmatched ? `, ${unmatched} named no test case` : ''}\n`);
-  return withResults(state, statuses, files);
+  return withResults(state, statuses, files, new Date().toISOString(), root);
 }
