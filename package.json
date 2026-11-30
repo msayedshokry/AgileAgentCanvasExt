@@ -1326,11 +1326,6 @@
         "icon": "$(export)"
       },
       {
-        "command": "agileagentcanvas.suggestTool",
-        "title": "Suggest New Tool",
-        "category": "Agile Agent Canvas"
-      },
-      {
         "command": "agileagentcanvas.newIdea",
         "title": "Agile Agent Canvas: New Idea",
         "category": "Agile Agent Canvas"

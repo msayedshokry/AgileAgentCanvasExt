@@ -532,6 +532,11 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('agileagentcanvas.graphify.index', async () => {
             const root = vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath ?? '';
             if (!root) { return vscode.window.showWarningMessage('No workspace open.'); }
+            // Re-clustering needs a graph: say what to do instead of passing on the CLI's error.
+            if (!detectGraphify(root).graphPresent) {
+                return vscode.window.showWarningMessage('No graphify graph found. Run "Bootstrap graphify" first.', 'Bootstrap graphify')
+                    .then(choice => (choice ? vscode.commands.executeCommand('agileagentcanvas.graphify.bootstrap') : undefined));
+            }
             const { runGraphify } = await import('./integrations/graphify/graphify-runner.js');
             const { GFY } = await import('./integrations/graphify/graphify-commands.js');
             // `index` was removed in graphify 0.7.16; `cluster-only` regenerates clustering + report
