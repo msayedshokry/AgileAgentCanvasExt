@@ -18,8 +18,15 @@ const CRITERION_TEXT = ['given', 'when', 'then', 'and', 'criterion'] as const;
 
 const norm = (v: unknown): unknown => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : v);
 
+/** A criterion's wording only (no status or other progress fields), in a fixed order. */
+export function criterionText(ac: unknown): unknown {
+  if (!ac || typeof ac !== 'object') return ac;
+  return CRITERION_TEXT.map(f => [f, norm((ac as Record<string, unknown>)[f]) ?? null]);
+}
+
 export function textHash(source: Readonly<Record<string, unknown>>, fields: readonly string[]): string {
-  const picked = fields.map(f => [f, norm(source[f]) ?? null]);
+  const picked = fields.map(f => [f, f === 'acceptanceCriteria' && Array.isArray(source[f])
+    ? (source[f] as unknown[]).map(criterionText) : norm(source[f]) ?? null]);
   return createHash('sha256').update(JSON.stringify(picked)).digest('hex').slice(0, 12);
 }
 
@@ -85,11 +92,21 @@ export function storyBaselines(index: ProjectIndex, isDone: (status: string) => 
   const out: Array<{ storyId: string; verifiedAgainst: Record<string, string> }> = [];
   for (const [storyId, { story }] of index.stories) {
     if (!isDone(String(story.status ?? ''))) continue;
+    // The store moves a done story with open tasks back to in-progress on any update: don't trigger that.
+    if (hasOpenTasks(story)) continue;
     const recorded = readVerifiedAgainst((story as { verifiedAgainst?: unknown }).verifiedAgainst);
     const missing = hashesOf(index, storyTargets(index, storyId).filter(key => !(key in recorded)));
     if (Object.keys(missing).length) out.push({ storyId, verifiedAgainst: { ...recorded, ...missing } });
   }
   return out;
+}
+
+/** Task statuses the store counts as finished (l1-reductions reduceStory). */
+const FINISHED_TASK = new Set(['done', 'verified']);
+
+function hasOpenTasks(story: unknown): boolean {
+  const tasks = (story as { tasks?: unknown }).tasks;
+  return Array.isArray(tasks) && tasks.some(t => !FINISHED_TASK.has(String((t as { status?: unknown } | null)?.status ?? '')));
 }
 
 /** A recorded `verifiedAgainst`, tolerant of junk. */

@@ -89,7 +89,7 @@
               },
               "quarantined": {
                 "type": "boolean",
-                "description": "Set aside as unreliable (flaky): its results count neither as proof nor as a failure until it is fixed and released."
+                "description": "Set aside as unreliable (flaky): its passes prove nothing until it is fixed and released; its failures still show."
               },
               "verifiedAgainst": {
                 "type": "object",

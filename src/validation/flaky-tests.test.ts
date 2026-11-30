@@ -72,9 +72,9 @@ describe('quarantine', () => {
   };
   const ids = (s: BmadArtifacts) => validateProject(s, {}).findings.map(f => `${f.ruleId}:${f.artifactId}`);
 
-  it("counts a quarantined test's result neither as proof nor as a failure, and keeps it visible", () => {
+  it("doesn't count a quarantined pass as proof, still shows its failures, and keeps it visible", () => {
     expect(ids(quarantined('passed'))).toEqual(expect.arrayContaining(['unproven-requirement:FR-1', 'quarantined-test-case:TC-1']));
-    expect(ids(quarantined('failed'))).not.toContain('failing-test-case:TC-1');
+    expect(ids(quarantined('failed'))).toContain('failing-test-case:TC-1');
     expect(ids(quarantined('failed'))).not.toContain('flaky-test-case:TC-1');
     const rows = nextUp(buildProjectIndex(quarantined('passed')), { config: {}, role: 'dev' });
     expect(rows.map(r => `${r.gap} ${r.id}`)).toContain('fix the quarantined test TC-1');

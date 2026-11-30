@@ -329,7 +329,13 @@ function runImportResults(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx
   const index = buildProjectIndex(state);
   const patch = patchTestCaseFiles(readArtifactFiles(ctx.folder), statuses, files, new Date().toISOString(), findWorkspaceRoot(ctx.folder),
     tc => passHashes(index, tc));
-  for (const f of patch.files) fs.writeFileSync(f.path, f.text, 'utf8');
+  for (const f of patch.files) {
+    // Write beside the file, then rename: a crash never leaves a half-written artifact.
+    const tmp = `${f.path}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, f.text, 'utf8');
+    fs.renameSync(tmp, f.path);
+  }
+  for (const s of patch.skipped) io.stderr(`aac: skipped ${path.relative(ctx.cwd, s)}: not valid JSON\n`);
   const passed = [...statuses.values()].filter(s => s === 'passed').length;
   io.stdout(`${results.length} test results → ${patch.updated.length} test cases updated (${passed} passed, ${statuses.size - passed} failed)`
     + `${unmatched ? `; ${unmatched} named no test case` : ''}; ${patch.files.length} file${patch.files.length === 1 ? '' : 's'} written\n`);

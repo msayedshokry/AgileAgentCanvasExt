@@ -102,3 +102,21 @@ describe('suspect-link', () => {
     expect(storyBaselines(buildProjectIndex(project({ story: { status: 'in-progress' } })), s => s === 'done')).toEqual([]);
   });
 });
+
+describe('review fixes', () => {
+  it('a later pass never replaces a recorded hash (only the confirm fix does)', () => {
+    const next = resultChanges({ verifiedAgainst: { 'FR-1': 'old' } }, 'passed', 't', { 'FR-1': 'new', 'FR-2': 'b' });
+    expect(next.verifiedAgainst).toEqual({ 'FR-1': 'old', 'FR-2': 'b' });
+  });
+
+  it('skips done stories with open tasks (the store would move them back to in-progress)', () => {
+    const index = buildProjectIndex(project({ story: { tasks: [{ id: 'T-1', status: 'completed' }] } }));
+    expect(storyBaselines(index, s => s === 'done')).toEqual([]);
+  });
+
+  it('hashes criteria by their wording only', () => {
+    const a = currentHash(buildProjectIndex(project({ story: { acceptanceCriteria: [{ id: 'AC-1', given: 'a cart', then: 'an order' }] } })), 'S-1.1/AC-1');
+    const b = currentHash(buildProjectIndex(project({ story: { acceptanceCriteria: [{ then: 'an order', status: 'verified', id: 'AC-1', given: 'a cart' }] } })), 'S-1.1/AC-1');
+    expect(a).toBe(b);
+  });
+});

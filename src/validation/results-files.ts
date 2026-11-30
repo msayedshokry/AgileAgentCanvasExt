@@ -13,6 +13,8 @@ export interface PatchResult {
   files: FileText[];
   /** Test case ids that were updated. */
   updated: string[];
+  /** JSON files that could not be parsed (left alone). */
+  skipped: string[];
 }
 
 type Json = unknown;
@@ -34,9 +36,11 @@ export function patchTestCaseFiles(
 ): PatchResult {
   const changed: FileText[] = [];
   const updated = new Set<string>();
+  const skipped: string[] = [];
   for (const file of files) {
     let doc: Json;
-    try { doc = JSON.parse(file.text); } catch { continue; } // not JSON: not ours to touch
+    const bom = file.text.startsWith('\uFEFF') ? '\uFEFF' : '';
+    try { doc = JSON.parse(file.text.slice(bom.length)); } catch { skipped.push(file.path); continue; } // not ours to touch
     let touched = false;
     const visit = (node: Json): void => {
       if (Array.isArray(node)) { node.forEach(visit); return; }
@@ -60,8 +64,8 @@ export function patchTestCaseFiles(
     visit(doc);
     if (!touched) continue;
     const { indent, eol, finalNewline } = layoutOf(file.text);
-    const text = JSON.stringify(doc, null, indent).replace(/\n/g, eol) + (finalNewline ? eol : '');
+    const text = bom + JSON.stringify(doc, null, indent).replace(/\n/g, eol) + (finalNewline ? eol : '');
     if (text !== file.text) changed.push({ path: file.path, text });
   }
-  return { files: changed, updated: [...updated] };
+  return { files: changed, updated: [...updated], skipped };
 }

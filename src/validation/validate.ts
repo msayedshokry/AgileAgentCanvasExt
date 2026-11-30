@@ -355,7 +355,7 @@ const suspectLinks: Rule = (index) => {
 const quarantinedTestCases: Rule = (index) =>
   [...index.testCases.values()].filter(testQuarantined).map(tc => ({
     ruleId: 'quarantined-test-case', severity: 'warning', artifactId: tc.id, artifactType: 'test-case',
-    message: 'Quarantined: its results count neither as proof nor as a failure',
+    message: 'Quarantined: its passes prove nothing until it is released (failures still show)',
     hint: `Fix what makes ${tc.id} unreliable, then take it out of quarantine (quick fix) so it counts again.`,
   }));
 
@@ -368,11 +368,12 @@ const dodUnconfirmed: Rule = (index) => {
   const findings: ValidationFinding[] = [];
   for (const [storyId, { story }] of index.stories) {
     if (!REVIEW_OR_DONE.has(String(story.status ?? ''))) continue;
-    // An agent's tick on an item only a person may confirm doesn't count.
+    // An item only a person may confirm counts only when ticked on the card page ("you"); a tick
+    // with no record of who made it (older data, a hand or agent edit) doesn't. This guards
+    // against agent mistakes; it is not tamper-proof, the file is plain JSON.
     const by = (story as { dodConfirmedBy?: Record<string, unknown> }).dodConfirmedBy ?? {};
-    const byAgent = (id: string) => typeof by[id] === 'string' && String(by[id]).startsWith('agent:');
     const confirmed = new Set(stringList((story as { dodConfirmed?: unknown }).dodConfirmed)
-      .filter(id => !(index.personOnlyDod.has(id) && byAgent(id))));
+      .filter(id => !index.personOnlyDod.has(id) || by[id] === 'you'));
     const missing = [...required.keys()].filter(id => !confirmed.has(id));
     if (!missing.length) continue;
     findings.push({
