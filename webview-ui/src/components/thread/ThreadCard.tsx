@@ -1,0 +1,236 @@
+/**
+ * One card's thread: where it sits, why it exists, proof that it works,
+ * checklists you can tick in place, what it's tied to, what needs attention,
+ * a live agent run and the next step.
+ */
+import type React from 'react';
+import { useState } from 'react';
+import type { Artifact, ArtifactStatus, StoryMetadata } from '../../types';
+import { ARTIFACT_STATUS_OPTIONS } from '../../types';
+import { Icon, ARTIFACT_TYPE_ICON } from '../Icon';
+import { TYPE_LABELS } from '../ArtifactCard';
+import { vscode } from '../../vscodeApi';
+import type { CardThread } from './thread-model';
+import { act, Checklist, KIND_LABEL, RefList, Tile } from './thread-parts';
+
+export interface ThreadCardProps {
+  t: CardThread;
+  artifact: Artifact;
+  agentStatus?: string;
+  canGoBack: boolean;
+  onBack: () => void;
+  onSelect: (id: string | null) => void;
+  onOpenDetail: (id: string) => void;
+  onUpdate?: (id: string, updates: Partial<Artifact>) => void;
+}
+
+const RUN_LABEL: Record<string, string> = {
+  queued: 'Agent queued', running: 'Agent running', completed: 'Last agent run finished',
+  failed: 'Last agent run failed', interrupted: 'Agent run interrupted',
+};
+
+function testsTile(t: CardThread, id: string): React.ReactNode {
+  if (!t.tests) return null;
+  const { passed, failed, total, flaky = [], stale = [] } = t.tests;
+  const flags = [flaky.length && `${flaky.length} flaky`, stale.length && `${stale.length} stale`].filter(Boolean).join(' · ');
+  const base = failed > 0 ? t.tests.failing?.map(f => f.id).join(', ') : total > passed ? `${total - passed} not run` : 'all passing';
+  return (
+    <Tile key="ts" icon="test-case" label="Tests" onClick={() => act(id, 'tests')}
+      value={failed > 0 ? `${failed} failing` : `${passed} of ${total} passing`}
+      note={[base, flags].filter(Boolean).join(' · ')}
+      tone={failed > 0 ? 'danger' : flags ? 'warn' : passed === total ? 'ok' : undefined} />
+  );
+}
+
+function ProofTiles({ t }: { t: CardThread }) {
+  const id = t.card.id;
+  const tiles: React.ReactNode[] = [];
+  if (t.acceptance) {
+    tiles.push(<Tile key="ac" icon="test-case" label="Acceptance" value={`${t.acceptance.met} of ${t.acceptance.total}`} note="criteria verified"
+      tone={t.acceptance.met === t.acceptance.total ? 'ok' : undefined} />);
+  }
+  if (t.progress) {
+    tiles.push(<Tile key="pr" icon="story" label="Progress" value={`${t.progress.done} of ${t.progress.total}`} note={`${t.progress.unit} done`}
+      tone={t.progress.done === t.progress.total ? 'ok' : undefined} />);
+  } else if (t.tasks) {
+    tiles.push(<Tile key="tk" icon="task" label="Tasks" value={`${t.tasks.done} of ${t.tasks.total}`} note="done" />);
+  }
+  tiles.push(testsTile(t, id));
+  if (t.dod) {
+    const required = t.dod.filter(d => d.required);
+    const met = required.filter(d => d.confirmed).length;
+    tiles.push(<Tile key="dod" icon="shield" label="Definition of Done" value={`${met} of ${required.length}`} note="required items confirmed"
+      tone={met === required.length ? 'ok' : undefined} />);
+  }
+  if (t.code) {
+    tiles.push(<Tile key="cd" icon="code" label="Code" onClick={() => act(id, 'code')}
+      value={`${t.code.files} file${t.code.files === 1 ? '' : 's'}`}
+      note={t.code.commits ? `${t.code.commits} commit${t.code.commits === 1 ? '' : 's'}` : 'from the dev record'} />);
+  }
+  if (t.ux.length > 0) {
+    tiles.push(<Tile key="ux" icon={ARTIFACT_TYPE_ICON['ux-design'] ?? 'vision'} label="UX" onClick={() => act(id, 'ux')} value={t.ux.join(', ')} note="journeys and wireframes" />);
+  }
+  const shown = tiles.filter(Boolean);
+  return shown.length ? <div className="thread-tiles">{shown}</div> : null;
+}
+
+/** Acceptance criteria, tasks and Definition of Done, ticked in place. */
+function Checklists({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'artifact' | 'onUpdate'>) {
+  const meta = (artifact.metadata ?? {}) as StoryMetadata;
+  const saveMeta = (patch: Partial<StoryMetadata>) => onUpdate?.(artifact.id, { metadata: { ...meta, ...patch } });
+  const setCriterion = (key: string, checked: boolean) => saveMeta({
+    acceptanceCriteria: (meta.acceptanceCriteria ?? []).map((ac, i) => (String(i) === key ? { ...ac, status: checked ? 'verified' : 'draft' } : ac)),
+  });
+  const setTask = (key: string, checked: boolean) => saveMeta({
+    tasks: (meta.tasks ?? []).map((task, i) => (String(i) === key ? { ...task, status: checked ? 'done' : 'todo' } : task)),
+  });
+  const setDod = (key: string, checked: boolean) =>
+    vscode.postMessage({ type: 'kanban:setDodConfirmed', artifactId: artifact.id, id: key, checked });
+  const untested = t.criteria.filter(c => c.untested).length;
+  return (
+    <>
+      <Checklist title="Acceptance criteria" onToggle={setCriterion}
+        summary={untested ? `${untested} without a test` : undefined}
+        items={t.criteria.map(c => ({ key: String(c.index), label: c.id, detail: c.text !== c.id ? c.text : undefined, checked: c.verified, badge: c.untested ? 'no test' : undefined }))} />
+      <Checklist title="Tasks" onToggle={setTask}
+        items={t.taskList.map(task => ({ key: String(task.index), label: task.id, detail: task.text, checked: task.done }))} />
+      <Checklist title="Definition of Done" onToggle={setDod}
+        items={(t.dod ?? []).map(d => ({ key: d.id, detail: d.item, checked: d.confirmed, badge: d.required ? undefined : 'optional' }))} />
+    </>
+  );
+}
+
+function Attention({ t }: { t: CardThread }) {
+  const id = t.card.id;
+  const failing = t.tests?.failing ?? [];
+  if (t.gaps.messages.length === 0 && failing.length === 0) return null;
+  return (
+    <section className="thread-list">
+      <h3 className="thread-kicker">Needs attention</h3>
+      <ul>
+        {failing.map(f => (
+          <li key={f.id}>
+            <button type="button" className="thread-issue is-error" onClick={() => act(id, 'tests')}>
+              <Icon name="test-case" size={12} /> {f.id} fails{f.title ? `: ${f.title}` : ''}
+            </button>
+          </li>
+        ))}
+        {t.gaps.messages.map((m, i) => (
+          <li key={i}>
+            <button type="button" className="thread-issue" onClick={() => act(id, 'source')} title="Open in the project file">
+              <Icon name="risk" size={12} /> {m}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function StatusControl({ artifact, onUpdate }: Pick<ThreadCardProps, 'artifact' | 'onUpdate'>) {
+  if (!onUpdate) return null;
+  const options = ARTIFACT_STATUS_OPTIONS.includes(artifact.status) ? ARTIFACT_STATUS_OPTIONS : [artifact.status, ...ARTIFACT_STATUS_OPTIONS];
+  return (
+    <label className="thread-status-select" title="Change the status">
+      <span className="sr-only">Status</span>
+      <select value={artifact.status} onChange={e => onUpdate(artifact.id, { status: e.target.value as ArtifactStatus })}>
+        {options.map(s => <option key={s} value={s}>{s}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function Header({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'artifact' | 'onUpdate'>) {
+  const [full, setFull] = useState(false);
+  return (
+    <header className="thread-head">
+      <div>
+        <p className="thread-kicker"><Icon name={ARTIFACT_TYPE_ICON[t.card.type] || 'story'} size={12} /> {TYPE_LABELS[t.card.type] ?? t.card.type} · {t.card.id}</p>
+        <h2 className="thread-title">{t.card.title}</h2>
+        {t.why && (
+          <p className="thread-why">
+            {full && t.whyFull ? t.whyFull : t.why}
+            {t.whyFull && (
+              <button type="button" className="thread-more is-inline" aria-expanded={full} onClick={() => setFull(v => !v)}>
+                {full ? 'Less' : 'More'}
+              </button>
+            )}
+          </p>
+        )}
+      </div>
+      <div className={`thread-status is-${t.card.kind}`}>
+        {onUpdate ? <StatusControl artifact={artifact} onUpdate={onUpdate} /> : KIND_LABEL[t.card.kind]}
+      </div>
+    </header>
+  );
+}
+
+function RunBanner({ id, status }: { id: string; status?: string }) {
+  if (!status || status === 'idle' || !RUN_LABEL[status]) return null;
+  const live = status === 'running' || status === 'queued';
+  return (
+    <div className={`thread-run is-${status}`} role="status">
+      <span className={`thread-run-dot${live ? ' is-live' : ''}`} aria-hidden="true" />
+      <span>{RUN_LABEL[status]}</span>
+      <button type="button" className="thread-btn is-small" onClick={() => act(id, 'board')}>See on board</button>
+    </div>
+  );
+}
+
+function Path({ t, canGoBack, onBack, onSelect }: Pick<ThreadCardProps, 't' | 'canGoBack' | 'onBack' | 'onSelect'>) {
+  return (
+    <nav className="thread-path" aria-label="Where this card sits">
+      {canGoBack && (
+        <button type="button" className="thread-crumb thread-back" onClick={onBack} title="Back (Backspace)">
+          <Icon name="chevron-left" size={10} /> Back
+        </button>
+      )}
+      <button type="button" className="thread-crumb" onClick={() => onSelect(null)}>Project</button>
+      {t.path.map(r => (
+        <span key={r.id} className="thread-crumb-wrap">
+          <Icon name="chevron-right" size={10} />
+          <button type="button" className="thread-crumb" onClick={() => onSelect(r.id)} title={r.title}>{r.id}</button>
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+export function ThreadCard({ t, artifact, agentStatus, canGoBack, onBack, onSelect, onOpenDetail, onUpdate }: ThreadCardProps) {
+  const select = (id: string) => onSelect(id);
+  return (
+    <article className="thread-page" aria-label={`Thread for ${t.card.id}`}>
+      <Path t={t} canGoBack={canGoBack} onBack={onBack} onSelect={onSelect} />
+      <Header t={t} artifact={artifact} onUpdate={onUpdate} />
+      <RunBanner id={t.card.id} status={agentStatus} />
+      <ProofTiles t={t} />
+      <div className="thread-columns">
+        <Checklists t={t} artifact={artifact} onUpdate={onUpdate} />
+      </div>
+      <div className="thread-columns">
+        <RefList title="Made of" refs={t.children} onSelect={select} />
+        <RefList title="Depends on" refs={t.dependsOn} onSelect={select} />
+        <RefList title="Blocks" refs={t.blocks} onSelect={select} />
+        <RefList title="Traces to" refs={t.tracesTo} onSelect={select} />
+        <RefList title="Traced by" refs={t.tracedBy} onSelect={select} />
+        <Attention t={t} />
+      </div>
+      <footer className="thread-foot">
+        <p>
+          {t.nextUp
+            ? <><span className="thread-muted">Next up:</span> {t.nextUp.step} <span className="thread-muted">({t.nextUp.role})</span></>
+            : <span className="thread-muted">Nothing waiting on this card in Next Up.</span>}
+        </p>
+        <div className="thread-actions">
+          <button type="button" className="thread-btn" onClick={() => onOpenDetail(t.card.id)} title="Open card (O)">Open card</button>
+          {t.nextUp && (
+            <button type="button" className="thread-btn is-primary" onClick={() => act(t.card.id, 'next-up')}
+              title={`Start "${t.nextUp.step}" for ${t.card.id} (S), as Next Up does (implement steps start a board run)`}>
+              Start {t.nextUp.step}
+            </button>
+          )}
+        </div>
+      </footer>
+    </article>
+  );
+}

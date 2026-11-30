@@ -85,6 +85,19 @@ describe('App', () => {
       });
     });
 
+    it('opens the thread view on a card for a showThread message', async () => {
+      render(<App />);
+      act(() => {
+        dispatchMessage('updateArtifacts', { artifacts: [createMockArtifact({ id: 'epic-1', title: 'Test Epic' })] });
+      });
+      act(() => {
+        dispatchMessage('showThread', { id: 'epic-1' });
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('article', { name: 'Thread for epic-1' })).toBeInTheDocument();
+      });
+    });
+
     it('should handle selectArtifact message', async () => {
       render(<App />);
       

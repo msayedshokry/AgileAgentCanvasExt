@@ -15,6 +15,7 @@ import { WorkspaceResolver } from './state/workspace-resolver';
 import { registerValidation } from './validation/register';
 import { boardNextUp, onNextUpRows } from './validation/next-up-view';
 import { dodItemsForBoard } from './validation/dod';
+import { SHOW_THREAD_COMMAND, threadTargetOf } from './views/show-thread';
 import { ExternalReloader } from './state/external-reload';
 import { changeOrigin } from './state/own-write-check';
 import { getWorkflowExecutor } from './workflow/workflow-executor';
@@ -102,6 +103,8 @@ let workspaceResolver: WorkspaceResolver;
 let fileWatcher: vscode.FileSystemWatcher | undefined;
 let folderDeleteCheckTimer: ReturnType<typeof setTimeout> | undefined;
 const openCanvasPanels: vscode.WebviewPanel[] = [];
+/** A card to show in the thread view once a just-opened canvas panel is ready. */
+let pendingThreadId: string | undefined;
 const detailTabs = new Map<string, vscode.WebviewPanel>();
 const sidebarCanvasProvider = { current: undefined as unknown as AgileAgentCanvasViewProvider | undefined };
 
@@ -347,6 +350,21 @@ export function activate(context: vscode.ExtensionContext) {
         // An artifact's form in its own tab (board fix actions open test cases this way).
         vscode.commands.registerCommand('agileagentcanvas.openArtifactDetail', (id: string) => {
             if (typeof id === 'string' && artifactStore.findArtifactById(id)) openDetailTab(id, context, artifactStore);
+        }),
+        vscode.commands.registerCommand(SHOW_THREAD_COMMAND, async (arg: unknown) => {
+            let id = threadTargetOf(arg);
+            if (!id) {
+                id = (await vscode.window.showInputBox({ prompt: 'Show the thread of which card?', placeHolder: 'S-1.2, EPIC-1, FR-3…' }))?.trim() || null;
+            }
+            if (!id) return;
+            if (openCanvasPanels.length === 0) {
+                // Shown when the new panel's React app says it is ready.
+                pendingThreadId = id;
+                await openCanvasPanel(context, artifactStore);
+                return;
+            }
+            openCanvasPanels[0].reveal();
+            for (const panel of openCanvasPanels) void panel.webview.postMessage({ type: 'showThread', id });
         }),
         vscode.commands.registerCommand('agileagentcanvas.loadDemoData', () => {
             return loadDemoData(artifactStore);
@@ -1025,6 +1043,10 @@ async function openCanvasPanel(context: vscode.ExtensionContext, store: Artifact
                     // React app is ready, send artifacts
                     logger.debug('Webview ready, sending artifacts...');
                     sendArtifactsToPanel(panel, store);
+                    if (pendingThreadId) {
+                        void panel.webview.postMessage({ type: 'showThread', id: pendingThreadId });
+                        pendingThreadId = undefined;
+                    }
                     // Send elicitation methods (bundled with extension)
                     {
                         const methods = loadElicitationMethods(context.extensionUri);

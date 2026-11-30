@@ -197,6 +197,20 @@ describe('ArtifactStore saving a loaded project', { timeout: 30_000 }, () => {
     expect(story.agentNotes).toEqual([note]);
   });
 
+  it('keeps criteria and tasks ticked in the thread view through save and reload', async () => {
+    const story = store.getEpics()[0].stories[0];
+    const criteria = (story.acceptanceCriteria ?? [{ id: 'AC-1', criterion: 'Works' }]).map(ac => ({ ...ac, status: 'verified' as const }));
+    const tasks = [{ id: 'T-1', description: 'Wire it', status: 'done' }];
+    // The shape the thread view sends: the card's metadata with the changed list.
+    await store.updateArtifact('story', story.id, { metadata: { acceptanceCriteria: criteria, tasks } });
+    await store.syncToFiles();
+    const again = new ArtifactStore(fakeContext());
+    await again.loadFromFolder(vscode.Uri.file(dir));
+    const saved = again.findArtifactById(story.id)?.artifact as Record<string, unknown>;
+    expect(saved.acceptanceCriteria).toEqual(criteria);
+    expect(saved.tasks).toEqual(tasks);
+  });
+
   it('leaves loaded stories valid against the story schema, notes and all', async () => {
     schemaValidator.init(path.resolve(__dirname, '../../resources/_aac'));
     expect(schemaValidator.isInitialized()).toBe(true);

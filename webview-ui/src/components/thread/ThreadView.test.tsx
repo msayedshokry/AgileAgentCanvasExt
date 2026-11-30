@@ -2,6 +2,7 @@
  * ThreadView: the project home, a card's thread, and the actions it sends.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useState } from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ThreadView } from './ThreadView';
 import type { Artifact } from '../../types';
@@ -28,6 +29,12 @@ const items: Artifact[] = [
     code: { files: 4, commits: 2 },
     validation: { errors: 0, warnings: 1, messages: ['AC-3 has no test case'] },
     nextUp: { rank: 1, step: 'fix', role: 'developer' },
+    untestedAcs: ['AC-2'],
+    dod: [{ id: 'DOD-1', item: 'Code reviewed', required: true, confirmed: false }],
+    metadata: {
+      acceptanceCriteria: [{ id: 'AC-1', criterion: 'Cards move', status: 'verified' }, { id: 'AC-2', criterion: 'Order kept', status: 'draft' }],
+      tasks: [{ id: 'T-1', description: 'Wire drag', status: 'todo' }],
+    } as Artifact['metadata'],
   }),
 ];
 
@@ -45,7 +52,7 @@ describe('ThreadView — project home', () => {
 
   it('starts a next step through the extension', () => {
     render(<ThreadView artifacts={items} selectedId={null} onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start fix for S-2' }));
     expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'next-up' });
   });
 
@@ -95,5 +102,87 @@ describe('ThreadView — a card', () => {
     expect(onOpenDetail).toHaveBeenCalledWith('S-2');
     fireEvent.click(screen.getByRole('button', { name: 'Start fix' }));
     expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'next-up' });
+  });
+});
+
+/** Mirrors Canvas: selection lives outside the view. */
+function Live({ start = 'S-2', onUpdate = vi.fn(), statuses }: { start?: string | null; onUpdate?: (id: string, u: Partial<Artifact>) => void; statuses?: Map<string, string> }) {
+  const [sel, setSel] = useState<string | null>(start);
+  return <ThreadView artifacts={items} selectedId={sel} onSelect={setSel} onOpenDetail={vi.fn()} onUpdate={onUpdate} agentStatuses={statuses} />;
+}
+
+describe('ThreadView — working from the thread', () => {
+  it('goes back to the card you came from', () => {
+    render(<Live />);
+    expect(screen.queryByRole('button', { name: /Back/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /S-1/ }));
+    expect(screen.getByRole('article', { name: 'Thread for S-1' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+    expect(screen.getByRole('article', { name: 'Thread for S-2' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Back/ })).toBeNull();
+  });
+
+  it('goes back with Backspace and starts the step with S', () => {
+    render(<Live />);
+    fireEvent.click(screen.getByRole('button', { name: /S-1/ }));
+    fireEvent.keyDown(document.querySelector('.thread-view')!, { key: 'Backspace' });
+    expect(screen.getByRole('article', { name: 'Thread for S-2' })).toBeInTheDocument();
+    fireEvent.keyDown(document.querySelector('.thread-view')!, { key: 's' });
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'next-up' });
+  });
+
+  it('moves focus between links with the arrow keys', () => {
+    render(<Live />);
+    const view = document.querySelector('.thread-view') as HTMLElement;
+    fireEvent.keyDown(view, { key: 'ArrowDown' });
+    const first = document.activeElement;
+    fireEvent.keyDown(first!, { key: 'ArrowDown' });
+    expect(document.activeElement).not.toBe(first);
+    expect(view.contains(document.activeElement)).toBe(true);
+  });
+
+  it('ticks acceptance criteria and tasks in place, and marks untested criteria', () => {
+    const onUpdate = vi.fn();
+    render(<Live onUpdate={onUpdate} />);
+    const criteria = screen.getByRole('heading', { name: /Acceptance criteria/ }).closest('section')!;
+    expect(within(criteria).getByText('no test')).toBeInTheDocument();
+    fireEvent.click(within(criteria).getByRole('checkbox', { name: /AC-2/ }));
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: expect.objectContaining({
+      acceptanceCriteria: [{ id: 'AC-1', criterion: 'Cards move', status: 'verified' }, { id: 'AC-2', criterion: 'Order kept', status: 'verified' }],
+    }) });
+    fireEvent.click(screen.getByRole('checkbox', { name: /T-1/ }));
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: expect.objectContaining({ tasks: [{ id: 'T-1', description: 'Wire drag', status: 'done' }] }) });
+  });
+
+  it('confirms Definition of Done items and changes the status', () => {
+    const onUpdate = vi.fn();
+    render(<Live onUpdate={onUpdate} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Code reviewed/ }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'kanban:setDodConfirmed', artifactId: 'S-2', id: 'DOD-1', checked: true });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'in-review' } });
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { status: 'in-review' });
+  });
+
+  it('shows a live agent run and opens it on the board', () => {
+    render(<Live statuses={new Map([['S-2', 'running']])} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Agent running');
+    fireEvent.click(screen.getByRole('button', { name: 'See on board' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'board' });
+  });
+
+  it('expands a long description', () => {
+    const long = 'word '.repeat(80).trim();
+    render(<ThreadView artifacts={[art('E-9', 'epic', undefined, { description: long })]} selectedId="E-9" onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    expect(screen.getByText(/…/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByText(long)).toBeInTheDocument();
+  });
+
+  it('lists every next step behind Show all', () => {
+    const many = Array.from({ length: 5 }, (_, i) => art(`S-${i + 10}`, 'story', undefined, { nextUp: { rank: i + 1, step: 'implement', role: 'developer' } }));
+    render(<ThreadView artifacts={many} selectedId={null} onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    expect(screen.getAllByRole('button', { name: /^Start implement/ })).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 5 steps' }));
+    expect(screen.getAllByRole('button', { name: /^Start implement/ })).toHaveLength(5);
   });
 });

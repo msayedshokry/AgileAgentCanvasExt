@@ -49,7 +49,7 @@ Not sure which command to use? Ask `@agileagentcanvas /help` and describe what y
 Every artifact is a card, color-coded by lane and connected to what it depends on. Switch between three views with `L`: **Lanes**, **Mind Map** and **Thread**. Each card has a **Refine with AI** menu with the workflows that fit it, such as Dev Story, Code Review or Sprint Planning. The **Next Up** view in the sidebar lists what the process says to do next, grouped by step and role.
 
 - **Mind Map** lays the project out as a tree, one column per level from brief to tasks. Fold branches or show the tree down to a level, turn on **Problems only** to see just what needs attention, and drag a story onto another epic (or an epic onto another requirement) to move it.
-- **Thread** tells one card's story on a single page: where it sits (brief → requirement → epic), why it exists, what it's made of, what it depends on and blocks, proof that it works (acceptance criteria, tests, code, UX), what needs attention and its next step, with a **Start** button. Click any name to follow the thread there. With no card selected it shows the project: its epics with progress, the biggest gaps and the next steps.
+- **Thread** tells one card's story on a single page: where it sits (brief → requirement → epic), why it exists, what it's made of, what it depends on and blocks, proof that it works (acceptance criteria, tests, code, UX), what needs attention and its next step, with a **Start** button. Tick acceptance criteria, tasks and Definition of Done items, or change the status, right there; a running agent shows live. Click any name to follow the thread there and **Back** to return. With no card selected it shows the project: its epics with progress, the biggest gaps and the next steps. **Show Thread** opens it from the sidebar tree, Next Up, a card's page or a mind-map card.
 - **Status chips** on cards in every view show test results, code files, UX coverage and the card's Next Up step. Click one to list the tests, open a code file or the UX journey, or start the step.
 
 ![Canvas cards for the product brief, vision, PRD, risks and requirements, with the Next Up view in the sidebar](images/canvas-cards.png)
@@ -249,7 +249,7 @@ Run these from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
 
 | Key | Action |
 |---|---|
-| Arrow keys | Pan; in Mind Map with a card selected, move to its parent, child or neighbor; in Thread, scroll |
+| Arrow keys | Pan; in Mind Map with a card selected, move to its parent, child or neighbor; in Thread, move between links |
 | `Space` | Mind Map: fold or unfold the selected card |
 | `Enter` | Mind Map: open the selected card |
 | `R` / `E` / `D` | Mind Map: Refine with AI, Elicit or write docs for the selected card |
@@ -263,6 +263,7 @@ Run these from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
 | `L` | Switch view (Lanes → Mind Map → Thread) |
 | `/` | Search |
 | `Esc` | Close panel / deselect (in Thread, back to the project) |
+| `Backspace` / `S` / `O` | Thread: back to the previous card, start its next step, open the card |
 
 </details>
 

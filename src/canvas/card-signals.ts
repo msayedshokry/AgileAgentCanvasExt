@@ -6,12 +6,16 @@
 //   ux      — UX journeys / wireframes that cover a requirement or story
 //   links   — other cards this card traces to (relation fields, not parentage)
 //   nextUp  — the card's row in Next Up: rank, step and role
+//   dod     — a story's Definition of Done checklist (project items, ticked)
+//   untestedAcs — a story's acceptance criteria no test case covers
 // Pure: index, config and Next Up rows in, new card objects out.
 
 import type { ProjectIndex } from '../validation/project-index';
 import { testFailed, testPassed } from '../validation/project-index';
 import type { ValidationConfig } from '../validation/config';
 import { storyCodeFiles, storyCommits } from '../validation/code-links';
+import type { ValidationFinding } from '../validation/types';
+import type { BoardDodItem } from '../validation/dod';
 
 export interface CardTests {
   passed: number;
@@ -19,6 +23,18 @@ export interface CardTests {
   total: number;
   /** The failing test cases (first few), for the thread view. */
   failing?: { id: string; title: string }[];
+  /** Covering test cases whose recent runs flip between pass and fail. */
+  flaky?: string[];
+  /** Covering test cases that passed before the code last changed. */
+  stale?: string[];
+}
+
+export interface CardDodItem { id: string; item: string; required: boolean; confirmed: boolean }
+
+/** What validation found beyond the index, for the thread view. */
+export interface CardSignalExtras {
+  findings?: readonly ValidationFinding[];
+  dod?: readonly BoardDodItem[];
 }
 
 const MAX_FAILING_LISTED = 5;
@@ -30,6 +46,8 @@ export interface CardSignals {
   ux?: string[];
   links?: string[];
   nextUp?: CardNextUp;
+  dod?: CardDodItem[];
+  untestedAcs?: string[];
 }
 
 export interface NextUpRowLike { rank: number; gap: string; role: string; id: string }
@@ -55,6 +73,40 @@ function testsByTarget(index: ProjectIndex): Map<string, CardTests> {
     });
   }
   return out;
+}
+
+/** Flaky and stale test cases, attached to every card they cover. */
+function testFlagsByTarget(index: ProjectIndex, findings: readonly ValidationFinding[]): Map<string, { flaky: string[]; stale: string[] }> {
+  const flaky = new Set(findings.filter(f => f.ruleId === 'flaky-test-case').map(f => f.artifactId));
+  const stale = new Set(findings.filter(f => f.ruleId === 'stale-test-result').map(f => f.artifactId));
+  const out = new Map<string, { flaky: string[]; stale: string[] }>();
+  for (const edge of index.edges) {
+    if (!index.testCases.has(edge.from) || (!flaky.has(edge.from) && !stale.has(edge.from))) continue;
+    const t = out.get(edge.to) ?? { flaky: [], stale: [] };
+    if (flaky.has(edge.from) && !t.flaky.includes(edge.from)) t.flaky.push(edge.from);
+    if (stale.has(edge.from) && !t.stale.includes(edge.from)) t.stale.push(edge.from);
+    out.set(edge.to, t);
+  }
+  return out;
+}
+
+const UNTESTED_AC = /^Acceptance criterion (\S+) is not covered/;
+
+/** Story id → acceptance criterion ids no test case covers. */
+function untestedAcsByStory(findings: readonly ValidationFinding[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const f of findings) {
+    const ac = f.ruleId === 'untested-acceptance-criterion' ? UNTESTED_AC.exec(f.message)?.[1] : undefined;
+    if (ac) out.set(f.artifactId, [...(out.get(f.artifactId) ?? []), ac]);
+  }
+  return out;
+}
+
+function dodFor(index: ProjectIndex, storyId: string, items: readonly BoardDodItem[]): CardDodItem[] | undefined {
+  const story = index.stories.get(storyId)?.story as { dodConfirmed?: unknown } | undefined;
+  if (!story || items.length === 0) return undefined;
+  const confirmed = new Set(Array.isArray(story.dodConfirmed) ? story.dodConfirmed.filter((i): i is string => typeof i === 'string') : []);
+  return items.map(i => ({ ...i, confirmed: confirmed.has(i.id) }));
 }
 
 /** UX journey / wireframe ids by the requirement or story they cover. */
@@ -91,8 +143,11 @@ export function attachCardSignals<T extends CardLike>(
   index: ProjectIndex,
   config: ValidationConfig,
   nextUpRows: readonly NextUpRowLike[],
+  extras: CardSignalExtras = {},
 ): (T & CardSignals)[] {
   const tests = testsByTarget(index);
+  const flags = testFlagsByTarget(index, extras.findings ?? []);
+  const untested = untestedAcsByStory(extras.findings ?? []);
   const ux = uxByTarget(index);
   const links = linksBySource(index, new Set(cards.map(c => c.id)));
   const nextUp = nextUpById(nextUpRows);
@@ -100,8 +155,19 @@ export function attachCardSignals<T extends CardLike>(
   return cards.map(card => {
     const signals: CardSignals = {};
     const t = tests.get(card.id);
-    if (t) signals.tests = t;
+    const fl = flags.get(card.id);
+    if (t) {
+      signals.tests = {
+        ...t,
+        ...(fl?.flaky.length ? { flaky: fl.flaky } : {}),
+        ...(fl?.stale.length ? { stale: fl.stale } : {}),
+      };
+    }
     if (card.type === 'story') {
+      const dod = dodFor(index, card.id, extras.dod ?? []);
+      if (dod) signals.dod = dod;
+      const acs = untested.get(card.id);
+      if (acs?.length) signals.untestedAcs = acs;
       const files = storyCodeFiles(index, card.id, config).length;
       const commits = config.commits?.length ? storyCommits(card.id, config.commits).length : 0;
       if (files > 0 || commits > 0) signals.code = { files, commits };

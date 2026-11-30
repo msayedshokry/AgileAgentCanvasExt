@@ -93,6 +93,10 @@ interface CanvasProps {
    * (useEvent) upstream is what makes this safe to omit from deps.
    */
   onLayoutModeChange?: (mode: LayoutMode) => void;
+  /** Switch view from outside (Show thread from the card page or the extension); a new nonce re-applies it. */
+  layoutRequest?: { mode: LayoutMode; nonce: number };
+  /** Live agent run status by card id (board runs), for the thread view. */
+  agentStatuses?: ReadonlyMap<string, string>;
 }
 
 // Map each phase lane to the artifact types whose expand/collapse buttons live there.
@@ -221,7 +225,7 @@ const MINDMAP_FAR_ZOOM = 0.6;
 const viewKey = (zoom: number, pan: { x: number; y: number }): string =>
   `${zoom}|${pan.x}|${pan.y}`;
 
-export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpand, expandedIds, expandedCategories, onToggleCategoryExpand, onRefineWithAI, onElicit, onExpandLane, onCollapseLane, centerOnId, onCentered, onOpenSearch, searchMatchIds, screenshotTrigger, screenshotFormat, onScreenshotReady, onScreenshotError, onOpenDetail, initialCanvasView, onCanvasViewChange, childPlanMap, onShowPlan, initialLayoutMode, onLayoutModeChange, hasCustomMindmapView }: CanvasProps) {
+export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpand, expandedIds, expandedCategories, onToggleCategoryExpand, onRefineWithAI, onElicit, onExpandLane, onCollapseLane, centerOnId, onCentered, onOpenSearch, searchMatchIds, screenshotTrigger, screenshotFormat, onScreenshotReady, onScreenshotError, onOpenDetail, initialCanvasView, onCanvasViewChange, childPlanMap, onShowPlan, initialLayoutMode, onLayoutModeChange, hasCustomMindmapView, layoutRequest, agentStatuses }: CanvasProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   // Seed pan/zoom from props.initialCanvasView so a layout-mode switch +
@@ -296,6 +300,13 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
   // lazy useState; subsequent changes flow back up through the
   // onLayoutModeChange effect below so vscode.setState persists them.
   const [layoutMode, setLayoutMode] = useState<LayoutMode>(() => initialLayoutMode ?? 'lanes');
+  useEffect(() => {
+    if (layoutRequest) setLayoutMode(layoutRequest.mode);
+  }, [layoutRequest]);
+  const showThread = useCallback((id: string) => {
+    onSelect(id);
+    setLayoutMode('thread');
+  }, [onSelect]);
 
   // Report every layoutMode change back to the parent for persistence.
   // Intentionally NOT including `onLayoutModeChange` in deps — upstream wires
@@ -1921,6 +1932,8 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
           selectedId={selectedId}
           onSelect={onSelect}
           onOpenDetail={onOpenDetail}
+          onUpdate={onUpdate}
+          agentStatuses={agentStatuses}
         />
       ) : (
       <div
@@ -1960,6 +1973,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
             onUpdate={onUpdate}
             onRefineWithAI={onRefineWithAI}
             onElicit={onElicit}
+            onShowThread={showThread}
             onToggleFold={mindmapUi.toggleFold}
             onHover={mindmapUi.setHovered}
             isPicked={mindmapUi.picked.has(artifact.id)}
@@ -2364,6 +2378,10 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
         {showHint && layoutMode === 'thread' && (
           <div className="canvas-hint-items">
             <span className="canvas-hint-item"><kbd>Click</kbd> Follow a card</span>
+            <span className="canvas-hint-item"><kbd>↑↓</kbd> Move</span>
+            <span className="canvas-hint-item"><kbd>⌫</kbd> Back</span>
+            <span className="canvas-hint-item"><kbd>S</kbd> Start</span>
+            <span className="canvas-hint-item"><kbd>O</kbd> Open card</span>
             <span className="canvas-hint-item"><kbd>Esc</kbd> Project overview</span>
             <span className="canvas-hint-item"><kbd>L</kbd> Lanes</span>
             <span className="canvas-hint-item"><kbd>/</kbd> Search</span>

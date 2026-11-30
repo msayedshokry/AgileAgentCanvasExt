@@ -4,6 +4,9 @@
 //   code    — pick from the story's code files, opens the file
 //   ux      — pick from the UX journeys / wireframes covering it, opens one
 //   next-up — starts the card's Next Up step (same as Start in Next Up)
+//   source  — opens the card's own JSON at its id
+//   board   — shows the story on the Agents board (its runs and results)
+//   thread  — shows the card in the canvas's thread view (from a card tab)
 // Item building is pure (tested); the command wires it to VS Code.
 
 import * as path from 'path';
@@ -19,7 +22,7 @@ import type { OutputUriGetter } from './artifact-files';
 import { localProjectFolder } from './vscode-config';
 import { latestNextUpRows } from './next-up-latest';
 
-export type CardSignal = 'tests' | 'code' | 'ux' | 'next-up' | 'source';
+export type CardSignal = 'tests' | 'code' | 'ux' | 'next-up' | 'source' | 'board' | 'thread';
 export const CARD_SIGNAL_COMMAND = 'agileagentcanvas.cardSignal';
 
 export interface SignalItem { label: string; description: string; target: string }
@@ -92,6 +95,10 @@ export function registerCardSignalActions(context: vscode.ExtensionContext, stor
       case 'source':
         // Open the card's own JSON at its id (thread view: a gap or a test case).
         return reveal(id);
+      case 'thread':
+        return vscode.commands.executeCommand('agileagentcanvas.showThread', id);
+      case 'board':
+        return vscode.commands.executeCommand('agileagentcanvas.openStoryOnBoard', id);
       case 'next-up': {
         const row = [...latestNextUpRows()].sort((a, b) => a.rank - b.rank).find(r => r.id === id);
         if (!row) {

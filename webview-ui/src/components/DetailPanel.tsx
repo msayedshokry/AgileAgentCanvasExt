@@ -163,9 +163,11 @@ interface DetailPanelProps {
   onPopOut?: (artifactId: string) => void;
   standalone?: boolean;
   onDirtyStateChange?: (dirty: boolean) => void;
+  /** Show this card in the canvas's thread view. */
+  onShowThread?: (artifactId: string) => void;
 }
 
-export function DetailPanel({ artifact, onClose, onUpdate, onDelete, onRefineWithAI, onElicit, forceEditMode, onEditModeChange, allArtifacts = [], onPopOut, standalone = false, onDirtyStateChange }: DetailPanelProps) {
+export function DetailPanel({ artifact, onClose, onUpdate, onDelete, onRefineWithAI, onElicit, forceEditMode, onEditModeChange, allArtifacts = [], onPopOut, standalone = false, onDirtyStateChange, onShowThread }: DetailPanelProps) {
   const [editMode, setEditModeInternal] = useState(forceEditMode ?? false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
@@ -605,6 +607,11 @@ export function DetailPanel({ artifact, onClose, onUpdate, onDelete, onRefineWit
         <div className="detail-panel-title">
           <span className="detail-type-icon"><Icon name={ARTIFACT_TYPE_ICON[artifact.type] || 'prd'} size={16} /></span>
           <span className="detail-type">{artifact.type}</span>
+          {onShowThread && (
+            <button className="popout-btn" onClick={() => onShowThread(artifact.id)} title="Show thread: where this card sits, its proof and next step">
+              <Icon name="workflow" size={14} />
+            </button>
+          )}
           {onPopOut && (
             <button className="popout-btn" onClick={handlePopOut} title="Open in tab">
               <Icon name="pop-out" size={14} />

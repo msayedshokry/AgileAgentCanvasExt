@@ -1050,6 +1050,12 @@
         "icon": "$(layout)"
       },
       {
+        "command": "agileagentcanvas.showThread",
+        "title": "Show Thread",
+        "category": "Agile Agent Canvas",
+        "icon": "$(list-tree)"
+      },
+      {
         "command": "agileagentcanvas.validation.applyFix",
         "title": "Apply Validation Fix"
       },
@@ -1365,6 +1371,16 @@
           "command": "agileagentcanvas.nextUp.openOnBoard",
           "when": "view == agileagentcanvas.nextUp && viewItem =~ /story/",
           "group": "inline@2"
+        },
+        {
+          "command": "agileagentcanvas.showThread",
+          "when": "view == agileagentcanvas.nextUp && viewItem =~ /nextUpRow/",
+          "group": "inline@3"
+        },
+        {
+          "command": "agileagentcanvas.showThread",
+          "when": "view == agileagentcanvas.artifactsTree && viewItem =~ /^(epic|story|requirement|test-case|use-case|risk-item|arch-decision)$/",
+          "group": "navigation@1"
         }
       ],
       "view/title": [

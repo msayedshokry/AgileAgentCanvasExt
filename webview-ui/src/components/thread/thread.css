@@ -324,3 +324,109 @@ button.thread-tile:hover {
   button.thread-tile { transition: none; }
   button.thread-tile:hover { transform: none; }
 }
+
+/* Back, expanders, inline "More" */
+.thread-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 6px;
+  color: var(--ink);
+  font-family: var(--font-ui);
+}
+.thread-more {
+  margin-top: 4px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--vscode-textLink-foreground, var(--accent));
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+.thread-more:hover { text-decoration: underline; }
+.thread-more.is-inline { margin: 0 0 0 6px; }
+
+/* Status: a select that keeps the pill look */
+.thread-status { padding: 0; }
+.thread-status:not(:has(select)) { padding: 3px 10px; }
+.thread-status-select select {
+  appearance: none;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+.thread-status-select select option {
+  background: var(--vscode-dropdown-background, var(--paper-raised));
+  color: var(--vscode-dropdown-foreground, var(--ink));
+}
+
+/* Live agent run */
+.thread-run {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper-raised);
+}
+.thread-run > span:nth-child(2) { flex: 1; }
+.thread-run.is-failed { border-color: color-mix(in srgb, var(--danger) 55%, transparent); color: var(--danger); }
+.thread-run-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+.thread-run.is-running .thread-run-dot,
+.thread-run.is-queued .thread-run-dot { background: var(--vscode-charts-blue); }
+.thread-run.is-completed .thread-run-dot { background: var(--vscode-charts-green); }
+.thread-run.is-failed .thread-run-dot { background: var(--danger); }
+.thread-run-dot.is-live { animation: thread-pulse 1.4s ease-in-out infinite; }
+@keyframes thread-pulse { 50% { opacity: 0.35; } }
+
+.thread-tile.is-warn { border-color: color-mix(in srgb, var(--vscode-editorWarning-foreground, #cca700) 55%, transparent); }
+
+/* Checklists */
+.thread-kicker-note {
+  margin-left: 6px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--vscode-editorWarning-foreground, var(--ink-3));
+}
+.thread-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.thread-check input { margin: 3px 0 0; accent-color: var(--accent-fill); }
+.thread-check-label { min-width: 0; color: var(--ink-2); }
+.thread-check-label b {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  font-weight: normal;
+  color: var(--ink-3);
+}
+.thread-check.is-checked .thread-check-label { color: var(--ink-3); }
+.thread-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  font-size: var(--text-small);
+  color: var(--ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thread-run-dot.is-live { animation: none; }
+}
+.thread-view:focus { outline: none; }

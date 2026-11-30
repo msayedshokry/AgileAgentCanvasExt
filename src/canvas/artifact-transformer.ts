@@ -5,6 +5,8 @@ import { buildProjectIndex } from '../validation/project-index';
 import { getValidationConfig } from '../validation/config';
 import { latestNextUpRows } from '../validation/next-up-latest';
 import { attachCardSignals } from './card-signals';
+import type { CardSignalExtras } from './card-signals';
+import { dodItemsForBoard } from '../validation/dod';
 import { ArtifactStore } from '../state/artifact-store';
 import { createLogger } from '../utils/logger';
 import type { AcceptanceCriterion } from '../types/index';
@@ -1448,15 +1450,18 @@ export function buildArtifacts(store: ArtifactStore, workspaceRoot?: string, pla
     // Project-validation summary per card (errors / warnings badge). Artifact
     // JSON is often LLM-written; a validation failure must never blank the canvas.
     let result: typeof artifacts = artifacts;
+    const extras: CardSignalExtras = {};
     try {
-        result = attachValidationSummaries(artifacts, validateProject(state));
+        const report = validateProject(state);
+        extras.findings = report.findings;
+        result = attachValidationSummaries(artifacts, report);
     } catch (err) {
         logger.warn(`[ArtifactTransformer] Validation badges skipped: ${err instanceof Error ? err.message : String(err)}`);
     }
     // Tests, code links, UX coverage, trace links and Next Up for the mind map
-    // and 3D views. Same rule: a failure here must never blank the canvas.
+    // and thread views. Same rule: a failure here must never blank the canvas.
     try {
-        result = attachCardSignals(result, buildProjectIndex(state), getValidationConfig(), latestNextUpRows());
+        result = attachCardSignals(result, buildProjectIndex(state), getValidationConfig(), latestNextUpRows(), { ...extras, dod: dodItemsForBoard(state) });
     } catch (err) {
         logger.warn(`[ArtifactTransformer] Card signals skipped: ${err instanceof Error ? err.message : String(err)}`);
     }

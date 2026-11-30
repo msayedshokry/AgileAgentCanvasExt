@@ -1,0 +1,69 @@
+/**
+ * The thread view with no card selected: the project, its next steps, what
+ * needs attention and its epics. Long lists show the first few and expand.
+ */
+import type { ProjectHome } from './thread-model';
+import { act, Bar, Expandable, RefButton } from './thread-parts';
+
+const NEXT_LIMIT = 3;
+const GAP_LIMIT = 5;
+const EPIC_LIMIT = 12;
+
+export function ThreadHome({ h, onSelect }: { h: ProjectHome; onSelect: (id: string) => void }) {
+  return (
+    <article className="thread-page" aria-label="Project overview">
+      <header className="thread-head">
+        <div>
+          <p className="thread-kicker">Project</p>
+          <h2 className="thread-title">{h.title}</h2>
+          {h.why && <p className="thread-why">{h.why}</p>}
+        </div>
+        <p className="thread-counts">
+          <span><b>{h.counts.cards}</b> cards</span>
+          <span><b>{h.counts.done}</b> done</span>
+          <span className={h.counts.blocked ? 'is-blocked' : undefined}><b>{h.counts.blocked}</b> blocked</span>
+        </p>
+      </header>
+
+      <div className="thread-columns">
+        <section className="thread-list">
+          <h3 className="thread-kicker">Next steps</h3>
+          {h.nextUp.length === 0 ? <p className="thread-muted">Nothing waiting: every step of the process is clear.</p> : (
+            <Expandable items={h.nextUp} limit={NEXT_LIMIT} what="steps" render={n => (
+              <li key={n.ref.id} className="thread-next">
+                <RefButton r={n.ref} onSelect={onSelect} />
+                <span className="thread-muted">{n.nextUp.step} · {n.nextUp.role}</span>
+                <button type="button" className="thread-btn is-small" onClick={() => act(n.ref.id, 'next-up')}
+                  aria-label={`Start ${n.nextUp.step} for ${n.ref.id}`}>Start</button>
+              </li>
+            )} />
+          )}
+        </section>
+
+        <section className="thread-list">
+          <h3 className="thread-kicker">Needs attention</h3>
+          {h.gaps.length === 0 ? <p className="thread-muted">No validation gaps or failing tests.</p> : (
+            <Expandable items={h.gaps} limit={GAP_LIMIT} what="cards" render={g => (
+              <li key={g.ref.id}>
+                <RefButton r={g.ref} onSelect={onSelect} />
+                <p className={`thread-gap-note${g.errors || g.failingTests ? ' is-error' : ''}`}>{g.first}</p>
+              </li>
+            )} />
+          )}
+        </section>
+
+        <section className="thread-list thread-epics">
+          <h3 className="thread-kicker">Epics</h3>
+          {h.epics.length === 0 ? <p className="thread-muted">No epics yet.</p> : (
+            <Expandable items={h.epics} limit={EPIC_LIMIT} what="epics" render={e => (
+              <li key={e.ref.id} className="thread-epic">
+                <RefButton r={e.ref} onSelect={onSelect} />
+                {e.progress && <><Bar p={e.progress} /><span className="thread-muted">{e.progress.done}/{e.progress.total}</span></>}
+              </li>
+            )} />
+          )}
+        </section>
+      </div>
+    </article>
+  );
+}

@@ -29,6 +29,8 @@ export interface MindmapCardProps {
   onShowPlan?: (planId: string) => void;
   onRefineWithAI?: (artifact: Artifact) => void;
   onElicit?: (artifact: Artifact) => void;
+  /** Show the card in the thread view. */
+  onShowThread?: (id: string) => void;
   onToggleFold: (id: string) => void;
   onHover: (id: string | null) => void;
   /** Part of the Ctrl/Cmd-click multi-selection. */
@@ -84,7 +86,7 @@ function FoldToggle({ id, info, onToggleFold }: { id: string; info: MindmapNodeI
   );
 }
 
-function CardActions({ artifact, onOpenDetail, onRefineWithAI, onElicit }: Pick<MindmapCardProps, 'artifact' | 'onOpenDetail' | 'onRefineWithAI' | 'onElicit'>) {
+function CardActions({ artifact, onOpenDetail, onRefineWithAI, onElicit, onShowThread }: Pick<MindmapCardProps, 'artifact' | 'onOpenDetail' | 'onRefineWithAI' | 'onElicit' | 'onShowThread'>) {
   const act = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); e.preventDefault(); fn(); };
   const startDocs = () => startDocumentation(artifact);
   return (
@@ -92,6 +94,11 @@ function CardActions({ artifact, onOpenDetail, onRefineWithAI, onElicit }: Pick<
       <button type="button" className="card-info-btn" tabIndex={-1} title="View details" aria-label="View details" onClick={act(() => onOpenDetail(artifact.id))}>
         <Icon name="info" size={12} />
       </button>
+      {onShowThread && (
+        <button type="button" className="card-thread-btn" tabIndex={-1} title="Show thread" aria-label="Show thread" onClick={act(() => onShowThread(artifact.id))}>
+          <Icon name="workflow" size={12} />
+        </button>
+      )}
       <button type="button" className="card-docs-btn" tabIndex={-1} title="Write documentation" aria-label="Write documentation" onClick={act(startDocs)}>
         <Icon name="docs" size={12} />
       </button>
@@ -155,7 +162,7 @@ function CardTitle({ artifact, isSelected, onUpdate }: Pick<MindmapCardProps, 'a
 export const MindmapCard = React.memo(function MindmapCard(props: MindmapCardProps) {
   const {
     artifact, info, isSelected, isDimmed, isSearchMatch, isFlashing, inBranch, childPlanId,
-    onSelect, onOpenDetail, onUpdate, onShowPlan, onRefineWithAI, onElicit, onToggleFold, onHover,
+    onSelect, onOpenDetail, onUpdate, onShowPlan, onRefineWithAI, onElicit, onShowThread, onToggleFold, onHover,
     isPicked, onTogglePick, onDropCard,
   } = props;
   const [dropReady, setDropReady] = useState(false);
@@ -235,7 +242,7 @@ export const MindmapCard = React.memo(function MindmapCard(props: MindmapCardPro
         <span className="artifact-type">{TYPE_LABELS[artifact.type] ?? artifact.type}</span>
         <span className={`artifact-status ${status.className}`} title={status.label}>{status.label}</span>
         {childPlanId && <span className="has-plan-chip" title="This card has an attached visual plan">Plan</span>}
-        <CardActions artifact={artifact} onOpenDetail={onOpenDetail} onRefineWithAI={onRefineWithAI} onElicit={onElicit} />
+        <CardActions artifact={artifact} onOpenDetail={onOpenDetail} onRefineWithAI={onRefineWithAI} onElicit={onElicit} onShowThread={onShowThread} />
       </div>
       <CardTitle artifact={artifact} isSelected={isSelected} onUpdate={onUpdate} />
       <MindmapCardFooter artifact={artifact} info={info} />

@@ -1389,7 +1389,14 @@ export interface Artifact {
   /** Project-validation findings on this artifact (set by the extension). */
   validation?: { errors: number; warnings: number; messages: string[] };
   /** Test cases covering this card, from imported results (set by the extension). */
-  tests?: { passed: number; failed: number; total: number; failing?: { id: string; title: string }[] };
+  tests?: {
+    passed: number; failed: number; total: number;
+    failing?: { id: string; title: string }[];
+    /** Covering test cases whose recent runs flip between pass and fail. */
+    flaky?: string[];
+    /** Covering test cases that passed before the code last changed. */
+    stale?: string[];
+  };
   /** Files implementing a story: dev record + commits naming it (set by the extension). */
   code?: { files: number; commits?: number };
   /** UX journeys / wireframes covering this card (set by the extension). */
@@ -1398,6 +1405,10 @@ export interface Artifact {
   links?: string[];
   /** This card's best Next Up row (set by the extension). */
   nextUp?: { rank: number; step: string; role: string };
+  /** A story's Definition of Done checklist: the project's items, ticked or not (set by the extension). */
+  dod?: { id: string; item: string; required: boolean; confirmed: boolean }[];
+  /** A story's acceptance criteria that no test case covers (set by the extension). */
+  untestedAcs?: string[];
 }
 
 // =============================================================================

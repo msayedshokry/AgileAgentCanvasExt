@@ -1,10 +1,11 @@
-// ─── Unit tests: per-card signals for the mind map and 3D views ─────────────
+// ─── Unit tests: per-card signals for the mind map and thread views ─────────────
 
 import { describe, it, expect } from 'vitest';
 import type { BmadArtifacts } from '../types';
 import { buildProjectIndex } from '../validation/project-index';
 import type { CommitInfo } from '../validation/code-links';
 import { attachCardSignals } from './card-signals';
+import type { ValidationFinding } from '../validation/types';
 
 const state = {
   projectName: 'T', currentStep: 'vision',
@@ -70,6 +71,32 @@ describe('attachCardSignals', () => {
     const out = byId(attachCardSignals(cards, index, {}, rows));
     expect(out.get('S-1.2')!.nextUp).toEqual({ rank: 1, step: 'implement', role: 'developer' });
     expect(out.get('S-1.1')!.nextUp).toBeUndefined();
+  });
+
+  it('flags flaky and stale test cases on the cards they cover', () => {
+    const findings = [
+      { ruleId: 'flaky-test-case', severity: 'warning', artifactId: 'TC-2', artifactType: 'test-case', message: 'Flaky', hint: '' },
+      { ruleId: 'stale-test-result', severity: 'warning', artifactId: 'TC-1', artifactType: 'test-case', message: 'Passed before', hint: '' },
+    ] as ValidationFinding[];
+    const out = byId(attachCardSignals(cards, index, {}, [], { findings }));
+    expect(out.get('S-1.1')!.tests).toMatchObject({ flaky: ['TC-2'], stale: ['TC-1'] });
+    expect(out.get('FR-2')!.tests!.flaky).toBeUndefined();
+  });
+
+  it('lists the untested criteria and the Definition of Done checklist', () => {
+    const findings = [{
+      ruleId: 'untested-acceptance-criterion', severity: 'warning', artifactId: 'S-1.2', artifactType: 'story',
+      message: 'Acceptance criterion AC-1 is not covered by any test case', hint: '',
+    }] as ValidationFinding[];
+    const dod = [{ id: 'DOD-1', item: 'Reviewed', required: true }, { id: 'DOD-2', item: 'Docs', required: false }];
+    const withConfirmed = { ...state, epics: [{ ...state.epics![0], stories: [{ ...state.epics![0].stories![0], dodConfirmed: ['DOD-1'] }, state.epics![0].stories![1]] }] } as BmadArtifacts;
+    const out = byId(attachCardSignals(cards, buildProjectIndex(withConfirmed), {}, [], { findings, dod }));
+    expect(out.get('S-1.2')!.untestedAcs).toEqual(['AC-1']);
+    expect(out.get('S-1.1')!.dod).toEqual([
+      { id: 'DOD-1', item: 'Reviewed', required: true, confirmed: true },
+      { id: 'DOD-2', item: 'Docs', required: false, confirmed: false },
+    ]);
+    expect(out.get('EPIC-1')!.dod).toBeUndefined();
   });
 
   it('returns cards with no signals unchanged', () => {

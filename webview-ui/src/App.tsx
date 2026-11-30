@@ -532,6 +532,10 @@ function App() {
           setBmmWorkflows(message.workflows);
         }
         break;
+      case 'showThread':
+        // Show thread (sidebar tree, Next Up, a card tab): the card's story in the canvas.
+        if (typeof message.id === 'string') showThread(message.id);
+        break;
       case 'revealArtifact':
         console.log('[App] revealArtifact received:', message.id);
         if (message.id) {
@@ -897,6 +901,20 @@ function App() {
     setDetailPanelOpen(false);
     setForceEditMode(false);
     // Keep selectedId so card stays highlighted
+  });
+
+  // Show thread: the canvas's thread view on one card. A new nonce makes the
+  // Canvas switch even when App's layoutMode already says 'thread'.
+  const [layoutRequest, setLayoutRequest] = useState<{ mode: LayoutMode; nonce: number } | undefined>(undefined);
+  const showThread = useEvent((id: string) => {
+    if (detailPanelOpen && detailPanelDirty) {
+      setPendingNavigation({ type: 'select', id });
+      return;
+    }
+    handleViewChange('plan');
+    setDetailPanelOpen(false);
+    setSelectedId(id);
+    setLayoutRequest(prev => ({ mode: 'thread', nonce: (prev?.nonce ?? 0) + 1 }));
   });
 
   // --- Unsaved changes navigation guard handlers ---
@@ -1445,6 +1463,8 @@ function App() {
               onShowPlan={handleShowPlan}
               initialLayoutMode={layoutMode}
               onLayoutModeChange={handleLayoutModeChange}
+              layoutRequest={layoutRequest}
+              agentStatuses={agentStatuses}
             />
             
             {detailPanelOpen && selectedArtifact && (
@@ -1461,6 +1481,7 @@ function App() {
                   allArtifacts={artifacts}
                   onPopOut={handlePopOut}
                   onDirtyStateChange={setDetailPanelDirty}
+                  onShowThread={showThread}
                 />
               </ErrorBoundary>
             )}
@@ -1804,6 +1825,7 @@ function DetailOnlyApp() {
           onElicit={handleElicit}
           allArtifacts={allArtifacts}
           standalone={true}
+          onShowThread={id => vscode.postMessage({ type: 'cardSignal', id, signal: 'thread' })}
         />
       </ErrorBoundary>
       {validationErrors && (

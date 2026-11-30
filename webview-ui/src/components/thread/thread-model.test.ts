@@ -62,6 +62,25 @@ describe('buildThread', () => {
     expect(buildThread(project(), 'FR-1')!.tracedBy.map(r => r.id)).toEqual(['S-2']);
   });
 
+  it('lists criteria (marking untested ones), tasks and the Definition of Done', () => {
+    const items = project().map(a => (a.id === 'S-2'
+      ? { ...a, untestedAcs: ['AC-3'], dod: [{ id: 'D-1', item: 'Reviewed', required: true, confirmed: true }] }
+      : a));
+    const s2 = buildThread(items, 'S-2')!;
+    expect(s2.criteria.map(c => [c.id, c.verified, c.untested])).toEqual([['AC-1', true, false], ['AC-2', true, false], ['AC-3', false, true]]);
+    expect(s2.taskList.map(task => [task.id, task.done])).toEqual([['T-1', true], ['T-2', false]]);
+    expect(s2.dod).toEqual([{ id: 'D-1', item: 'Reviewed', required: true, confirmed: true }]);
+    expect(buildThread(items, 'E-1')!.criteria).toEqual([]);
+  });
+
+  it('keeps the whole description only when it had to be cut', () => {
+    expect(t.whyFull).toBeUndefined();
+    const long = 'x '.repeat(200).trim();
+    const cut = buildThread([art('E-9', 'epic', undefined, { description: long })], 'E-9')!;
+    expect(cut.why.endsWith('…')).toBe(true);
+    expect(cut.whyFull).toBe(long);
+  });
+
   it('carries gaps and the next step', () => {
     expect(t.gaps.messages).toEqual(['AC-3 has no test case']);
     expect(t.nextUp).toEqual({ rank: 1, step: 'fix', role: 'developer' });

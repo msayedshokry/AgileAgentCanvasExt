@@ -367,6 +367,12 @@ describe('Canvas mind map', () => {
     expect(document.querySelectorAll('.dependency-arrows path[stroke-dasharray]').length).toBeGreaterThan(0);
   });
 
+  it('shows a mind-map card in the thread view from its hover actions', () => {
+    render(<Harness />);
+    fireEvent.click(within(card('S-2')!).getByRole('button', { name: 'Show thread' }));
+    expect(screen.getByRole('article', { name: 'Thread for S-2' })).toBeInTheDocument();
+  });
+
   it('opens on the project home and follows a card into its thread', () => {
     render(<Harness mode="thread" />);
     expect(screen.getByRole('article', { name: 'Project overview' })).toBeInTheDocument();

@@ -7,7 +7,7 @@
  *                 progress, the biggest gaps and the next steps
  * Pure: cards in, plain data out (tested without React).
  */
-import type { Artifact, StoryMetadata } from '../../types';
+import type { AcceptanceCriterion, Artifact, StoryMetadata, StoryTask } from '../../types';
 import { computeMindmap } from '../mindmap-layout';
 
 export type StatusKind = 'done' | 'active' | 'blocked' | 'open';
@@ -34,12 +34,19 @@ export interface ThreadRef {
 
 export interface Progress { done: number; total: number; unit: string }
 
+/** One acceptance criterion as the thread lists it; `index` is its place in the story's list. */
+export interface ThreadCriterion { index: number; id: string; text: string; verified: boolean; untested: boolean }
+/** One task; `index` is its place in the story's list. */
+export interface ThreadTask { index: number; id: string; text: string; done: boolean }
+
 export interface CardThread {
   card: ThreadRef;
   /** Ancestors from the root down to the parent. */
   path: ThreadRef[];
   /** Why the card exists: its own description, trimmed. */
   why: string;
+  /** The whole description, when `why` had to be cut. */
+  whyFull?: string;
   /** Requirements and other cards it traces to (relation fields). */
   tracesTo: ThreadRef[];
   /** Cards that trace to it. */
@@ -48,6 +55,9 @@ export interface CardThread {
   progress?: Progress;
   acceptance?: { met: number; total: number };
   tasks?: { done: number; total: number };
+  criteria: ThreadCriterion[];
+  taskList: ThreadTask[];
+  dod?: NonNullable<Artifact['dod']>;
   tests?: Artifact['tests'];
   code?: Artifact['code'];
   ux: string[];
@@ -66,6 +76,28 @@ const refOf = (a: Artifact): ThreadRef => ({
 function trim(text: string | undefined): string {
   const t = (text ?? '').replace(/\s+/g, ' ').trim();
   return t.length > WHY_MAX ? `${t.slice(0, WHY_MAX - 1).trimEnd()}…` : t;
+}
+
+function criterionText(ac: AcceptanceCriterion): string {
+  if (ac.criterion?.trim()) return ac.criterion.trim();
+  const gwt = [ac.given && `Given ${ac.given}`, ac.when && `when ${ac.when}`, ac.then && `then ${ac.then}`].filter(Boolean).join(', ');
+  return gwt || ac.id || '';
+}
+
+function criteriaOf(meta: StoryMetadata | undefined, untested: readonly string[]): ThreadCriterion[] {
+  return (meta?.acceptanceCriteria ?? []).map((ac, index) => ({
+    index,
+    id: ac.id ?? `AC-${index + 1}`,
+    text: criterionText(ac),
+    verified: ac.status === 'verified',
+    untested: !!ac.id && untested.includes(ac.id),
+  }));
+}
+
+function tasksOf(meta: StoryMetadata | undefined): ThreadTask[] {
+  return ((meta?.tasks ?? []) as StoryTask[]).map((t, index) => ({
+    index, id: t.id ?? `T-${index + 1}`, text: t.description ?? '', done: statusKind(t.status) === 'done',
+  }));
 }
 
 /** Progress of the work under each card (stories, else tasks), from the mind-map model. */
@@ -103,12 +135,16 @@ export function buildThread(artifacts: readonly Artifact[], id: string): CardThr
     card: refOf(card),
     path,
     why: trim(card.description),
+    ...((card.description ?? '').replace(/\s+/g, ' ').trim().length > WHY_MAX ?{ whyFull: card.description!.trim() } : {}),
     tracesTo: refs(card.links),
     tracedBy: artifacts.filter(a => a.links?.includes(id)).map(refOf),
     children: artifacts.filter(a => a.parentId === id).map(refOf),
     progress: progressOf(artifacts).get(id),
     acceptance: acs ? { met: acs.done, total: acs.total } : undefined,
     tasks,
+    criteria: card.type === 'story' ? criteriaOf(meta, card.untestedAcs ?? []) : [],
+    taskList: card.type === 'story' ? tasksOf(meta) : [],
+    ...(card.dod?.length ? { dod: card.dod } : {}),
     tests: card.tests,
     code: card.code,
     ux: card.ux ?? [],
@@ -123,15 +159,13 @@ export interface ProjectHome {
   title: string;
   why: string;
   epics: { ref: ThreadRef; progress?: Progress }[];
-  /** Cards with validation findings or failing tests, errors first. */
+  /** Cards with validation findings or failing tests, errors first (all of them; the view shows the first few). */
   gaps: { ref: ThreadRef; errors: number; warnings: number; failingTests: number; first: string }[];
-  /** The next steps of the process, best-ranked first. */
+  /** The next steps of the process, best-ranked first (all of them). */
   nextUp: { ref: ThreadRef; nextUp: NonNullable<Artifact['nextUp']> }[];
   counts: { cards: number; done: number; blocked: number };
 }
 
-const HOME_GAPS = 5;
-const HOME_NEXT = 3;
 
 export function buildHome(artifacts: readonly Artifact[]): ProjectHome {
   const anchor = artifacts.find(a => a.type === 'vision') ?? artifacts.find(a => a.type === 'prd')
@@ -142,7 +176,6 @@ export function buildHome(artifacts: readonly Artifact[]): ProjectHome {
   const gaps = artifacts
     .filter(a => gapScore(a) > 0)
     .sort((a, b) => gapScore(b) - gapScore(a))
-    .slice(0, HOME_GAPS)
     .map(a => ({
       ref: refOf(a),
       errors: a.validation?.errors ?? 0,
@@ -154,7 +187,6 @@ export function buildHome(artifacts: readonly Artifact[]): ProjectHome {
   const nextUp = artifacts
     .filter((a): a is Artifact & { nextUp: NonNullable<Artifact['nextUp']> } => !!a.nextUp)
     .sort((a, b) => a.nextUp.rank - b.nextUp.rank)
-    .slice(0, HOME_NEXT)
     .map(a => ({ ref: refOf(a), nextUp: a.nextUp }));
 
   const kinds = artifacts.map(a => statusKind(a.status));
