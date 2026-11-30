@@ -72,13 +72,14 @@ describe('createDraftTestCase', () => {
 describe('draftTestsForStory', () => {
   it("drafts one test case per untested requirement the story traces to, and none for other stories' requirements", async () => {
     let n = 0;
-    const store = { createTestCase: () => ({ id: `TC-${++n}` }), updateArtifact: vi.fn(async () => undefined), deleteArtifact: vi.fn() };
+    const store = { createTestCase: vi.fn(() => ({ id: `TC-${++n}` })), updateArtifact: vi.fn(async () => undefined), deleteArtifact: vi.fn() };
     const findings = [
       finding({ ruleId: 'unverified-requirement', artifactId: 'FR-1' }),
       finding({ ruleId: 'unverified-requirement', artifactId: 'FR-7' }),
       finding({ ruleId: 'dangling-reference', artifactId: 'FR-2' }),
     ];
     expect(await draftTestsForStory(store as never, 'S-1.1', findings, ctx)).toEqual(['TC-1']);
+    expect(store.createTestCase).toHaveBeenCalledWith('S-1.1'); // lands in the story's epic file
     expect(store.updateArtifact).toHaveBeenCalledWith('test-case', 'TC-1', { title: 'Verify Order', status: 'draft', metadata: { relatedRequirements: ['FR-1'], storyId: 'S-1.1' } });
   });
 

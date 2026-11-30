@@ -70,13 +70,13 @@ const RULES: Rule[] = [
   { kind: 'no-verdict', pattern: /without (?:writing )?a verdict|No verdict within|no structured verdict/i, title: 'The agent finished without reporting a result', actions: ['open-output', 'retry', 'move-back'] },
 ];
 
+/** The store's refusal of a save: "Blocked by policies: ids — reasons". */
+const BLOCKED_BY_POLICIES = /^Blocked by policies: ([^—]*?)(?: — (.*))?$/s;
+
 /**
  * The review approved the card, but moving it to Done was refused by the
  * board's gate ("Blocked by policies: ids — reasons"): what to show on the card.
  */
-/** The store's refusal of a save: "Blocked by policies: ids — reasons". */
-const BLOCKED_BY_POLICIES = /^Blocked by policies: ([^—]*?)(?: — (.*))?$/s;
-
 export function doneBlockedFailure(error: string): AgentFailure | undefined {
   const m = BLOCKED_BY_POLICIES.exec(error.trim());
   if (!m) return undefined;
@@ -100,6 +100,12 @@ export function doneRefusedFailure(blockedBy: readonly string[]): AgentFailure |
   if (!reasons.length) return undefined;
   const detail = reasons.join('\n').slice(0, 600);
   return { kind: 'done-blocked', title: 'Done is blocked', detail, actions: doneGateActions(detail, false) };
+}
+
+/** The same refusal with the gate's current reasons (after you drafted or fixed test cases). */
+export function withDoneGateReasons(failure: AgentFailure, reasons: readonly string[]): AgentFailure {
+  const detail = reasons.map(r => `story-done-validation: ${r}`).join('\n').slice(0, 600);
+  return { ...failure, detail, actions: doneGateActions(detail, failure.actions.includes('open-output')) };
 }
 
 /** Gate reasons with a one-click fix: draft missing test cases; open failing or empty ones (and let the agent retry). */

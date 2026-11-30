@@ -9,7 +9,8 @@ import { handleAgenticKanbanMessage, disposeAllTerminalStreams } from './agentic
 import { handleCommonWebviewMessage } from './webview-message-handler';
 import { kanbanProgress } from '../workflow/kanban-orchestrator';
 import { cardGateState } from './card-gate-state';
-import type { AgentFailure } from '../workflow/harness/agent-failure';
+import { withDoneGateReasons, type AgentFailure } from '../workflow/harness/agent-failure';
+import { doneGateReasonsNow } from '../validation/done-gate';
 import { DONE_STATUSES } from '../harness/relational-guards';
 
 /** workspaceState key: Done-gate refusals per card, shown again after a restart. */
@@ -63,6 +64,7 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
     // No explicit dispose needed — ArtifactStore cleans up listeners on deactivation.
     this.store.onDidChangeArtifacts(() => {
       this.sendArtifacts();
+      void this.recheckRefusals();
     });
 
     // Forward orchestrator progress (running/completed/interrupted) so cards
@@ -93,6 +95,40 @@ export class AgenticKanbanViewProvider implements vscode.WebviewViewProvider {
     harnessEngine.on('evaluated', (evt: HarnessEvaluatedEvent) => {
       this.sendHarnessResults(evt);
     });
+  }
+
+  private rechecking = false;
+
+  /**
+   * A Done refusal can stop being true (you drafted the missing test case,
+   * a failing test passed): ask the gate again after each artifact change and
+   * clear the refusal, or show its current reasons.
+   */
+  async recheckRefusals(): Promise<void> {
+    if (this.rechecking || typeof this.store.getState !== 'function') return;
+    this.rechecking = true;
+    try {
+      const rejectsEmptyDrafts = () => vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('harness.doneRejectsEmptyDrafts', true);
+      for (const [artifactId, { agentState }] of [...this.pendingAgentStates]) {
+        const failure = (agentState as { failure?: AgentFailure }).failure;
+        // Only the Done gate's own reasons are re-asked; other policies' refusals stay as they were.
+        if (failure?.kind !== 'done-blocked' || !failure.detail.includes('story-done-validation')) continue;
+        const reasons = await doneGateReasonsNow(this.store.getState(), artifactId, rejectsEmptyDrafts);
+        if (!reasons?.length) {
+          this.sendAgentState(artifactId, { status: 'idle' });
+          this.rememberRefusal(artifactId, undefined);
+          continue;
+        }
+        const updated = withDoneGateReasons(failure, reasons);
+        if (updated.detail === failure.detail) continue;
+        this.sendAgentState(artifactId, { ...agentState, failure: updated } as typeof agentState);
+        this.rememberRefusal(artifactId, updated);
+      }
+    } catch (err) {
+      logger.debug(`Rechecking Done refusals failed: ${errMsg(err)}`);
+    } finally {
+      this.rechecking = false;
+    }
   }
 
   /** Refusals kept from the last session, for cards not done since (a file edit may have finished them). */

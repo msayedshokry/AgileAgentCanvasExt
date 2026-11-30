@@ -151,6 +151,8 @@ export function AgenticDetailPanel({
   }, []);
 
   const isInterrupted = item.agentState?.status === 'interrupted';
+  // A Done refusal is fixed with its own buttons (draft tests, open them); running the card again would not help.
+  const canRunAgain = isInterrupted && item.agentState?.failure?.kind !== 'done-blocked';
   const hasPendingUndo = pendingUndoArtifact?.artifactId === item.id;
 
   // Fetch agent info when the panel opens (or the cached entry's status
@@ -230,7 +232,7 @@ export function AgenticDetailPanel({
           {inReview && onApprove && (
             <>
               <button className="agentic-btn agentic-btn--ghost" onClick={focusComposer}>Request changes</button>
-              <button className="agentic-btn agentic-btn--primary" onClick={() => onApprove(item)} title="Runs the review check, then merges the branch or opens a pull request">
+              <button className="agentic-btn agentic-btn--primary" onClick={() => onApprove(item)} title="Runs the agent's review check (unless the Kanban: Review On Approve setting is off), then merges the branch or opens a pull request">
                 Approve and mark done
               </button>
             </>
@@ -301,9 +303,9 @@ export function AgenticDetailPanel({
           ) : (
           <div className="card-page-composer" ref={composerRef}>
             <FollowUpComposer artifactId={item.id} isRunning={isRunning} />
-            {(isInterrupted || hasPendingUndo) && (
+            {(canRunAgain || hasPendingUndo) && (
               <div className="card-page-recover">
-                {isInterrupted && (
+                {canRunAgain && (
                   <button
                     className={`agentic-btn agentic-btn--primary${isResuming ? ' is-loading' : ''}`}
                     disabled={isResuming}
@@ -313,7 +315,7 @@ export function AgenticDetailPanel({
                     {isResuming ? 'Starting…' : 'Run again'}
                   </button>
                 )}
-                {isInterrupted && <button className="agentic-btn agentic-btn--ghost" onClick={handleAbandon}>Abandon</button>}
+                {canRunAgain && <button className="agentic-btn agentic-btn--ghost" onClick={handleAbandon}>Abandon</button>}
                 {hasPendingUndo && <button className="agentic-btn agentic-btn--ghost" onClick={handleUndoAbandon}>↩ Undo abandon</button>}
               </div>
             )}

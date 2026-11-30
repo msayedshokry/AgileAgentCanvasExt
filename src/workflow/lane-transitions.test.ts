@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { LaneTransitionEngine, TRANSITION_RULES } from './lane-transitions';
 import { concurrencyQueue } from './concurrency-queue';
+import * as vscode from 'vscode';
 
 vi.mock('vscode', () => ({
   window: {
@@ -93,6 +94,19 @@ describe('LaneTransitionEngine', () => {
     );
     expect(rule).toBeDefined();
     expect(rule!.workflowId).toBe('story-enhancement');
+  });
+
+  it('approving into Done skips the agent review run when kanban.reviewOnApprove is off', async () => {
+    vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({ get: (k: string, d: unknown) => (k === 'kanban.reviewOnApprove' ? false : d) } as never);
+    try {
+      const store = fakeStore('review');
+      const result = await new LaneTransitionEngine(store, fakeExecutor()).handleTransition('S-1', 'review', 'done', 'story');
+      expect(result).toMatchObject({ ok: true, workflowLaunched: false });
+      expect(store._peekStatus()).toBe('done');
+      expect(mocks.terminal.launchHarness).not.toHaveBeenCalled();
+    } finally {
+      vi.mocked(vscode.workspace.getConfiguration).mockReturnValue({ get: (_k: string, d: unknown) => d } as never);
+    }
   });
 
   it('error: handleTransition rejects when fromStatus does not match the store', async () => {

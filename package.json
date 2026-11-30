@@ -1920,6 +1920,11 @@
             "minimum": 0,
             "markdownDescription": "Spend cap per day (UTC) in USD across all agent runs. Autonomous runs pause once it is reached. `0` disables the cap."
           },
+          "agileagentcanvas.kanban.reviewOnApprove": {
+            "type": "boolean",
+            "default": true,
+            "description": "When you move a story from Review to Done (or click Approve and mark done), run the agent's review check on it first. Turn off to approve on your own review only, with no agent run."
+          },
           "agileagentcanvas.kanban.autoAdvance": {
             "type": "boolean",
             "default": false,

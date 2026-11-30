@@ -67,7 +67,9 @@ export async function createDraftTestCase(
   if (creating.has(plan.key)) return null;
   creating.add(plan.key);
   try {
-    const tc = store.createTestCase();
+    // Created under its story, so it is saved in that epic's test-case file.
+    const storyId = typeof plan.fields.storyId === 'string' ? plan.fields.storyId : undefined;
+    const tc = store.createTestCase(storyId);
     try {
       await store.updateArtifact('test-case', tc.id, storeUpdate('test-case', plan.fields));
     } catch (err) {

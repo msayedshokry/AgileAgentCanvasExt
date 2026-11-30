@@ -112,3 +112,24 @@ export function createDoneGatePolicy(isEnabled: () => boolean, rejectsEmptyDraft
     },
   };
 }
+
+/**
+ * What the Done gate would say now about moving the story to Done: its
+ * reasons, empty when it would pass. Undefined when the story is gone or
+ * already done (a stored refusal for it is stale).
+ */
+export async function doneGateReasonsNow(
+  state: Readonly<BmadArtifacts>, storyId: string, rejectsEmptyDrafts: () => boolean = () => true,
+): Promise<string[] | undefined> {
+  const story = buildProjectIndex(state).stories.get(storyId)?.story;
+  if (!story) return undefined;
+  const status = String(story.status ?? '');
+  if (DONE_STATUSES.has(status)) return undefined;
+  const failures = await createDoneGatePolicy(() => true, rejectsEmptyDrafts).evaluate({
+    artifactType: 'story', artifactId: storyId,
+    artifact: { ...(story as unknown as Record<string, unknown>), status: 'done' },
+    transition: { from: status, to: 'done' },
+    projectState: () => state as BmadArtifacts,
+  });
+  return failures ?? [];
+}

@@ -444,6 +444,30 @@ describe('AgenticKanbanViewProvider — Done-gate refusals stay on the card', ()
         clearBoardHosts();
     });
 
+    it('clears a refusal once the gate would pass, and updates it while it would not', async () => {
+        const tested = { testCases: [{ id: 'TC-1', title: 'T', status: 'ready', description: 'checks it', relatedRequirements: ['FR-1'] }] };
+        let state: Record<string, unknown> = {
+            projectName: 'T', currentStep: 'vision',
+            requirements: { functional: [{ id: 'FR-1', title: 'Order' }], nonFunctional: [], additional: [] },
+            epics: [{ id: 'EPIC-1', title: 'E', status: 'in-progress', functionalRequirements: ['FR-1'],
+                stories: [{ id: 'GATE-6', title: 'S', status: 'review', acceptanceCriteria: [{ id: 'AC-1' }], requirementRefs: ['FR-1'] }] }],
+            testCases: [],
+        };
+        const store = { onDidChangeArtifacts: () => ({ dispose: () => undefined }), getState: () => state, findArtifactById: () => undefined };
+        const provider = new AgenticKanbanViewProvider(vscode.Uri.file('/mock/uri'), store as never);
+        const view = makeFakeWebviewView();
+        provider.resolveWebviewView(view as never, {} as never, {} as never);
+        const stale = { ...failure, detail: 'story-done-validation: Requirement FR-9 ("Gone") has no test case verifying it' };
+        cardGateState.fire({ artifactId: 'GATE-6', failure: stale });
+
+        await provider.recheckRefusals();
+        expect(statesFor(view, 'GATE-6').at(-1)).toMatchObject({ status: 'interrupted', failure: { detail: 'story-done-validation: Requirement FR-1 ("Order") has no test case verifying it' } });
+
+        state = { ...state, ...tested };
+        await provider.recheckRefusals();
+        expect(statesFor(view, 'GATE-6').at(-1)).toEqual({ status: 'idle' });
+    });
+
     it('leaves other agent states alone when a card moves', () => {
         const provider = newProvider();
         const view = makeFakeWebviewView();

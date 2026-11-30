@@ -239,6 +239,7 @@ Two gates use the same checks on the Kanban board, both on by default: `agileage
 | `agileagentcanvas.harness.schedulerFollowsProcess` | `true` | Auto scheduler skips stories whose epic is draft or blocker unfinished |
 | `agileagentcanvas.harness.doneRequiresValidation` | `true` | Block Done while a story has errors, untested requirements or failing tests |
 | `agileagentcanvas.harness.doneRejectsEmptyDrafts` | `true` | An empty draft test case (no description, steps, expected result or runs) doesn't count as testing a requirement for Done |
+| `agileagentcanvas.kanban.reviewOnApprove` | `true` | Run the agent's review check when you approve a story into Done |
 | `agileagentcanvas.jira.syncStatus` | `false` | Move a fetched story's Jira issue when it changes status on the board |
 | `agileagentcanvas.jira.statusMap` | To Do / In Progress / In Review / Done | Board status → Jira status name for that sync |
 

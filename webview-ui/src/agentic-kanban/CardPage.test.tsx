@@ -124,6 +124,15 @@ describe('card page — live questions and people', () => {
     expect(posted).toContainEqual({ type: 'kanban:fixAction', artifactId: 'S-1', action: 'retry' });
   });
 
+  it('offers the Done refusal fixes, not Run again or Abandon, when the gate refused the card', () => {
+    page({ ...STORY, status: 'review', agentState: { status: 'interrupted', failure: {
+      kind: 'done-blocked', title: 'Done is blocked', detail: 'Requirement NFR-2 has no test case', actions: ['draft-tests'],
+    } } });
+    expect(screen.getByRole('button', { name: 'Draft missing test cases' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Abandon' })).toBeNull();
+  });
+
   it('offers no agent message box on a card a person works', () => {
     render(<AgenticDetailPanel item={{ ...STORY, assignee: { id: 'maya', name: 'Maya', person: true } }} onClose={() => undefined} />);
     expect(screen.getByText(/Maya works this card by hand/)).toBeTruthy();
