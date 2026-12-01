@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: Large projects open and refresh faster
+
+Artifact files are now read in parallel when a project opens and each time the Problems panel and Next Up view refresh. On a 3,360-artifact project, reading the files dropped from about 9.7 s to 1.6 s, and each refresh from about 2.5 s to 1.1 s.
+
 ### Fixed: Large projects load and import faster
 
 Importing a JUnit report and recording what done stories were checked against now save the project once, not once per test case or story. A 3,360-artifact project is ready about twice as fast, and a big report no longer stalls VS Code. The agent framework files (`.github`, `.agent` skills) are only written into a workspace once it has a project, not into every folder VS Code opens.
