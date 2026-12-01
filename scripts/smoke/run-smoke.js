@@ -40,10 +40,11 @@ async function run() {
   if (process.env.AAC_SMOKE_MODE === 'perf') {
     // How long until the whole project is loaded (validation sees it), polling.
     await step('Project loaded after start', async () => {
-      for (let i = 0; i < 120; i++) {
-        const r = await vscode.commands.executeCommand('agileagentcanvas.validateProject');
-        if (r && r.artifactCount > 1000) return `${Date.now() - activatedAt} ms (${r.artifactCount} artifacts)`;
-        await sleep(500);
+      for (let i = 0; i < 240; i++) {
+        // Cheap probe: the Problems panel fills once validation has run on the loaded project.
+        const n = vscode.languages.getDiagnostics().reduce((sum, [, d]) => sum + d.filter(x => x.source === 'aac').length, 0);
+        if (n > 1000) return `${Date.now() - activatedAt} ms (${n} problems shown)`;
+        await sleep(250);
       }
       throw new Error('not loaded after 60 s');
     });
