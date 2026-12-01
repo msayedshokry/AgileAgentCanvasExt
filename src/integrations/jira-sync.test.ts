@@ -24,6 +24,10 @@ describe('jira sync', () => {
       { storyId: 'JIRA:PROJ-7', key: 'PROJ-7', title: 'Imported', from: 'in-progress', to: 'done', jira: 'Done' },
     ]);
     expect(mapStatus('In Review')).toBe('in-review');
+    // Jira's default workflow names.
+    expect(mapStatus('To Do')).toBe('backlog');
+    expect(mapStatus('Selected for Development')).toBe('ready');
+    expect(knownJiraStatus('Selected for Development')).toBe('ready');
   });
 
   it('offers issues no story links to yet', () => {
