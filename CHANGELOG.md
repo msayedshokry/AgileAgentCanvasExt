@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: Large projects load and import faster
+
+Importing a JUnit report and recording what done stories were checked against now save the project once, not once per test case or story. A 3,360-artifact project is ready about twice as fast, and a big report no longer stalls VS Code.
+
 ### Fixed: Smoother everyday use
 
 Editing a requirement no longer reloads the whole project (the store now knows its own requirements.json save), so validation and exports never see it half-loaded. Imported and manual test results pass the schema check. No toast on every start, no "migrate" nag (the next save migrates), and "Not now" on the graphify prompt is remembered. `npm run smoke:vscode` drives the main commands in a real VS Code.
