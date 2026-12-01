@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: Jira "To Do" issues import as Backlog
+
+Issues in Jira's default "To Do" status now import as Backlog instead of Draft, and "Selected for Development" as Ready. Pushing a Backlog card to an issue already in "To Do" no longer reports a missing transition.
+
 ### Fixed: Importing a Jira epic with no stories
 
 Importing an epic that has no stories from Jira Cloud no longer fails with "Field 'Epic Link' does not exist"; it imports with no stories. Project and epic keys are now quoted safely in Jira searches.

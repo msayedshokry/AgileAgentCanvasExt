@@ -20,7 +20,7 @@ export function knownJiraStatus(jiraStatus: string): string | undefined {
   if (/\b(in )?review\b|testing|\bqa\b/.test(s)) return 'in-review';
   if (/in progress|in development|active/.test(s)) return 'in-progress';
   if (/blocked|impediment/.test(s)) return 'blocked';
-  if (/^ready/.test(s)) return 'ready';
+  if (/^ready|^selected for development$/.test(s)) return 'ready';
   if (/^(to ?do|open|new|backlog)$/.test(s)) return 'backlog';
   return undefined;
 }
@@ -32,7 +32,7 @@ export function mapStatus(jiraStatus: string): Epic['status'] {
     if (s.includes('progress') || s.includes('active') || s.includes('started')) { return 'in-progress'; }
     if (s.includes('review') || s.includes('testing') || s.includes('qa')) { return 'in-review'; }
     if (s.includes('blocked') || s.includes('impediment')) { return 'blocked'; }
-    if (s.includes('ready')) { return 'ready'; }
-    if (s.includes('backlog') || s.includes('open') || s.includes('new') || s.includes('todo')) { return 'backlog'; }
+    if (s.includes('ready') || s === 'selected for development') { return 'ready'; }
+    if (s.includes('backlog') || s.includes('open') || s.includes('new') || /\bto ?do\b/.test(s)) { return 'backlog'; }
     return 'draft';
 }
