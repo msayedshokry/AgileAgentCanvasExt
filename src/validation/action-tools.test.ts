@@ -26,6 +26,10 @@ function fakeStore(state: BmadArtifacts) {
     getState: () => state,
     findArtifactById: (id: string) => buildProjectIndex(state).lookup(id),
     updateArtifact: async (type: string, id: string, changes: unknown) => { updates.push([type, id, changes]); },
+    updateArtifactRecords: async (batch: Array<{ type: string; id: string; changes: unknown }>) => {
+      for (const u of batch) updates.push([u.type, u.id, u.changes]);
+      return batch.length;
+    },
   } as unknown as ArtifactStore;
   return { store, updates };
 }
