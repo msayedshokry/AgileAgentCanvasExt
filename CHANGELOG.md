@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: Posting results for a story with many tests
+
+Post Results to Jira lists at most 200 test cases per story and counts the rest, so the comment stays under Jira Cloud's size limit instead of being refused.
+
 ### Fixed: Jira site URL copied from a page works
 
 The Jira Base URL setting now accepts a link copied from any Jira Cloud page (a board or an issue) or a site name without `https://`; the extension calls the site root. Self-hosted Jira keeps its path.
