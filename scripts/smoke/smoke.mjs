@@ -27,6 +27,14 @@ fs.writeFileSync(path.join(root, 'user', 'User', 'settings.json'), JSON.stringif
 }, null, 2));
 const outFile = path.join(root, 'result.json');
 
+// A stand-in `claude` first on PATH (scripts/smoke/fake-claude.js), so a board run works end to end.
+const bin = path.join(root, 'bin');
+fs.mkdirSync(bin, { recursive: true });
+const fake = path.join(repo, 'scripts', 'smoke', 'fake-claude.js');
+fs.writeFileSync(path.join(bin, 'claude.cmd'), `@node "${fake}" %*\r\n`);
+fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\nexec node "${fake}" "$@"\n`, { mode: 0o755 });
+const pathWithFake = `${bin}${path.delimiter}${process.env.PATH ?? process.env.Path ?? ''}`;
+
 // --jira: a fake Jira on localhost for the Jira commands (never a real site).
 const jira = process.argv.includes('--jira') ? await startFakeJira() : undefined;
 const code = process.platform === 'win32' ? 'code.cmd' : 'code';
@@ -37,7 +45,7 @@ const res = await new Promise(resolve => {
     `--user-data-dir=${path.join(root, 'user')}`, `--extensions-dir=${path.join(root, 'ext')}`,
     `--extensionDevelopmentPath=${repo}`, `--extensionTestsPath=${path.join(repo, 'scripts', 'smoke', 'run-smoke.js')}`,
   ], {
-    env: { ...process.env, AAC_SMOKE_OUT: outFile, AAC_SMOKE_MODE: empty ? 'empty' : perfSrc ? 'perf' : 'sample', ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
+    env: { ...process.env, PATH: pathWithFake, Path: pathWithFake, AAC_SMOKE_OUT: outFile, AAC_SMOKE_MODE: empty ? 'empty' : perfSrc ? 'perf' : 'sample', ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
     stdio: 'inherit', shell: process.platform === 'win32',
   });
   const timer = setTimeout(() => child.kill(), 600_000);

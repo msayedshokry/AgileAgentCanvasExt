@@ -43,7 +43,7 @@ npx cucumber-js features/workflow-executor.feature
 npx cucumber-js --tags @wip
 
 # Real-VS-Code smoke run (installed VS Code, own profile, no keyboard/focus needed)
-npm run smoke:vscode                       # sample project: traceability flows, the board's Done gate, every safe command
+npm run smoke:vscode                       # sample project: traceability flows, the board's Done gate, a full card run on a stand-in CLI (Show/Undo), every safe command
 node scripts/smoke/smoke.mjs --empty       # first run in an empty folder
 node scripts/smoke/smoke.mjs --jira        # Jira commands against a fake Jira on localhost
 node scripts/smoke/smoke.mjs --perf <dir>  # timings on a copy of a (large) artifacts folder

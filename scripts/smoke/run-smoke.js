@@ -290,6 +290,45 @@ async function run() {
     await step('Board: Show problems opens the Problems panel', async () => {
       await board({ type: 'kanban:fixAction', artifactId: 'S-1.3', action: 'show-problems' });
     });
+    // ── A whole run on the stand-in agent (scripts/smoke/fake-claude.js, first on PATH) ──
+    const cardFile = (id) => findFiles(ctx, f => f.endsWith(`${path.sep}${id}.json`) && f.includes(`${path.sep}stories${path.sep}`))[0];
+    const statusOf = (id) => { const d = JSON.parse(fs.readFileSync(cardFile(id), 'utf8')); return (d.content || d).status; };
+    const agentFile = path.join(ws, 'src', 'smoke-agent.txt');
+    await step('Board run: a card runs on the agent in your checkout and finishes', async () => {
+      const cfg = vscode.workspace.getConfiguration('agileagentcanvas');
+      await cfg.update('agents.harness', 'claude', vscode.ConfigurationTarget.Workspace);
+      await cfg.update('agents.isolation', 'none', vscode.ConfigurationTarget.Workspace);
+      await cfg.update('kanban.autoAdvance', false, vscode.ConfigurationTarget.Workspace);
+      const f = cardFile('S-1.3');
+      const d = JSON.parse(fs.readFileSync(f, 'utf8'));
+      (d.content && d.content.status !== undefined ? d.content : d).status = 'ready-for-dev';
+      fs.writeFileSync(f, JSON.stringify(d, null, 2));
+      await sleep(4000);
+      const sent = await board({ type: 'kanban:statusChanged', artifactId: 'S-1.3', fromStatus: 'ready-for-dev', toStatus: 'in-progress', artifactType: 'story' });
+      const result = sent.find(m => m && m.type === 'transitionResult');
+      if (!result || !result.ok) throw new Error('not started: ' + JSON.stringify(result));
+      for (let i = 0; i < 90 && !fs.existsSync(agentFile); i++) await sleep(1000);
+      if (!fs.existsSync(agentFile)) throw new Error('the agent never ran (no src/smoke-agent.txt after 90 s)');
+      await sleep(8000); // the verdict is read and the run's changes listed
+      return `${result.status}; card now ${statusOf('S-1.3')}`;
+    });
+    await step('Board run: the card lists what the run changed', async () => {
+      let changes = [];
+      for (let i = 0; i < 20 && !changes.length; i++) {
+        const sent = await board({ type: 'kanban:getCardChanges', artifactId: 'S-1.3' });
+        changes = (sent.find(m => m && m.type === 'kanban:cardChanges') || {}).changes || [];
+        if (!changes.length) await sleep(1000);
+      }
+      if (!changes.some(c => c.file === 'src/smoke-agent.txt' && c.kind === 'added')) throw new Error('not listed: ' + JSON.stringify(changes));
+      return changes.map(c => `${c.kind} ${c.file}`).join(', ');
+    });
+    await step('Board run: Undo all puts the checkout back', async () => {
+      answers.warning.push('Undo changes');
+      await board({ type: 'kanban:undoCardChanges', artifactId: 'S-1.3' });
+      for (let i = 0; i < 10 && fs.existsSync(agentFile); i++) await sleep(500);
+      if (fs.existsSync(agentFile)) throw new Error('src/smoke-agent.txt is still there');
+      if (fs.existsSync(path.join(ws, 'src'))) throw new Error('the empty src/ folder the agent made is still there');
+    });
   } else {
     out.steps.push({ name: 'Board steps', ok: false, error: 'the extension did not return smokeBoardMessage' });
   }
