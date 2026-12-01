@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { askCli, askLaunch, failureDetail } from './cli-ask';
+import { askCli, askCliIn, askLaunch, failureDetail } from './cli-ask';
 import type { HarnessAdapter } from './harness-adapters';
 import { isProcessAlive } from '../../test/process-alive';
 
@@ -34,6 +34,21 @@ describe('asking an agent CLI one question', { timeout: 30_000 }, () => {
     const echo = script('echo.js', `let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.stringify({ saw: s.includes('Draft an agent ünïcode') && s.includes('answer.json') })));`);
     const result = await askCli({ adapter: fake('stdin', () => [echo]), binary: 'node', prompt: 'Draft an agent ünïcode' });
     expect(result.ok && JSON.parse(result.text)).toEqual({ saw: true });
+  });
+
+  it('in a folder (a consult): takes only the answer file, never an error the CLI printed and exited 0 on', async () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-ask-in-'));
+    try {
+      const refusal = script('refusal.js', `console.log('API Error: the request was refused'); process.exit(0);`);
+      const refused = await askCliIn({ adapter: fake('pointer', () => [refusal]), binary: 'node', prompt: 'q', workspaceDir: folder, answerDir: path.join(folder, 'board') });
+      expect(refused).toEqual({ ok: false, error: 'Fake CLI gave no answer: API Error: the request was refused' });
+      const writer = script('writer-in.js', `require('fs').writeFileSync(process.argv[2], JSON.stringify({ answer: process.cwd() }));`);
+      const answered = await askCliIn({ adapter: fake('pointer', ({ resultPath }) => [writer, resultPath]), binary: 'node', prompt: 'q', workspaceDir: folder, answerDir: path.join(folder, 'board') });
+      expect(answered.ok && fs.realpathSync(JSON.parse(answered.text).answer)).toBe(fs.realpathSync(folder));
+      expect(fs.readdirSync(path.join(folder, 'board'))).toEqual([]);
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it('says what went wrong when the CLI fails', async () => {

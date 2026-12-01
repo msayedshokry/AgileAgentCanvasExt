@@ -201,7 +201,7 @@ export async function askCliIn(opts: CliAskInOptions): Promise<CliAskResult> {
       timeoutMs, signal: opts.signal, platform: opts.platform, ...(opts.model ? { model: opts.model } : {}),
     });
     try { opts.onFinished?.({ run, workspaceDir: opts.workspaceDir, promptChars: fullPrompt.length }); } catch { /* recording never fails the answer */ }
-    return answerOf(opts.adapter, run, answerPath, timeoutMs);
+    return answerOf(opts.adapter, run, answerPath, timeoutMs, true);
   } catch (err) {
     return { ok: false, error: `${opts.adapter.label} could not be started: ${err instanceof Error ? err.message : String(err)}` };
   } finally {
@@ -209,11 +209,16 @@ export async function askCliIn(opts: CliAskInOptions): Promise<CliAskResult> {
   }
 }
 
-function answerOf(adapter: HarnessAdapter, run: CliRun, answerPath: string, timeoutMs: number): CliAskResult {
+/**
+ * The answer: the answer file, else (unless `fileOnly`) what the CLI printed.
+ * `fileOnly` for consults: a CLI can print an error and still exit 0 (Claude
+ * Code on an API refusal), and that must never pass as a teammate's answer.
+ */
+function answerOf(adapter: HarnessAdapter, run: CliRun, answerPath: string, timeoutMs: number, fileOnly = false): CliAskResult {
   if (run.aborted) return { ok: false, error: `${adapter.label} was stopped.` };
   if (fs.existsSync(answerPath)) return { ok: true, text: fs.readFileSync(answerPath, 'utf-8') };
   if (run.timedOut) return { ok: false, error: `${adapter.label} did not answer within ${Math.round(timeoutMs / 1000)} seconds.` };
-  if (run.code === 0 && run.stdout.trim()) return { ok: true, text: run.stdout };
+  if (!fileOnly && run.code === 0 && run.stdout.trim()) return { ok: true, text: run.stdout };
   const detail = failureDetail(run);
   return { ok: false, error: `${adapter.label} gave no answer${detail ? `: ${detail}` : '.'}` };
 }
