@@ -1005,6 +1005,20 @@ export function activate(context: vscode.ExtensionContext) {
             context.subscriptions.push(graphifyWatcher);
         }
     }
+
+    // Real-VS-Code smoke runs only (scripts/smoke sets AAC_SMOKE_OUT): hand the
+    // board a message as its webview would, and return what the board sends back.
+    if (process.env.AAC_SMOKE_OUT) {
+        return {
+            smokeBoardMessage: async (message: { type: string; [key: string]: unknown }): Promise<unknown[]> => {
+                const sent: unknown[] = [];
+                const webview = { postMessage: async (m: unknown) => { sent.push(m); return true; } } as unknown as vscode.Webview;
+                await handleAgenticKanbanMessage(message, artifactStore, context.extensionUri, webview);
+                return sent;
+            },
+        };
+    }
+    return undefined;
 }
 
 async function openCanvasPanel(context: vscode.ExtensionContext, store: ArtifactStore) {

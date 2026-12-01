@@ -232,6 +232,54 @@ async function run() {
     });
   }
 
+  // ── The board's Done gate, as a card page would drive it (smoke-only door: extension.ts) ──
+  const board = ext.exports && ext.exports.smokeBoardMessage;
+  const storyFile = () => findFiles(ctx, f => /stories[\\/]S-1\.2\.json$/.test(f))[0];
+  const setStoryStatus = (status) => {
+    const f = storyFile();
+    const d = JSON.parse(fs.readFileSync(f, 'utf8'));
+    (d.content && d.content.status !== undefined ? d.content : d).status = status;
+    fs.writeFileSync(f, JSON.stringify(d, null, 2));
+  };
+  if (board) {
+    await step('Board: Done refused for an untested requirement, with Draft missing test cases', async () => {
+      setStoryStatus('review');
+      await sleep(4000); // the store picks up the outside change
+      const sent = await board({ type: 'kanban:statusChanged', artifactId: 'S-1.2', fromStatus: 'review', toStatus: 'done', artifactType: 'story' });
+      const result = sent.find(m => m && m.type === 'transitionResult');
+      if (!result || result.ok) throw new Error('not refused: ' + JSON.stringify(result));
+      if (!result.failure || result.failure.kind !== 'done-blocked') throw new Error('no Done refusal on the card: ' + JSON.stringify(result));
+      if (!result.failure.actions.includes('draft-tests')) throw new Error('no Draft missing test cases: ' + result.failure.actions.join(', '));
+      return result.failure.detail;
+    });
+    await step('Board: Draft missing test cases links the draft to the story, in its epic file', async () => {
+      await board({ type: 'kanban:fixAction', artifactId: 'S-1.2', action: 'draft-tests' });
+      await sleep(3000);
+      const file = findFiles(ctx, f => /epic-1[\\/]tests[\\/]test-cases\.json$/.test(f))[0];
+      const tc = JSON.parse(fs.readFileSync(file, 'utf8')).content.testCases
+        .find(t => t.storyId === 'S-1.2' && (t.relatedRequirements || []).includes('NFR-2'));
+      if (!tc) throw new Error('no draft for NFR-2 under S-1.2 in ' + file);
+      return tc.id + ': ' + tc.title;
+    });
+    await step('Board: Done goes through once the draft says what it checks', async () => {
+      const file = findFiles(ctx, f => /epic-1[\\/]tests[\\/]test-cases\.json$/.test(f))[0];
+      const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+      for (const t of d.content.testCases) if (t.storyId === 'S-1.2' && (t.relatedRequirements || []).includes('NFR-2')) t.description = 'Open the board in 1,000 sessions; every move reaches all of them within 500 ms.';
+      fs.writeFileSync(file, JSON.stringify(d, null, 2));
+      // Approve on your own review: no agent run in a smoke.
+      await vscode.workspace.getConfiguration('agileagentcanvas').update('kanban.reviewOnApprove', false, vscode.ConfigurationTarget.Workspace);
+      await sleep(4000);
+      const sent = await board({ type: 'kanban:statusChanged', artifactId: 'S-1.2', fromStatus: 'review', toStatus: 'done', artifactType: 'story' });
+      const result = sent.find(m => m && m.type === 'transitionResult');
+      if (!result || !result.ok) throw new Error('still refused: ' + JSON.stringify(result));
+      await sleep(1500);
+      const status = JSON.parse(fs.readFileSync(storyFile(), 'utf8'));
+      if ((status.content || status).status !== 'done') throw new Error('S-1.2 not saved as done');
+    });
+  } else {
+    out.steps.push({ name: 'Board steps', ok: false, error: 'the extension did not return smokeBoardMessage' });
+  }
+
   await step('Validation sees the sign-off as current', async () => {
     const r = await vscode.commands.executeCommand('agileagentcanvas.validateProject');
     return typeof r === 'object' ? JSON.stringify(r).slice(0, 200) : String(r);
