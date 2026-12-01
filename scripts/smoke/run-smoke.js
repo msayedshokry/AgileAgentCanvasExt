@@ -39,6 +39,19 @@ async function run() {
   // Give the store time to load the project.
   await sleep(8000);
 
+  if (process.env.AAC_SMOKE_MODE === 'perf') {
+    // A large project: how long the everyday commands take on the extension host.
+    const timed = async (name, fn) => step(name, async () => { const t = Date.now(); await fn(); return `${Date.now() - t} ms`; });
+    await timed('Validate (large project)', () => vscode.commands.executeCommand('agileagentcanvas.validateProject'));
+    await timed('Export Traceability Matrix (large)', () => vscode.commands.executeCommand('agileagentcanvas.exportTraceabilityMatrix'));
+    await timed('Show Traceability (large)', () => vscode.commands.executeCommand('agileagentcanvas.showTraceability'));
+    await timed('Open Canvas (large)', () => vscode.commands.executeCommand('agileagentcanvas.openCanvas'));
+    answers.inputBox.push('perf');
+    await timed('Create Baseline (large)', () => vscode.commands.executeCommand('agileagentcanvas.createBaseline'));
+    fs.writeFileSync(process.env.AAC_SMOKE_OUT, JSON.stringify(out, null, 2));
+    return;
+  }
+
   if (process.env.AAC_SMOKE_MODE === 'empty') {
     // A first-time user in an empty folder: nothing may break on an empty project.
     await step('New Project', async () => {

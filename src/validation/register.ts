@@ -90,7 +90,9 @@ class ValidationDiagnostics implements vscode.Disposable {
         const diagnostic = new vscode.Diagnostic(range, diagnosticMessage(f), severity);
         diagnostic.source = 'aac';
         diagnostic.code = f.ruleId;
-        byFile.set(loc.path, [...(byFile.get(loc.path) ?? []), diagnostic]);
+        // Append in place: copying the list per finding was quadratic on large projects.
+        const list = byFile.get(loc.path);
+        if (list) list.push(diagnostic); else byFile.set(loc.path, [diagnostic]);
       }
       this.collection.clear();
       for (const [file, diagnostics] of byFile) this.collection.set(vscode.Uri.file(file), diagnostics);
