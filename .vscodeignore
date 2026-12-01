@@ -51,6 +51,8 @@ cucumber.js
 .githooks/**
 .eslintrc*
 .eslintignore
+eslint-rules/**
+patches/**
 .prettier*
 
 # Misc
@@ -113,6 +115,7 @@ AGENTS.md
 .pi-*/**
 .remember/**
 .impeccable/**
+**/.impeccable/**
 .aider*
 .codex/**
 .gemini/**
