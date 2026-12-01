@@ -8,7 +8,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { execTool } from './git-cli';
-import { isGitRepo, mergeWorktree, prepareWorktree, removeWorktree, type CardWorktree, type Git } from './card-worktree';
+import { checkedOutBranch, commitLeftovers, isGitRepo, mergeWorktree, prepareWorktree, removeWorktree, type CardWorktree, type Git } from './card-worktree';
 import { runVerifyCommand, type VerifyResult } from './verify-gate';
 import { verifyCommandFromContext } from './project-context';
 import { getOutputFolder } from '../kanban-verdict';
@@ -52,6 +52,8 @@ export async function prepareCardWorkspace(artifactId: string): Promise<CardWork
     return wt;
   } catch (err) {
     logger.warn(`[isolation] worktree unavailable for ${artifactId}, running in the workspace: ${errMsg(err)}`);
+    // The agent now edits your checkout: say so, rather than only in the log.
+    void vscode.window.showWarningMessage(`${artifactId} runs in your checkout: its own worktree could not be created (${errMsg(err)}).`);
     return undefined;
   }
 }
@@ -78,15 +80,26 @@ export type FinishOutcome =
   | { readonly ok: true; readonly message: string; readonly prUrl?: string }
   | { readonly ok: false; readonly message: string };
 
-/** Approved: open a PR (agents.openPullRequests) or merge the card branch into the current branch. */
-export async function finishApprovedCard(wt: CardWorktree, title: string): Promise<FinishOutcome> {
+/** One card finishes at a time: two merges in one checkout would abort each other. */
+let finishing: Promise<unknown> = Promise.resolve();
+
+/** Approved: open a PR (agents.openPullRequests) or merge the card branch into the branch it started from. */
+export function finishApprovedCard(wt: CardWorktree, title: string): Promise<FinishOutcome> {
+  const run = finishing.then(() => finishOne(wt, title), () => finishOne(wt, title));
+  finishing = run.catch(() => undefined);
+  return run;
+}
+
+async function finishOne(wt: CardWorktree, title: string): Promise<FinishOutcome> {
   const root = workspaceRoot();
   if (!root) return { ok: false, message: 'No workspace folder' };
   const message = `agent: ${title} (${wt.artifactId})`;
   const base = await baseBranchFor(root);
   if (cfg().get<boolean>('agents.openPullRequests', false)) {
-    await git(['add', '-A'], wt.path);
-    await git(['commit', '-m', message], wt.path);
+    const commitError = await commitLeftovers(git, wt.path, message);
+    if (commitError) {
+      return { ok: false, message: `Could not commit the agent's work on ${wt.branch} (${commitError}). It is kept in ${wt.path}; commit it there, then approve again.` };
+    }
     if ((await execTool('gh', ['--version'])).code !== 0) {
       return { ok: false, message: `Branch ${wt.branch} is ready, but GitHub CLI (gh) is not installed to open the pull request.` };
     }
@@ -104,16 +117,26 @@ export async function finishApprovedCard(wt: CardWorktree, title: string): Promi
     await removeWorktree(git, root, wt, false);
     return { ok: true, message: `Opened ${prUrl}`, prUrl };
   }
-  const outcome = await mergeWorktree(git, root, wt, message, base);
-  const target = base ?? 'your current branch';
+  // Into the branch the card started from, even if you switched branches meanwhile
+  // (another branch than the checked-out one is merged in a temporary worktree).
+  const into = base ?? wt.startBranch;
+  const outcome = await mergeWorktree(git, root, wt, message, into);
+  const target = into ?? 'your current branch';
+  if (outcome.kind === 'commit-failed') {
+    return { ok: false, message: `Could not commit the agent's work on ${wt.branch} (${outcome.detail}). It is kept in ${wt.path}; commit it there, then approve again.` };
+  }
+  if (outcome.kind === 'dirty') {
+    return { ok: false, message: `Your uncommitted changes on ${target} overlap the agent's, so ${wt.branch} was not merged. Commit or stash them, then approve again; the agent's work is kept on ${wt.branch}.` };
+  }
   if (outcome.kind === 'conflict') {
     return { ok: false, message: `Merging ${wt.branch} conflicts with ${target}. The agent's work is kept on that branch and in ${wt.path}; merge it by hand.` };
   }
   if (outcome.kind === 'unavailable') {
     return { ok: false, message: `Could not open ${target} to merge ${wt.branch} into it (${outcome.detail}). If ${target} is checked out in another folder, merge there; the agent's work is kept on ${wt.branch}.` };
   }
-  await removeWorktree(git, root, wt, !base);
-  // `branch -d` only sees merges into HEAD; this one is merged into `base` (checked above).
-  if (base) await git(['branch', '-D', wt.branch], root);
-  return { ok: true, message: outcome.kind === 'merged' ? `Merged ${wt.branch} (${outcome.sha.slice(0, 8)})` : 'No changes to merge' };
+  const mergedIntoHead = !into || into === (await checkedOutBranch(git, root));
+  await removeWorktree(git, root, wt, mergedIntoHead);
+  // `branch -d` only sees merges into HEAD; this one is merged into `into` (checked above).
+  if (!mergedIntoHead) await git(['branch', '-D', wt.branch], root);
+  return { ok: true, message: outcome.kind === 'merged' ? `Merged ${wt.branch} into ${target} (${outcome.sha.slice(0, 8)})` : 'No changes to merge' };
 }

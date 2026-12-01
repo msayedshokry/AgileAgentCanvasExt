@@ -33,6 +33,45 @@ beforeEach(async () => {
 afterEach(() => fs.rmSync(base, { recursive: true, force: true }));
 
 describe('card worktrees', { timeout: 30_000 }, () => {
+  it('keeps the worktree and reports it when the commit is refused, instead of merging nothing', async () => {
+    const wt = await prepareWorktree(git, repo, 'S-9', '.agileagentcanvas-context');
+    fs.writeFileSync(path.join(wt.path, 'b.txt'), 'agent work\n');
+    // A pre-commit hook that refuses every commit.
+    const hooks = path.join(repo, '.git', 'hooks');
+    fs.mkdirSync(hooks, { recursive: true });
+    fs.writeFileSync(path.join(hooks, 'pre-commit'), '#!/bin/sh\necho refused by hook >&2\nexit 1\n', { mode: 0o755 });
+    const outcome = await mergeWorktree(git, repo, wt, 'agent: S-9');
+    expect(outcome.kind).toBe('commit-failed');
+    expect(fs.readFileSync(path.join(wt.path, 'b.txt'), 'utf-8')).toBe('agent work\n');
+  });
+
+  it('merges into the branch the card started from, even after you switch branches', async () => {
+    const wt = await prepareWorktree(git, repo, 'S-10', '.agileagentcanvas-context');
+    expect(wt.startBranch).toBe('main');
+    fs.writeFileSync(path.join(wt.path, 'c.txt'), 'agent\n');
+    await sh(['checkout', '-q', '-b', 'feature-x']);
+    const outcome = await mergeWorktree(git, repo, wt, 'agent: S-10', wt.startBranch);
+    expect(outcome.kind).toBe('merged');
+    expect(await sh(['log', '--format=%s', '-1', 'main'])).toMatch(/Merge aac\/story-S-10/);
+    expect(fs.existsSync(path.join(repo, 'c.txt'))).toBe(false); // feature-x, your checkout, untouched
+  });
+
+  it('says your uncommitted changes are in the way, not that the merge conflicts', async () => {
+    const wt = await prepareWorktree(git, repo, 'S-11', '.agileagentcanvas-context');
+    fs.writeFileSync(path.join(wt.path, 'a.txt'), 'agent\n');
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'yours, uncommitted\n');
+    const outcome = await mergeWorktree(git, repo, wt, 'agent: S-11');
+    expect(outcome.kind).toBe('dirty');
+    expect(fs.readFileSync(path.join(repo, 'a.txt'), 'utf-8')).toBe('yours, uncommitted\n');
+  });
+
+  it('recreates a worktree whose folder was deleted by hand', async () => {
+    const wt = await prepareWorktree(git, repo, 'S-12', '.agileagentcanvas-context');
+    fs.rmSync(wt.path, { recursive: true, force: true });
+    const again = await prepareWorktree(git, repo, 'S-12', '.agileagentcanvas-context');
+    expect(fs.existsSync(path.join(again.path, '.git'))).toBe(true);
+  });
+
   it('creates a sibling worktree on its own branch without touching the main checkout', async () => {
     expect(await isGitRepo(git, repo)).toBe(true);
     const wt = await prepareWorktree(git, repo, 'S-1', '.agileagentcanvas-context');

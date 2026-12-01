@@ -92,7 +92,18 @@ export class FollowUpSender {
     this.waiting.set(artifactId, timer);
   }
 
-  private async send(artifactId: string, post: Post): Promise<void> {
+  /** One send per card at a time: two overlapping sends would each read the old fix requests and drop the other's. */
+  private readonly sending = new Map<string, Promise<void>>();
+
+  private send(artifactId: string, post: Post): Promise<void> {
+    const run = (this.sending.get(artifactId) ?? Promise.resolve()).then(() => this.sendNow(artifactId, post));
+    const settled = run.catch(() => undefined);
+    this.sending.set(artifactId, settled);
+    void settled.then(() => { if (this.sending.get(artifactId) === settled) this.sending.delete(artifactId); });
+    return run;
+  }
+
+  private async sendNow(artifactId: string, post: Post): Promise<void> {
     const messages = this.queue.take(artifactId);
     const found = this.store.findArtifactById(artifactId);
     if (messages.length === 0 || !found) return;
