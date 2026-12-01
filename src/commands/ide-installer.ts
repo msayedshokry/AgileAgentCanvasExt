@@ -1043,6 +1043,13 @@ export async function autoInstallIfNeeded(extensionPath: string): Promise<void> 
     const bmadResourcePath = path.join(extensionPath, 'resources', BMAD_RESOURCE_DIR);
     if (!fs.existsSync(bmadResourcePath)) return;
 
+    // Only in a workspace that has a project: never write into every folder VS Code opens.
+    const outputFolder = vscode.workspace.getConfiguration('agileagentcanvas').get<string>('outputFolder', '.agileagentcanvas-context');
+    if (!fs.existsSync(path.join(workspaceRoot, outputFolder))) {
+        logger.debug('[IDE-Install] No project in this workspace yet: not installing');
+        return;
+    }
+
     const ideId = await detectIde();
     const ide = IDE_TARGETS[ideId];
 
