@@ -20,6 +20,7 @@ import { placeOf, toGithubAnnotations, toSarif } from '../validation/ci-formats'
 import { buildMatrix, matrixToCsv, matrixToMarkdown } from '../validation/matrix';
 import { patchTestCaseFiles } from '../validation/results-files';
 import { passHashes } from '../validation/suspect-links';
+import { isBoardStateFile } from '../views/board-state-files';
 import { mergeCoverage, parseLcov } from '../validation/line-coverage';
 import type { LineCoverageMap } from '../validation/line-coverage';
 import { auditCsv, auditMarkdown, readArtifactGitLog, signOffRows, sortAudit } from '../validation/sign-off';
@@ -267,18 +268,37 @@ function runValidate(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: Com
     // Annotations and SARIF must be complete: a partial list would close real alerts.
     limit: format === 'github' || format === 'sarif' ? Number.MAX_SAFE_INTEGER : 500,
   });
-  if (format === 'json') io.stdout(JSON.stringify(out, null, 2) + '\n');
-  else if (format === 'github') io.stdout(toGithubAnnotations(out.findings, findingPlaces(out.findings, ctx)));
-  else if (format === 'sarif') io.stdout(toSarif(out.findings, findingPlaces(out.findings, ctx)));
+  // A file that isn't valid JSON is skipped by the loader: say so, or a broken artifact passes as clean.
+  const unreadable = unreadableFiles(ctx);
+  const unreadableFindings = unreadable.map(u => ({
+    ruleId: 'unreadable-file', severity: 'error', artifactId: u.file, artifactType: 'requirement',
+    message: `Not valid JSON, so nothing in it is checked: ${u.message}`, hint: 'Fix the JSON (or restore the file from git).',
+  }) as unknown as ValidationFinding);
+  const place = (places: (f: ValidationFinding) => FindingPlace | undefined) => (f: ValidationFinding) =>
+    ((f.ruleId as string) === 'unreadable-file' ? { file: f.artifactId, line: 1 } : places(f));
+  const all = [...unreadableFindings, ...out.findings];
+  if (format === 'json') io.stdout(JSON.stringify({ ...out, ...(unreadable.length ? { unreadable } : {}) }, null, 2) + '\n');
+  else if (format === 'github') io.stdout(toGithubAnnotations(all, place(findingPlaces(out.findings, ctx))));
+  else if (format === 'sarif') io.stdout(toSarif(all, place(findingPlaces(out.findings, ctx))));
   else {
-    io.stdout(`aac validate — ${plural(out.artifactCount, 'artifact')} · ${plural(out.counts.error, 'error')} · ${plural(out.counts.warning, 'warning')}\n`);
-    if (out.clean) io.stdout('clean\n');
-    else io.stdout('\n' + out.findings.map(formatFinding).join('\n'));
+    io.stdout(`aac validate — ${plural(out.artifactCount, 'artifact')} · ${plural(out.counts.error + unreadable.length, 'error')} · ${plural(out.counts.warning, 'warning')}\n`);
+    if (out.clean && !unreadable.length) io.stdout('clean\n');
+    else io.stdout('\n' + all.map(formatFinding).join('\n'));
     if (out.truncated) io.stdout('… more findings not shown; use --rule or --severity to narrow\n');
   }
-  const failed = (failOn === 'error' && out.counts.error > 0)
-    || (failOn === 'warning' && out.counts.error + out.counts.warning > 0);
+  const errors = out.counts.error + unreadable.length;
+  const failed = (failOn === 'error' && errors > 0)
+    || (failOn === 'warning' && errors + out.counts.warning > 0);
   return failed ? 1 : 0;
+}
+
+/** Artifact files that are not valid JSON (the board's own state files aside), relative to the working directory. */
+function unreadableFiles(ctx: CommandContext): Array<{ file: string; message: string }> {
+  return readArtifactFiles(ctx.folder).flatMap(f => {
+    if (isBoardStateFile(f.path)) return [];
+    try { JSON.parse(f.text.replace(/^﻿/, '')); return []; }
+    catch (err) { return [{ file: path.relative(ctx.cwd, f.path).replace(/\\/g, '/'), message: err instanceof Error ? err.message : String(err) }]; }
+  });
 }
 
 function runQuery(state: BmadArtifacts, args: ParsedArgs, io: CliIo): number {

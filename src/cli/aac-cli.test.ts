@@ -261,3 +261,23 @@ describe('runCli --format', () => {
     }
   });
 });
+
+describe('aac validate with a broken artifact file', () => {
+  it('reports a file that is not valid JSON as an error instead of passing as clean', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-broken-'));
+    try {
+      const folder = path.join(dir, '.ctx');
+      fs.mkdirSync(folder);
+      fs.writeFileSync(path.join(folder, 'prd.json'), '{ broken');
+      fs.writeFileSync(path.join(folder, 'scheduler-state.json'), 'not json either'); // the board's own state: not checked
+      const c = capture();
+      const empty = { requirements: { functional: [], nonFunctional: [], additional: [] }, epics: [] } as unknown as BmadArtifacts;
+      expect(await runCli(['validate', '--folder', folder], c.io, loader(empty), dir)).toBe(1);
+      expect(c.out.join('')).toContain('unreadable-file  .ctx/prd.json');
+      expect(c.out.join('')).not.toContain('scheduler-state');
+      expect(await runCli(['validate', '--folder', folder, '--fail-on', 'never'], capture().io, loader(empty), dir)).toBe(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
