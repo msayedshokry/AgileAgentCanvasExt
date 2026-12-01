@@ -133,6 +133,24 @@ async function run() {
     if (!hit) throw new Error('manual run not saved in any test-cases.json');
   });
 
+  await step('Show Thread (palette: pick a card)', async () => {
+    answers.quickPick.push(list => list.find(i => i.id === 'S-1.2'));
+    await vscode.commands.executeCommand('agileagentcanvas.showThread');
+    await sleep(3000);
+    const tabs = vscode.window.tabGroups.all.flatMap(g => g.tabs).map(t => t.label);
+    if (!tabs.some(l => /Agile Agent Canvas/.test(l))) throw new Error(`no canvas tab opened (tabs: ${tabs.join(', ')})`);
+    return tabs.filter(l => /Agile Agent Canvas/.test(l)).join(', ');
+  });
+
+  await step('Thread: Record run on a test case (card signal "run")', async () => {
+    answers.quickPick.push(list => list.find(i => /Passed/.test(i.label)));
+    answers.inputBox.push('thread smoke', '');
+    await vscode.commands.executeCommand('agileagentcanvas.cardSignal', '1.1-ACC-001', 'run');
+    await sleep(2500);
+    const files = findFiles(ctx, f => f.endsWith('test-cases.json'));
+    if (!files.map(f => fs.readFileSync(f, 'utf8')).some(t => t.includes('thread smoke'))) throw new Error('run from the Thread not saved');
+  });
+
   await step('Sign Off FR-1 (from a card: asks first)', async () => {
     answers.warning.push('Sign off');
     await vscode.commands.executeCommand('agileagentcanvas.signOff', 'FR-1');
