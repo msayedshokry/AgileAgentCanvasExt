@@ -77,7 +77,11 @@ function useHistory(selectedId: string | null, onSelect: (id: string | null) => 
     // when the selection reaches `to` (now, or after Discard) and is cleared by any other move.
     onSelect(to);
   };
-  return { canGoBack: stack.length > 0, back };
+  // Any action inside the Thread after a Back that didn't happen ("Keep editing" on the
+  // card page) forgets its target; the card page's dialog is outside the Thread, so
+  // Discard still completes the Back.
+  const forgetPendingBack = () => { if (backTo.current !== undefined && previous.current !== backTo.current) backTo.current = undefined; };
+  return { canGoBack: stack.length > 0, back, forgetPendingBack };
 }
 
 function moveFocus(root: HTMLElement, step: 1 | -1) {
@@ -93,7 +97,7 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
   const [filter, setFilter] = useState<HomeFilter>({});
   const home = useMemo(() => (thread ? null : buildFilteredHome(artifacts, filter)), [thread, artifacts, filter]);
   const artifact = thread ? artifacts.find(a => a.id === thread.card.id) : undefined;
-  const { canGoBack, back } = useHistory(selectedId, onSelect);
+  const { canGoBack, back, forgetPendingBack } = useHistory(selectedId, onSelect);
   const root = useRef<HTMLDivElement>(null);
   // Undo for edits made here (newest last), per card: Ctrl+Z on one card never
   // reaches another. Undoing an edit is not itself recorded.
@@ -116,9 +120,14 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
     if (!lastUndo) return;
     // The edit's own card: the open card, or another one it changed (a requirement's links live on stories).
     const target = artifacts.find(a => a.id === (lastUndo.targetId ?? lastUndo.cardId));
+    if (lastUndo.after && !target) {
+      // The card is missing for now (a reload in progress): keep the entry.
+      setUndoNotice(`Can't undo ${lastUndo.label} right now: ${lastUndo.targetId ?? lastUndo.cardId} isn't loaded.`);
+      return;
+    }
     setUndos(u => u.filter(x => x !== lastUndo));
-    if (lastUndo.after && (!target || !stillAsEdited(target, lastUndo.after))) {
-      // A stale entry can never succeed: drop it (and say so), so the next undo reaches older edits.
+    if (target && lastUndo.after && !stillAsEdited(target, lastUndo.after)) {
+      // Changed by something else since: it can never succeed. Drop it (and say so), so the next undo reaches older edits.
       setUndoNotice(`Can't undo ${lastUndo.label}: it changed since, so it was removed from undo.`);
       return;
     }
@@ -160,7 +169,8 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
   };
 
   return (
-    <div className="thread-view" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
+    <div className="thread-view" ref={root} tabIndex={-1} onKeyDown={onKeyDown}
+      onPointerDownCapture={forgetPendingBack} onKeyDownCapture={forgetPendingBack}>
       {artifacts.length === 0 ? (
         <article className="thread-page" aria-label="No project">
           <header className="thread-head"><div>

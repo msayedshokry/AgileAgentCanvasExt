@@ -460,6 +460,27 @@ describe('ThreadView — review fixes', () => {
     expect(screen.queryByRole('button', { name: /Back/ })).toBeNull();
   });
 
+  it('forgets a cancelled Back, so following a link to that card later records history', () => {
+    const onSelect = vi.fn();
+    const { rerender } = render(<ThreadView artifacts={items} selectedId="S-2" onSelect={onSelect} onOpenDetail={vi.fn()} />);
+    rerender(<ThreadView artifacts={items} selectedId="S-1" onSelect={onSelect} onOpenDetail={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Back/ })); // "Keep editing": no move
+    fireEvent.pointerDown(screen.getByRole('article', { name: 'Thread for S-1' })); // the user carries on
+    rerender(<ThreadView artifacts={items} selectedId="S-2" onSelect={onSelect} onOpenDetail={vi.fn()} />); // a link to S-2
+    expect(screen.getByRole('button', { name: /Back/ })).toBeInTheDocument();
+  });
+
+  it('keeps an undo whose card is missing for now (reload in progress)', () => {
+    const onUpdate = vi.fn();
+    const { rerender } = render(<ThreadView artifacts={items} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} onUpdate={onUpdate} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'done' } });
+    const reloading = items.filter(a => a.id !== 'S-2');
+    rerender(<ThreadView artifacts={reloading} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} onUpdate={onUpdate} />);
+    rerender(<ThreadView artifacts={items.map(a => (a.id === 'S-2' ? { ...a, status: 'done' as const } : a))} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} onUpdate={onUpdate} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo status of S-2' }));
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { status: 'in-progress' });
+  });
+
   it('keeps the way back when a move is refused', () => {
     const onSelect = vi.fn();
     const { rerender } = render(<ThreadView artifacts={items} selectedId="S-2" onSelect={onSelect} onOpenDetail={vi.fn()} />);
