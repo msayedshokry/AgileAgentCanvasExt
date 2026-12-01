@@ -296,7 +296,7 @@ function runValidate(state: BmadArtifacts, args: ParsedArgs, io: CliIo, ctx: Com
 function unreadableFiles(ctx: CommandContext): Array<{ file: string; message: string }> {
   return readArtifactFiles(ctx.folder).flatMap(f => {
     if (isBoardStateFile(f.path)) return [];
-    try { JSON.parse(f.text.replace(/^﻿/, '')); return []; }
+    try { JSON.parse(f.text.replace(/^\uFEFF/, '')); return []; }
     catch (err) { return [{ file: path.relative(ctx.cwd, f.path).replace(/\\/g, '/'), message: err instanceof Error ? err.message : String(err) }]; }
   });
 }
