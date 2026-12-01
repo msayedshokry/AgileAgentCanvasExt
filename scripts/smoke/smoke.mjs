@@ -3,7 +3,8 @@
 // with this checkout as the extension and a fresh copy of the sample project,
 // in its own profile, so your VS Code is not touched. Needs `npm run bundle`
 // first. Exit code 1 when a step fails. Usage: node scripts/smoke/smoke.mjs
-import { spawnSync } from 'child_process';
+import { spawn } from 'child_process';
+import { startFakeJira } from './fake-jira.mjs';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -26,12 +27,29 @@ fs.writeFileSync(path.join(root, 'user', 'User', 'settings.json'), JSON.stringif
 }, null, 2));
 const outFile = path.join(root, 'result.json');
 
+// --jira: a fake Jira on localhost for the Jira commands (never a real site).
+const jira = process.argv.includes('--jira') ? await startFakeJira() : undefined;
 const code = process.platform === 'win32' ? 'code.cmd' : 'code';
-const res = spawnSync(code, [
-  ws, '--wait', '--new-window', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes',
-  `--user-data-dir=${path.join(root, 'user')}`, `--extensions-dir=${path.join(root, 'ext')}`,
-  `--extensionDevelopmentPath=${repo}`, `--extensionTestsPath=${path.join(repo, 'scripts', 'smoke', 'run-smoke.js')}`,
-], { env: { ...process.env, AAC_SMOKE_OUT: outFile, AAC_SMOKE_MODE: empty ? 'empty' : perfSrc ? 'perf' : 'sample' }, stdio: 'inherit', shell: process.platform === 'win32', timeout: 300_000 });
+// Not spawnSync: the fake Jira answers from this process while VS Code runs.
+const res = await new Promise(resolve => {
+  const child = spawn(code, [
+    ws, '--wait', '--new-window', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes',
+    `--user-data-dir=${path.join(root, 'user')}`, `--extensions-dir=${path.join(root, 'ext')}`,
+    `--extensionDevelopmentPath=${repo}`, `--extensionTestsPath=${path.join(repo, 'scripts', 'smoke', 'run-smoke.js')}`,
+  ], {
+    env: { ...process.env, AAC_SMOKE_OUT: outFile, AAC_SMOKE_MODE: empty ? 'empty' : perfSrc ? 'perf' : 'sample', ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
+    stdio: 'inherit', shell: process.platform === 'win32',
+  });
+  const timer = setTimeout(() => child.kill(), 600_000);
+  child.on('exit', status => { clearTimeout(timer); resolve({ status }); });
+  child.on('error', error => { clearTimeout(timer); resolve({ status: null, error }); });
+});
+if (jira) {
+  jira.close();
+  console.log(`\nFake Jira received: ${jira.requests.map(r => `${r.method} ${r.url.split('?')[0]}${r.auth ? '' : ' (no auth!)'}`).join(', ')}`);
+  const posted = jira.requests.filter(r => r.method === 'POST');
+  if (posted.length) console.log(`Comment posted: ${JSON.stringify(posted[0].body).slice(0, 300)}`);
+}
 
 if (!fs.existsSync(outFile)) {
   console.error(`No result (VS Code exit ${res.status}${res.error ? `, ${res.error.message}` : ''}). Workspace: ${ws}`);
