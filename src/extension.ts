@@ -900,8 +900,22 @@ export function activate(context: vscode.ExtensionContext) {
         })
     );
 
-    // Auto-install BMAD agents for the detected IDE (silent, only on first activation)
+    // Install the agent framework for the detected IDE only once the workspace has a project
+    // (autoInstallIfNeeded checks): now, or when the first project is created or loaded.
     autoInstallIfNeeded(context.extensionPath);
+    let installTimer: ReturnType<typeof setTimeout> | undefined;
+    const installOnFirstProject = artifactStore.onDidChangeArtifacts(() => {
+        // After the change is saved (a new project's folder appears on its first save).
+        if (installTimer) clearTimeout(installTimer);
+        installTimer = setTimeout(() => {
+            const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+            const outputFolder = vscode.workspace.getConfiguration('agileagentcanvas').get<string>('outputFolder', '.agileagentcanvas-context');
+            if (!root || !fs.existsSync(path.join(root, outputFolder))) return;
+            installOnFirstProject.dispose();
+            void autoInstallIfNeeded(context.extensionPath);
+        }, 2000);
+    });
+    context.subscriptions.push(installOnFirstProject, { dispose: () => { if (installTimer) clearTimeout(installTimer); } });
 
     // Listen for codeburn.path changes and invalidate the detector cache
     context.subscriptions.push(
