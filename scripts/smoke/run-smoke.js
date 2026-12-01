@@ -203,12 +203,23 @@ async function run() {
       if (!hit) throw new Error('S-1.2 status not updated');
       return offered.join(' | ');
     });
-    await step('Jira: Post Results to Jira (asks, then one comment per picked issue)', async () => {
+    await step('Jira: Post Results to Jira (asks, retries the rate-limited comment)', async () => {
+      const errorsBefore = out.errors.length;
       answers.quickPick.push(list => list);
       answers.warning.push('Post');
       await vscode.commands.executeCommand('agileagentcanvas.postResultsToJira');
-      await sleep(2000);
+      await sleep(4000);
+      if (out.errors.length > errorsBefore) throw new Error(out.errors.slice(errorsBefore).join(' | '));
       return out.warnings.slice(-1)[0];
+    });
+    await step('Jira: Fetch Stories for an epic with none (no "Epic Link" error)', async () => {
+      const errorsBefore = out.errors.length;
+      answers.quickPick.push(list => list.find(i => i.label.includes('Fetch Stories')));
+      answers.quickPick.push(list => list.find(i => i.value === 'epic'));
+      answers.inputBox.push('PROJ-9');
+      await vscode.commands.executeCommand('agileagentcanvas.fetchFromJira');
+      await sleep(2000);
+      if (out.errors.length > errorsBefore) throw new Error(out.errors.slice(errorsBefore).join(' | '));
     });
   }
 
