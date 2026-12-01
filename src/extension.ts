@@ -103,9 +103,16 @@ let fileWatcher: vscode.FileSystemWatcher | undefined;
 let folderDeleteCheckTimer: ReturnType<typeof setTimeout> | undefined;
 const openCanvasPanels: vscode.WebviewPanel[] = [];
 /** A card to show in the thread view once a just-opened canvas panel is ready (dropped after a minute). */
-let pendingThreadId: string | undefined;
-let pendingThreadTimer: ReturnType<typeof setTimeout> | undefined;
-const PENDING_THREAD_MS = 60_000;
+let pendingPanelMessages: Record<string, unknown>[] = [];
+let pendingPanelTimer: ReturnType<typeof setTimeout> | undefined;
+const PENDING_PANEL_MS = 60_000;
+
+/** Send `message` to the canvas panel about to open, once its app reports ready (dropped after a minute). */
+function queueForNewPanel(message: Record<string, unknown>): void {
+    pendingPanelMessages = [...pendingPanelMessages.filter(m => m.type !== message.type), message];
+    if (pendingPanelTimer) clearTimeout(pendingPanelTimer);
+    pendingPanelTimer = setTimeout(() => { pendingPanelMessages = []; }, PENDING_PANEL_MS);
+}
 const detailTabs = new Map<string, vscode.WebviewPanel>();
 const sidebarCanvasProvider = { current: undefined as unknown as AgileAgentCanvasViewProvider | undefined };
 
@@ -366,10 +373,8 @@ export function activate(context: vscode.ExtensionContext) {
             if (!id) return;
             if (openCanvasPanels.length === 0) {
                 // Shown when the new panel's React app says it is ready.
-                pendingThreadId = id;
                 // A panel that never reports ready must not show this card in some later panel.
-                if (pendingThreadTimer) clearTimeout(pendingThreadTimer);
-                pendingThreadTimer = setTimeout(() => { pendingThreadId = undefined; }, PENDING_THREAD_MS);
+                queueForNewPanel({ type: 'showThread', id });
                 await openCanvasPanel(context, artifactStore);
                 return;
             }
@@ -597,9 +602,11 @@ export function activate(context: vscode.ExtensionContext) {
                     panel.webview.postMessage({ type: 'openIdeasDrawer', focus: 'capture' });
                 });
             };
-            if (openCanvasPanels.length === 0 && !sidebarCanvasProvider.current) {
+            // The sidebar canvas counts only once its view exists (it may never be shown).
+            if (openCanvasPanels.length === 0 && !sidebarCanvasProvider.current?.isResolved()) {
+                // Sent when the new panel's app is ready, not after a guessed delay.
+                queueForNewPanel({ type: 'openIdeasDrawer', focus: 'capture' });
                 await openCanvasPanel(context, artifactStore);
-                setTimeout(post, 500);
             } else {
                 post();
             }
@@ -1053,10 +1060,8 @@ async function openCanvasPanel(context: vscode.ExtensionContext, store: Artifact
                     // React app is ready, send artifacts
                     logger.debug('Webview ready, sending artifacts...');
                     sendArtifactsToPanel(panel, store);
-                    if (pendingThreadId) {
-                        void panel.webview.postMessage({ type: 'showThread', id: pendingThreadId });
-                        pendingThreadId = undefined;
-                    }
+                    for (const pending of pendingPanelMessages) void panel.webview.postMessage(pending);
+                    pendingPanelMessages = [];
                     // Send elicitation methods (bundled with extension)
                     {
                         const methods = loadElicitationMethods(context.extensionUri);

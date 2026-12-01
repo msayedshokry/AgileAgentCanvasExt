@@ -133,6 +133,15 @@ async function run() {
     if (!hit) throw new Error('manual run not saved in any test-cases.json');
   });
 
+  await step('New Idea opens the canvas when none is open', async () => {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await sleep(1000);
+    await vscode.commands.executeCommand('agileagentcanvas.newIdea');
+    await sleep(3000);
+    const tabs = vscode.window.tabGroups.all.flatMap(g => g.tabs).map(t => t.label);
+    if (!tabs.some(l => /Agile Agent Canvas/.test(l))) throw new Error(`New Idea did nothing (tabs: ${tabs.join(', ') || 'none'})`);
+  });
+
   await step('Show Thread (palette: pick a card)', async () => {
     answers.quickPick.push(list => list.find(i => i.id === 'S-1.2'));
     await vscode.commands.executeCommand('agileagentcanvas.showThread');
