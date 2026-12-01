@@ -44,7 +44,10 @@
     "ai-agents",
     "claude-code",
     "codex",
-    "copilot"
+    "copilot",
+    "traceability",
+    "test-coverage",
+    "jira"
   ],
   "icon": "resources/icons/agileagentcanvas-icon.png",
   "galleryBanner": {
@@ -1384,6 +1387,18 @@
     },
     "menus": {
       "commandPalette": [
+        {
+          "command": "agileagentcanvas.goToStep",
+          "when": "false"
+        },
+        {
+          "command": "agileagentcanvas.selectArtifact",
+          "when": "false"
+        },
+        {
+          "command": "agileagentcanvas.executeWorkflowStep",
+          "when": "false"
+        },
         {
           "command": "agileagentcanvas.nextUp.open",
           "when": "false"
