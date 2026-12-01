@@ -12,21 +12,32 @@ export type OutputUriGetter = () => vscode.Uri | null;
 /** Folders searched first when an id appears in several files. */
 const PREFERRED_FOLDERS = ['solutioning', 'planning', 'testing'];
 
+/** Files read at once: each read is a round trip to VS Code's file service. */
+const READ_CONCURRENCY = 32;
+
 export async function readJsonFiles(root: vscode.Uri): Promise<FileText[]> {
-  const out: FileText[] = [];
+  const files: vscode.Uri[] = [];
   const walk = async (dir: vscode.Uri): Promise<void> => {
     let entries: [string, vscode.FileType][];
     try { entries = await vscode.workspace.fs.readDirectory(dir); } catch { return; }
     for (const [name, type] of entries) {
       const child = vscode.Uri.joinPath(dir, name);
       if (type === vscode.FileType.Directory && !name.startsWith('.') && name !== 'backups') await walk(child);
-      else if (type === vscode.FileType.File && name.endsWith('.json')) {
-        const bytes = await vscode.workspace.fs.readFile(child);
-        out.push({ path: child.fsPath, text: Buffer.from(bytes).toString('utf8') });
-      }
+      else if (type === vscode.FileType.File && name.endsWith('.json')) files.push(child);
     }
   };
   await walk(root);
+  // Read concurrently (one at a time took ~8 ms per file: seconds on every refresh of a large project).
+  const out: FileText[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const uri = files[next++];
+      try { out.push({ path: uri.fsPath, text: Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8') }); }
+      catch { /* gone meanwhile: nothing to place */ }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(READ_CONCURRENCY, files.length) }, worker));
   const rank = (p: string) => {
     const rel = path.relative(root.fsPath, p).split(path.sep)[0];
     const i = PREFERRED_FOLDERS.indexOf(rel);
