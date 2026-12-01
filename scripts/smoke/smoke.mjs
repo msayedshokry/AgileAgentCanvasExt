@@ -13,9 +13,12 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-smoke-run-'));
 const ws = path.join(root, 'taskflow-pro');
 // --empty: a first-time user in an empty folder; default: a copy of the sample project.
+// --perf <folder>: time the everyday commands on a copy of a (large) project's artifacts folder.
 const empty = process.argv.includes('--empty');
+const perfAt = process.argv.indexOf('--perf');
+const perfSrc = perfAt >= 0 ? process.argv[perfAt + 1] : undefined;
 if (empty) fs.mkdirSync(ws, { recursive: true });
-else fs.cpSync(path.join(repo, 'resources', 'sample-project'), path.join(ws, '.agileagentcanvas-context'), { recursive: true });
+else fs.cpSync(perfSrc ?? path.join(repo, 'resources', 'sample-project'), path.join(ws, '.agileagentcanvas-context'), { recursive: true });
 fs.mkdirSync(path.join(root, 'user', 'User'), { recursive: true });
 fs.writeFileSync(path.join(root, 'user', 'User', 'settings.json'), JSON.stringify({
   'security.workspace.trust.enabled': false, 'workbench.startupEditor': 'none', 'update.mode': 'none',
@@ -28,7 +31,7 @@ const res = spawnSync(code, [
   ws, '--wait', '--new-window', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes',
   `--user-data-dir=${path.join(root, 'user')}`, `--extensions-dir=${path.join(root, 'ext')}`,
   `--extensionDevelopmentPath=${repo}`, `--extensionTestsPath=${path.join(repo, 'scripts', 'smoke', 'run-smoke.js')}`,
-], { env: { ...process.env, AAC_SMOKE_OUT: outFile, AAC_SMOKE_MODE: empty ? 'empty' : 'sample' }, stdio: 'inherit', shell: process.platform === 'win32', timeout: 300_000 });
+], { env: { ...process.env, AAC_SMOKE_OUT: outFile, AAC_SMOKE_MODE: empty ? 'empty' : perfSrc ? 'perf' : 'sample' }, stdio: 'inherit', shell: process.platform === 'win32', timeout: 300_000 });
 
 if (!fs.existsSync(outFile)) {
   console.error(`No result (VS Code exit ${res.status}${res.error ? `, ${res.error.message}` : ''}). Workspace: ${ws}`);
