@@ -4,7 +4,7 @@
 
 ### Fixed: Smoother everyday use
 
-Editing a requirement no longer reloads the whole project (the store now knows its own requirements.json save), so validation and exports never see it half-loaded. Imported and manual test results pass the schema check. No toast on every start, no "migrate" nag (the next save migrates), and "Not now" on the graphify prompt is remembered. A palette command that failed with "command not found" is gone, re-clustering graphify without a graph says what to do, and the Thread tab shows a clean empty state without a project. `npm run smoke:vscode` drives the main commands in a real VS Code.
+Editing a requirement no longer reloads the whole project (the store now knows its own requirements.json save), so validation and exports never see it half-loaded. Imported and manual test results pass the schema check. No toast on every start, no "migrate" nag (the next save migrates), and "Not now" on the graphify prompt is remembered. A palette command that failed with "command not found" is gone, re-clustering graphify without a graph says what to do, the Thread tab shows a clean empty state without a project, New Project is saved at once (it was lost on reload), an empty folder is not offered graphify, and the graphify hook says when the folder is not a git repository. `npm run smoke:vscode` drives the main commands in a real VS Code.
 
 ### Feature: Traces you can act on
 

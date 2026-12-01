@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { registerAgentChanges } from './chat/agent-changes';
 import * as path from 'path';
+import * as fs from 'fs';
 import { AgileAgentCanvasChatParticipant } from './chat/chat-participant';
 import { ArtifactsTreeProvider } from './views/artifacts-tree-provider';
 import { WizardStepsProvider } from './views/wizard-steps-provider';
@@ -937,7 +938,10 @@ export function activate(context: vscode.ExtensionContext) {
             const status = detectGraphify(root);
             // "Not now" is remembered for this workspace: asking at every start is noise.
             const DECLINED_KEY = 'graphify.bootstrapDeclined';
-            if (status.recommendation === 'bootstrap' && !context.workspaceState.get<boolean>(DECLINED_KEY)) {
+            // Only where there are artifacts, as the prompt says (not in an empty folder).
+            const outputFolder = vscode.workspace.getConfiguration('agileagentcanvas').get<string>('outputFolder', '.agileagentcanvas-context');
+            const hasArtifacts = (() => { try { return fs.readdirSync(path.join(root, outputFolder)).some((f: string) => f.endsWith('.json') || !f.includes('.')); } catch { return false; } })();
+            if (hasArtifacts && status.recommendation === 'bootstrap' && !context.workspaceState.get<boolean>(DECLINED_KEY)) {
                 // Fire-and-forget toast — user can dismiss
                 vscode.window.showInformationMessage(
                     'Agile Agent Canvas: This workspace has BMAD artifacts but no graphify knowledge graph. ' +
