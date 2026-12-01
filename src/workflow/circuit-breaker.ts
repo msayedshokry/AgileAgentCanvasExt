@@ -18,6 +18,9 @@ export interface CircuitBreakerConfig {
   cooldownMs: number;
 }
 
+/** A half-open trial that never reported back stops holding the others after this long. */
+const PROBE_MAX_MS = 30 * 60 * 1000;
+
 export interface CircuitStatus {
   workflowId: string;
   state: CircuitState;
@@ -25,6 +28,10 @@ export interface CircuitStatus {
   lastFailureAt?: number;
   lastFailureReason?: string;
   openedAt?: number;
+  /** Half-open: the card whose trial run is under way; other cards wait for its result. */
+  probing?: string;
+  /** When that trial started: one that never reported back (stopped) frees the slot after PROBE_MAX_MS. */
+  probingAt?: number;
 }
 
 // ── Breaker ──────────────────────────────────────────────────────────────────
@@ -58,6 +65,7 @@ export class CircuitBreaker extends EventEmitter {
     }
 
     status.failureCount++;
+    status.probing = undefined;
     status.lastFailureAt = Date.now();
     status.lastFailureReason = reason;
 
@@ -92,11 +100,12 @@ export class CircuitBreaker extends EventEmitter {
     status.state = 'closed';
     status.failureCount = 0;
     status.openedAt = undefined;
+    status.probing = undefined;
     return status;
   }
 
   /** Check if a workflow is allowed to run. False when circuit is open. */
-  canRun(workflowId: string): boolean {
+  canRun(workflowId: string, card = 'any'): boolean {
     const status = this.states.get(workflowId);
     if (!status) return true;
 
@@ -107,6 +116,14 @@ export class CircuitBreaker extends EventEmitter {
       logger.info('Circuit moved to half-open (lazy)', { workflowId });
     }
 
+    if (status.state === 'half-open') {
+      // One trial at a time: several cards starting together would each run against a still-broken CLI.
+      const stale = status.probingAt !== undefined && Date.now() - status.probingAt > PROBE_MAX_MS;
+      if (status.probing && status.probing !== card && !stale) return false;
+      if (status.probing !== card) status.probingAt = Date.now();
+      status.probing = card;
+      return true;
+    }
     return status.state !== 'open';
   }
 
@@ -118,6 +135,7 @@ export class CircuitBreaker extends EventEmitter {
     status.state = 'closed';
     status.failureCount = 0;
     status.openedAt = undefined;
+    status.probing = undefined;
     if (wasOpen) this.emit('closed', status);
     logger.info('Circuit manually reset', { workflowId });
   }

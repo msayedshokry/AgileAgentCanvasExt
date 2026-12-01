@@ -28,6 +28,7 @@ import { getCardPullRequest, prFixRequests } from '../workflow/harness/pull-requ
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 import { dismissNeedsYou, needsYouList } from './needs-you';
+import { postToBoardHosts } from './board-hosts';
 import { boardNextUp } from '../validation/next-up-view';
 import { dodItemsForBoard } from '../validation/dod';
 import { readAgentNotes } from '../workflow/harness/agent-brief';
@@ -125,15 +126,28 @@ async function saveDefaults(): Promise<void> {
   void vscode.window.showInformationMessage('Saved as your defaults: where cards run, what approving does, and the agent. Permissions stay per project.');
 }
 
-async function buildAgentStatus(): Promise<AgentStatusMessage> {
-  clearHarnessPathCache();
-  const [harnesses, resolution, git] = await Promise.all([
-    probeReadiness({
+/** Each CLI check spawns processes (version, sign-in): reuse the last answer briefly, except on Refresh. */
+const PROBE_CACHE_MS = 30_000;
+let probeCache: { at: number; value: Promise<HarnessReadiness[]> } | undefined;
+
+function probeHarnesses(fresh: boolean): Promise<HarnessReadiness[]> {
+  if (fresh || !probeCache || Date.now() - probeCache.at > PROBE_CACHE_MS) {
+    clearHarnessPathCache();
+    const value = probeReadiness({
       isOnPath: (b) => isOnPathCached(b),
       run: runProbe,
       env: process.env,
       aiderConfigHasApiBase: () => aiderConfigHasApiBase(),
-    }),
+    });
+    probeCache = { at: Date.now(), value };
+    value.catch(() => { probeCache = undefined; });
+  }
+  return probeCache.value;
+}
+
+async function buildAgentStatus(fresh = false): Promise<AgentStatusMessage> {
+  const [harnesses, resolution, git] = await Promise.all([
+    probeHarnesses(fresh),
     resolveBoardHarness(),
     gitFacts(),
   ]);
@@ -153,9 +167,9 @@ async function buildAgentStatus(): Promise<AgentStatusMessage> {
   };
 }
 
-async function postStatus(post: Post): Promise<void> {
+async function postStatus(post: Post, fresh = false): Promise<void> {
   try {
-    post({ ...(await buildAgentStatus()) });
+    post({ ...(await buildAgentStatus(fresh)) });
   } catch (err) {
     logger.warn(`Agent status failed: ${errMsg(err)}`);
   }
@@ -171,11 +185,22 @@ export async function startSignIn(id: HarnessId): Promise<void> {
     return;
   }
   const binary = adapter.binaries.find((b) => isOnPathCached(b)) ?? adapter.binaries[0];
-  const terminal = vscode.window.createTerminal({ name: `Sign in: ${adapter.label}` });
+  const name = `Sign in: ${adapter.label}`;
+  // One sign-in terminal per agent: clicking again shows it instead of opening another.
+  const open = vscode.window.terminals.find((t) => t.name === name);
+  if (open) { open.show(); return; }
+  const terminal = vscode.window.createTerminal({ name });
   terminal.show();
-  await terminal.processId;
+  // Bounded: some shells never report a process id.
+  await Promise.race([terminal.processId, new Promise((r) => setTimeout(r, 3000))]);
   terminal.sendText(buildCommandLine({ args: [binary, ...spec.login] }, detectShellKind(vscode.env.shell, process.platform)), true);
-  void vscode.window.showInformationMessage(`${spec.loginHint} Press Refresh on the board when you're done.`);
+  // When you close it, check the sign-in again (no Refresh needed).
+  const closed = vscode.window.onDidCloseTerminal((t) => {
+    if (t !== terminal) return;
+    closed.dispose();
+    void buildAgentStatus(true).then((status) => postToBoardHosts(status), (err) => logger.warn(`Agent status failed: ${errMsg(err)}`));
+  });
+  void vscode.window.showInformationMessage(`${spec.loginHint} Close the terminal when you're done; the board checks again.`);
 }
 
 async function pickAgent(): Promise<void> {
@@ -448,7 +473,8 @@ export async function handleAgentUxMessage(
   try {
     switch (message.type) {
       case 'harness:getStatus':
-        await postStatus(post);
+        // Refresh asks for a fresh check; opening the board may use the last one.
+        await postStatus(post, message.fresh === true);
         break;
       case 'harness:select': {
         const value = String(message.id ?? 'auto');

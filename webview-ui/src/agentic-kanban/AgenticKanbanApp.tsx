@@ -259,6 +259,10 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
         }
         break;
       }
+      case 'kanban:systemNotice': {
+        if (typeof message.message === 'string') setToast({ message: message.message, type: 'info' });
+        break;
+      }
       case 'goalSubmitError': {
         setToast({ message: `Goal submit failed: ${message.error ?? 'unknown'}`, type: 'error' });
         break;

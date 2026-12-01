@@ -321,7 +321,7 @@ export class KanbanOrchestrator {
       // ── Pre-flight guardrails ──────────────────────────────────────────
       // Check circuit breaker before starting — don't waste cycles on a
       // workflow type that's repeatedly failing.
-      if (!circuitBreaker.canRun(DEV_WORKFLOW)) {
+      if (!circuitBreaker.canRun(DEV_WORKFLOW, id)) {
         return await this.stop(id, `Circuit breaker open for ${DEV_WORKFLOW} — manual reset required`);
       }
 
@@ -358,7 +358,7 @@ export class KanbanOrchestrator {
         logger.info(`[Orchestrator] ${id} iteration ${iter}/${maxIter}`);
 
         // ── Guard: re-check circuit before each dev attempt ───────────
-        if (!circuitBreaker.canRun(DEV_WORKFLOW)) {
+        if (!circuitBreaker.canRun(DEV_WORKFLOW, id)) {
           return await this.stop(id, `Circuit breaker opened during run for ${DEV_WORKFLOW}`);
         }
         if (!budgetEnforcer.canStart(id)) {
@@ -396,7 +396,7 @@ export class KanbanOrchestrator {
         if (!keepsYourWork) await autonomousGit.maybeCommit(id, DEV_WORKFLOW, cwd);
 
         // ── Guard: re-check circuit before review ────────────────────
-        if (!circuitBreaker.canRun(REVIEW_WORKFLOW)) {
+        if (!circuitBreaker.canRun(REVIEW_WORKFLOW, id)) {
           return await this.stop(id, `Circuit breaker open for ${REVIEW_WORKFLOW}`);
         }
         if (!budgetEnforcer.canStart(id)) {
@@ -505,7 +505,7 @@ export class KanbanOrchestrator {
 
     // ── Early exit: if circuit is open or budget exceeded, don't enter the
     //    retry loop at all. These conditions won't resolve during backoff.
-    if (!circuitBreaker.canRun(workflowId)) {
+    if (!circuitBreaker.canRun(workflowId, id)) {
       return { verdict: 'BLOCKED', summary: `Circuit breaker open for ${workflowId}` };
     }
     if (!budgetEnforcer.canStart(id)) {
@@ -551,7 +551,7 @@ export class KanbanOrchestrator {
     const retryResult = await autoRetryEngine.run(id, async () => {
       // Re-check circuit + budget inside each retry attempt, since
       // backoff delays can be long enough for state to change.
-      if (!circuitBreaker.canRun(workflowId)) {
+      if (!circuitBreaker.canRun(workflowId, id)) {
         throw new Error(`Circuit breaker open for ${workflowId}`);
       }
       if (!budgetEnforcer.canStart(id)) {

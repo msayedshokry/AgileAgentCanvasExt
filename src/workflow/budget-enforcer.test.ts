@@ -29,4 +29,16 @@ describe('BudgetEnforcer', () => {
     expect(be.getConfig().budgetPerStory).toBe(0);
     expect(be.getConfig().budgetDaily).toBe(0);
   });
+
+  it('lifts a budget pause once the cap is raised above what was spent', () => {
+    const be = new BudgetEnforcer();
+    const resumed = vi.fn();
+    be.setOnUnpaused(resumed);
+    be.setConfig({ budgetDaily: 1 });   // $1.50 spent today: over the cap
+    expect(be.canStart('S-1')).toBe(false);
+    expect(be.isPaused()).toBe(true);
+    be.setConfig({ budgetDaily: 10 });  // raised
+    expect(be.isPaused()).toBe(false);
+    expect(resumed).toHaveBeenCalled();
+  });
 });

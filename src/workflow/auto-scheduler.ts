@@ -360,7 +360,7 @@ export class AutoScheduler extends EventEmitter {
     // ── Pre-flight guardrails ────────────────────────────────────────────
     // Circuit breaker: skip stories whose workflow type is currently open.
     const devWf = 'aac-kanban-dev-executor';
-    if (!circuitBreaker.canRun(devWf)) {
+    if (!circuitBreaker.canRun(devWf, next.id)) {
       logger.debug('Scheduler: circuit open — skipping tick', { wf: devWf });
       this.inProgressIds.delete(next.id);
       return;

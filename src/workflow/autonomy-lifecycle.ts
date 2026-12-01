@@ -167,6 +167,9 @@ export class AutonomyLifecycle extends EventEmitter {
     this.broadcast({ type: 'budgetStatus', ...budgetEnforcer.getStatus() });
     budgetEnforcer.setOnPaused(() => autoScheduler.pause());
     budgetEnforcer.setOnUnpaused(() => autoScheduler.resume());
+    // A budget pause lifts by itself at the day's rollover (or after the cap is raised elsewhere).
+    const budgetRecheck = setInterval(() => { if (budgetEnforcer.isPaused()) budgetEnforcer.recheck(); }, 60_000);
+    budgetRecheck.unref?.();
 
     // 6) Circuit breaker — broadcast on state transitions. Also push the
     //    current status of ALL circuits on startup so the webview knows about
@@ -208,7 +211,7 @@ export class AutonomyLifecycle extends EventEmitter {
 
       // Guard: circuit breaker must allow this workflow type
       const devWf = 'aac-kanban-dev-executor';
-      if (!circuitBreaker.canRun(devWf)) {
+      if (!circuitBreaker.canRun(devWf, storyId)) {
         logger.warn(`[Autonomy] Circuit open for ${devWf} — skipping ${storyId}`);
         return false;
       }

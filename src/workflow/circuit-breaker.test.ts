@@ -26,4 +26,15 @@ describe('CircuitBreaker', () => {
     expect(cb.canRun('wf-2')).toBe(true);
     expect(cb.getStatus('wf-2')?.state).toBe('closed');
   });
+
+  it('lets one trial run through while half-open; the others wait for its result', () => {
+    const cb = new CircuitBreaker();
+    cb.setConfig({ threshold: 1, cooldownMs: 0 });
+    cb.recordFailure('wf-3');
+    expect(cb.canRun('wf-3', 'S-1')).toBe(true);  // cooldown over: S-1's trial
+    expect(cb.canRun('wf-3', 'S-1')).toBe(true);  // S-1 checks again during its own run
+    expect(cb.canRun('wf-3', 'S-2')).toBe(false); // another card waits
+    cb.recordSuccess('wf-3');
+    expect(cb.canRun('wf-3', 'S-2')).toBe(true);
+  });
 });

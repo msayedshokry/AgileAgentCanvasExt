@@ -144,7 +144,7 @@ export function AgentStatusBar({ compact = false }: { compact?: boolean } = {}) 
           </button>
           <button
             className="agent-status-link"
-            onClick={() => send({ type: 'harness:getStatus' })}
+            onClick={() => send({ type: 'harness:getStatus', fresh: true })}
             disabled={busy}
             title="Re-check installed agents and sign-in state"
           >

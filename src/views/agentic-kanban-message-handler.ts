@@ -16,6 +16,7 @@ import { goalDecomposer } from '../workflow/goal-decomposer';
 import { visualPlanService } from '../workflow/visual-plan-service';
 import { budgetEnforcer } from '../workflow/budget-enforcer';
 import { circuitBreaker } from '../workflow/circuit-breaker';
+import { autoScheduler } from '../workflow/auto-scheduler';
 
 import { kanbanOrchestrator } from '../workflow/kanban-orchestrator';
 import { handleAgentUxMessage } from './agent-ux-messages';
@@ -575,6 +576,21 @@ export async function handleAgenticKanbanMessage(
       if (webview) {
         webview.postMessage({ type: 'budgetStatus', ...budgetEnforcer.getStatus(message.artifactId) });
       }
+      return true;
+    }
+
+    case 'kanban:resetCircuit': {
+      // You fixed the cause (signed in, reinstalled): runs may start again now.
+      circuitBreaker.resetAll();
+      if (autoScheduler.getState() === 'paused' && autoScheduler.getPauseReason() === 'circuit') autoScheduler.resume();
+      webview?.postMessage({ type: 'kanban:systemNotice', message: 'Circuit breaker reset. Runs can start again.' });
+      return true;
+    }
+
+    case 'kanban:budgetRecheck': {
+      const stillPaused = budgetEnforcer.recheck();
+      webview?.postMessage({ type: 'budgetStatus', ...budgetEnforcer.getStatus() });
+      webview?.postMessage({ type: 'kanban:systemNotice', message: stillPaused ? "Still over today's budget cap. Raise it in Settings (Budget) or wait for tomorrow." : 'Under the budget cap again. Runs can start.' });
       return true;
     }
 

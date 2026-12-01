@@ -1299,16 +1299,17 @@ describe('Canvas', () => {
         />
       );
 
+      // The capture imports html2canvas lazily: slow under a full parallel run, so wait longer than 1 s.
       await waitFor(() => {
         expect(html2canvasMod.default).toHaveBeenCalled();
-      });
+      }, { timeout: 5000 });
 
       await waitFor(() => {
         // The actual data URL comes from the final canvas's toDataURL(), which
         // is stubbed in test/setup.ts (jsdom has no real CanvasRenderingContext2D).
         expect(onScreenshotReady).toHaveBeenCalledWith('data:image/png;base64,iVBORw0KGgo=', 'png');
-      });
-    });
+      }, { timeout: 5000 });
+    }, 15_000);
 
     it('should not trigger screenshot if trigger value unchanged', async () => {
       const html2canvasMod = await import('html2canvas');

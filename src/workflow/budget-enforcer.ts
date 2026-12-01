@@ -58,6 +58,18 @@ export class BudgetEnforcer {
   setConfig(config: Partial<BudgetConfig>): void {
     if (config.budgetPerStory !== undefined) this.config.budgetPerStory = Math.max(0, config.budgetPerStory);
     if (config.budgetDaily !== undefined) this.config.budgetDaily = Math.max(0, config.budgetDaily);
+    // A raised cap may already allow work again.
+    this.recheck();
+  }
+
+  /**
+   * Lift a budget pause once the day's spend is under the cap again (a raised
+   * cap, a new day). A story over its own cap stays blocked by canStart.
+   * Returns whether the board is still paused.
+   */
+  recheck(): boolean {
+    if (this.paused && !this.getStatus().daily.exceeded) this.unpause();
+    return this.paused;
   }
 
   getConfig(): BudgetConfig {

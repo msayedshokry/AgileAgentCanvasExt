@@ -177,6 +177,16 @@ export function InboxView({ entries, systemItems = [], approval, onRespondApprov
                   <span className="inbox-entry-title">{item.title}</span>
                 </div>
                 {item.detail && <p className="inbox-reason">{item.detail}</p>}
+                {item.type === 'circuit' && (
+                  <div className="inbox-entry-actions">
+                    <button type="button" className="inbox-btn inbox-btn--primary" onClick={() => vscode.postMessage({ type: 'kanban:resetCircuit' })}>Reset and retry</button>
+                  </div>
+                )}
+                {item.type === 'budget' && (
+                  <div className="inbox-entry-actions">
+                    <button type="button" className="inbox-btn" onClick={() => vscode.postMessage({ type: 'kanban:budgetRecheck' })}>Check budget again</button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
