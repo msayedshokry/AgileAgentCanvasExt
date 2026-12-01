@@ -16,14 +16,21 @@ describe('importResults', () => {
     const updates: Array<[string, string, unknown]> = [];
     const store = {
       getState: () => ({ testCases: [{ id: 'TC-1', title: 'a' }, { id: 'TC-2', title: 'b' }, { id: 'TC-3', title: 'c' }] }),
-      updateArtifact: async (type: string, id: string, changes: unknown) => { updates.push([type, id, changes]); },
+      // One batch, saved once (not one save per test case).
+      updateArtifactRecords: async (batch: Array<{ type: string; id: string; changes: unknown }>) => {
+        batches++;
+        for (const u of batch) updates.push([u.type, u.id, u.changes]);
+        return batch.length;
+      },
     } as unknown as ArtifactStore;
+    let batches = 0;
     const summary = await importResults(store, [{ fsPath: '/r/a.xml' } as never], () => new Date('2026-11-30T10:00:00Z'));
     expect(summary).toEqual({ results: 3, updated: 2, passed: 1, failed: 1, unmatched: 1 });
     expect(updates).toEqual([
       ['test-case', 'TC-1', { status: 'passed', metadata: { lastRunAt: '2026-11-30T10:00:00.000Z', runHistory: [{ status: 'passed', at: '2026-11-30T10:00:00.000Z' }] } }],
       ['test-case', 'TC-2', { status: 'failed', metadata: { lastRunAt: '2026-11-30T10:00:00.000Z', runHistory: [{ status: 'failed', at: '2026-11-30T10:00:00.000Z' }] } }],
     ]);
+    expect(batches).toBe(1);
     expect(describeImport(summary)).toBe('2 test cases updated (1 passed, 1 failed) from 3 test results; 1 named no test case.');
   });
 

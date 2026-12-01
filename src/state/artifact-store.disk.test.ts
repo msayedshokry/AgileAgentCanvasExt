@@ -124,6 +124,22 @@ describe('ArtifactStore saving a loaded project', { timeout: 30_000 }, () => {
     expect(reloaded.getState().epics!.map(e => `${e.id}:${e.stories.length}`)).toEqual(before);
   });
 
+  it('applies many record updates as one change, saved once, and they survive a reload', async () => {
+    const [a, b] = store.getState().testCases!;
+    const sync = vi.spyOn(store, 'syncToFiles');
+    const applied = await store.updateArtifactRecords([
+      { type: 'test-case', id: a.id, changes: { status: 'passed', metadata: { lastRunAt: 't1' } } as never },
+      { type: 'test-case', id: b.id, changes: { status: 'failed', metadata: { lastRunAt: 't2' } } as never },
+    ]);
+    expect(applied).toBe(2);
+    expect(sync).toHaveBeenCalledTimes(1);
+    const reloaded = new ArtifactStore(fakeContext());
+    await reloaded.loadFromFolder(vscode.Uri.file(dir));
+    const byId = new Map(reloaded.getState().testCases!.map(t => [t.id, t]));
+    expect(byId.get(a.id)).toMatchObject({ status: 'passed', lastRunAt: 't1' });
+    expect(byId.get(b.id)).toMatchObject({ status: 'failed', lastRunAt: 't2' });
+  });
+
   it('tells the user when an artifact file is not valid JSON (instead of silently leaving it out)', async () => {
     fs.writeFileSync(path.join(dir, 'planning', 'broken.json'), '{ "content": { "epics": [ ');
     const warn = vi.fn(async () => undefined);

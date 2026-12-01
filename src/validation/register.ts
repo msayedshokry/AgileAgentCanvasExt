@@ -251,11 +251,11 @@ function recordDoneStoryHashes(store: ArtifactStore): vscode.Disposable {
     if (running) return;
     running = true;
     try {
-      for (const b of storyBaselines(buildProjectIndex(store.getState()), s => DONE_STATUSES.has(s))) {
-        // Deleted or renamed meanwhile: the store would create a new story rather than skip it.
-        if (store.findArtifactById(b.storyId)?.type !== 'story') continue;
-        await store.updateArtifact('story', b.storyId, { verifiedAgainst: b.verifiedAgainst } as ArtifactChanges);
-      }
+      // One batch (one save), and only stories that still exist: the store would create a new one otherwise.
+      const updates = storyBaselines(buildProjectIndex(store.getState()), s => DONE_STATUSES.has(s))
+        .filter(b => store.findArtifactById(b.storyId)?.type === 'story')
+        .map(b => ({ type: 'story', id: b.storyId, changes: { verifiedAgainst: b.verifiedAgainst } as ArtifactChanges }));
+      await store.updateArtifactRecords(updates);
     } catch (err) {
       logger.warn(`[validation] Could not record what done stories were checked against: ${errMsg(err)}`);
     } finally {
