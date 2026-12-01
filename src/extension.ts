@@ -127,6 +127,15 @@ export function getWorkspaceResolver(): WorkspaceResolver {
 }
 
 export function activate(context: vscode.ExtensionContext) {
+    /** Open the canvas for queued messages; if it fails to open, drop them so a later canvas doesn't receive them. */
+    const openQueuedPanel = async () => {
+        try {
+            await openCanvasPanel(context, artifactStore);
+        } catch (err) {
+            pendingPanelMessages = [];
+            throw err;
+        }
+    };
     setLoggerOutputSink((line) => acOutput.appendLine(line));
     logger.info('Agile Agent Canvas is now active!');
     acOutput.show(); // Show the output panel
@@ -362,7 +371,7 @@ export function activate(context: vscode.ExtensionContext) {
                 // Shown when the new panel's React app says it is ready.
                 // A panel that never reports ready must not show this card in some later panel.
                 queueForNewPanel({ type: 'showThread', id });
-                await openCanvasPanel(context, artifactStore);
+                await openQueuedPanel();
                 return;
             }
             openCanvasPanels[0].reveal();
@@ -590,7 +599,7 @@ export function activate(context: vscode.ExtensionContext) {
             if (openCanvasPanels.length === 0) {
                 // Sent when the new panel's app is ready, not after a guessed delay.
                 queueForNewPanel({ type: 'openIdeasDrawer', focus: 'capture' });
-                await openCanvasPanel(context, artifactStore);
+                await openQueuedPanel();
             } else {
                 post();
             }

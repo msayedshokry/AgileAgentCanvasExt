@@ -424,10 +424,10 @@ describe('ThreadView — review fixes', () => {
     const moved = items.map(a => (a.id === 'S-2' ? { ...a, status: 'in-review' as const } : a));
     rerender(<ThreadView artifacts={moved} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} onUpdate={onUpdate} />);
     fireEvent.click(screen.getByRole('button', { name: 'Undo status of S-2' }));
-    expect(screen.getByRole('status')).toHaveTextContent("Can't undo status of S-2: it changed since.");
+    expect(screen.getByRole('status')).toHaveTextContent("Can't undo status of S-2: it changed since, so it was removed from undo.");
     expect(onUpdate).toHaveBeenCalledTimes(1);
-    // Refused, not discarded: the entry is still offered.
-    expect(screen.getByRole('button', { name: 'Undo status of S-2' })).toBeInTheDocument();
+    // A stale entry can never succeed, so it no longer blocks older ones.
+    expect(screen.queryByRole('button', { name: 'Undo status of S-2' })).toBeNull();
   });
 
   it('undoes with Ctrl+Z while a checkbox has focus', () => {
@@ -448,6 +448,16 @@ describe('ThreadView — review fixes', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /T-1/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /T-1/ }));
     expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: { tasks: [{ id: 'T-1', description: 'Wire drag', status: 'in-progress' }] } });
+  });
+
+  it('pops the way back when a deferred Back completes later (after Discard)', () => {
+    const onSelect = vi.fn();
+    const { rerender } = render(<ThreadView artifacts={items} selectedId="S-2" onSelect={onSelect} onOpenDetail={vi.fn()} />);
+    rerender(<ThreadView artifacts={items} selectedId="S-1" onSelect={onSelect} onOpenDetail={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+    // The move waits on the card page; the user discards, and the selection arrives later.
+    rerender(<ThreadView artifacts={items} selectedId="S-2" onSelect={onSelect} onOpenDetail={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Back/ })).toBeNull();
   });
 
   it('keeps the way back when a move is refused', () => {

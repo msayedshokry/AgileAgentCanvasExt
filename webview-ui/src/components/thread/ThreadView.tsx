@@ -73,9 +73,9 @@ function useHistory(selectedId: string | null, onSelect: (id: string | null) => 
     if (stack.length === 0) return;
     const to = stack[stack.length - 1];
     backTo.current = to;
+    // A move that is refused or deferred (unsaved card page) leaves backTo set: it pops
+    // when the selection reaches `to` (now, or after Discard) and is cleared by any other move.
     onSelect(to);
-    // Refused (unsaved card page): forget the target, so reaching that card later by a link records history.
-    setTimeout(() => { if (previous.current !== to) backTo.current = undefined; }, 0);
   };
   return { canGoBack: stack.length > 0, back };
 }
@@ -116,12 +116,12 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
     if (!lastUndo) return;
     // The edit's own card: the open card, or another one it changed (a requirement's links live on stories).
     const target = artifacts.find(a => a.id === (lastUndo.targetId ?? lastUndo.cardId));
+    setUndos(u => u.filter(x => x !== lastUndo));
     if (lastUndo.after && (!target || !stillAsEdited(target, lastUndo.after))) {
-      // Refused, not discarded: the entry stays, so one refusal never empties the stack.
-      setUndoNotice(`Can't undo ${lastUndo.label}: it changed since.`);
+      // A stale entry can never succeed: drop it (and say so), so the next undo reaches older edits.
+      setUndoNotice(`Can't undo ${lastUndo.label}: it changed since, so it was removed from undo.`);
       return;
     }
-    setUndos(u => u.filter(x => x !== lastUndo));
     setUndoNotice(null);
     lastUndo.undo();
   };
