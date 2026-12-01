@@ -329,6 +329,28 @@ async function run() {
       if (fs.existsSync(agentFile)) throw new Error('src/smoke-agent.txt is still there');
       if (fs.existsSync(path.join(ws, 'src'))) throw new Error('the empty src/ folder the agent made is still there');
     });
+    // ── An agent that works on its own (agent editor → autopilot), started by a board event ──
+    await step('Agent on its own: set up from the agent editor, it runs when a card moves', async () => {
+      const saved = await board({ type: 'kanban:saveAgent', agent: {
+        name: 'Scribe', harness: 'claude', model: '', role: 'Keeps the activity log', instructions: 'Be terse.', lead: false, skills: [], maxConcurrent: 1,
+        job: { enabled: true, events: ['card.moved'], schedule: '', task: 'Log the event.' },
+      } });
+      const err = saved.find(m => m && m.type === 'kanban:agentError');
+      if (err) throw new Error('not saved: ' + err.error);
+      const team = (await board({ type: 'kanban:enableAutopilots' })).find(m => m && m.type === 'kanban:agentTeam');
+      if (!team || !team.autopilotsEnabled || !team.jobs || !team.jobs.scribe) throw new Error('job or switch not reported: ' + JSON.stringify(team && { jobs: team.jobs, on: team.autopilotsEnabled }));
+      const pilots = JSON.parse(fs.readFileSync(path.join(ctx, 'autopilots.json'), 'utf8')).autopilots;
+      if (!pilots.some(a => a.id === 'agent-scribe' && a.agent === 'scribe')) throw new Error('no agent-scribe autopilot');
+      if (fs.existsSync(agentFile)) fs.rmSync(agentFile);
+      // A card changes column: the card.moved event starts Scribe.
+      const f = cardFile('S-2.2');
+      const d = JSON.parse(fs.readFileSync(f, 'utf8'));
+      (d.content && d.content.status !== undefined ? d.content : d).status = 'ready-for-dev';
+      fs.writeFileSync(f, JSON.stringify(d, null, 2));
+      for (let i = 0; i < 90 && !fs.existsSync(agentFile); i++) await sleep(1000);
+      if (!fs.existsSync(agentFile)) throw new Error('Scribe never ran after the card moved (90 s)');
+      return 'Scribe ran on card.moved';
+    });
   } else {
     out.steps.push({ name: 'Board steps', ok: false, error: 'the extension did not return smokeBoardMessage' });
   }

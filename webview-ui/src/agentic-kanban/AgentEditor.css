@@ -184,3 +184,19 @@
 .agent-library-row { display: flex; align-items: center; gap: 10px; }
 .agent-library-row .agent-editor-who { flex: 1 1 auto; min-width: 0; }
 .agent-editor-save-lib { white-space: nowrap; }
+
+/* ── Works on its own (AgentOwnJob.tsx) ── */
+.agent-job { border: 0; margin: 0; padding: var(--space-2) 0 0; border-top: 1px solid var(--rule); display: grid; gap: var(--space-2); min-width: 0; }
+.agent-job-switch { margin-left: 0; }
+.agent-job-body { display: grid; gap: var(--space-2); }
+.agent-job-row { display: grid; grid-template-columns: 64px 1fr; gap: var(--space-2); align-items: start; font-size: var(--text-small); }
+.agent-job-label { color: var(--ink-2); padding-top: 2px; }
+.agent-job-events { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px var(--space-3); }
+.agent-job-event { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--ink-2); line-height: 1.35; cursor: pointer; }
+.agent-job-event input { margin-top: 2px; }
+.agent-job-event--all { grid-column: 1 / -1; color: var(--ink); font-weight: 600; }
+.agent-job-schedule { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.agent-job-schedule select, .agent-job-schedule input, .agent-job-row textarea { font: inherit; }
+.agent-job-row textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.agent-job-off { display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; margin: 0; padding: 6px var(--space-2);
+  border-radius: 6px; background: var(--vscode-editorWarning-background, rgba(245, 158, 11, 0.12)); color: var(--ink); font-size: 12px; }

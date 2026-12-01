@@ -7,7 +7,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { vscode } from '../vscodeApi';
-import { describeAgent, parseTeamMessage, type AgentTeamView, type TeamAgentView } from './agent-team-view';
+import { describeAgent, parseTeamMessage, type AgentTeamView, type TeamAgentView, type AgentJobView } from './agent-team-view';
+import { AgentOwnJob, EMPTY_JOB } from './AgentOwnJob';
 import './AgentEditor.css';
 import { AgentAvatar } from './AgentAvatar';
 import { AGENT_AVATARS } from './agent-avatar';
@@ -23,6 +24,8 @@ interface Draft {
   person?: boolean;
   /** Emoji avatar; empty on a person means their initials. */
   avatar?: string;
+  /** Works on its own (no card): events, schedule, task. */
+  job?: AgentJobView;
 }
 
 /** The avatar, large, beside the name; click it to choose another from the set. */
@@ -280,6 +283,8 @@ function AgentForm({ team, draft, taken, onCancel }: { team: AgentTeamView; draf
     role: form.role.trim(), instructions: form.instructions.trim(), lead: form.lead,
     skills: form.skills, maxConcurrent: form.maxConcurrent,
     ...(form.avatar ? { avatar: form.avatar } : {}),
+    // Sent when it is on, or was on (turning it off removes the job).
+    ...(form.job?.enabled || (form.id && team.jobs?.[form.id]) ? { job: form.job ?? EMPTY_JOB } : {}),
   });
 
   const save = () => {
@@ -386,6 +391,9 @@ function AgentForm({ team, draft, taken, onCancel }: { team: AgentTeamView; draf
           {form.lead && leadName && leadName !== draft.name ? ` Replaces ${leadName} as lead.` : ''}
         </span>
       </label>
+      {!form.lead && (
+        <AgentOwnJob job={form.job ?? EMPTY_JOB} autopilotsEnabled={team.autopilotsEnabled === true} onChange={job => setForm({ ...form, job })} />
+      )}
       {preview !== null && (
         <details className="agent-editor-preview" open>
           <summary>What this agent receives on each run</summary>
@@ -421,6 +429,7 @@ function AgentRow({ agent, team, saved, onEdit }: { agent: TeamAgentView; team: 
           {cards > 0 ? ` · ${cards} card${cards === 1 ? '' : 's'}` : ''}
           {agent.skills?.length ? ` · ${agent.skills.length} skill${agent.skills.length === 1 ? '' : 's'}` : ''}
           {capacity > 1 ? ` · ${capacity} at once` : ''}
+          {team.jobs?.[agent.id]?.enabled ? ' · works on its own' : ''}
         </span>
       </span>
       {confirming ? (
@@ -583,7 +592,7 @@ export function AgentEditor({ team, onClose }: { team: AgentTeamView; onClose: (
   const edit = (a: TeamAgentView) => setDraft({
     id: a.id, name: a.name, harness: a.harness, model: a.model ?? '', role: a.role ?? '', instructions: a.instructions ?? '',
     lead: a.lead === true, skills: a.skills ?? [], maxConcurrent: a.maxConcurrent ?? 1, person: a.kind === 'person',
-    avatar: a.avatar ?? '',
+    avatar: a.avatar ?? '', job: team.jobs?.[a.id] ?? EMPTY_JOB,
   });
   const startPerson = () => setDraft({
     name: '', harness: '', model: '', role: '', instructions: '', lead: false, skills: [], maxConcurrent: 1, person: true,

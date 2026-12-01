@@ -117,7 +117,7 @@ describe('AgentEditor — role, instructions and lead', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit Dev Agent' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Role' }), { target: { value: 'Implements stories' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Instructions' }), { target: { value: 'Add tests.' } });
-    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Lead/ }));
     expect(screen.getByText(/Replaces Chief of Staff as lead/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(posted).toContainEqual({ type: 'kanban:saveAgent', agent: {
@@ -274,5 +274,39 @@ describe('AgentEditor — my agents', () => {
     deliver({ type: 'kanban:agentLibrary', agents: [] });
     fireEvent.click(screen.getByRole('button', { name: 'Add from my agents' }));
     expect(screen.getByText(/No saved agents yet/)).toBeTruthy();
+  });
+});
+
+describe('AgentEditor — works on its own', () => {
+  it('sets up a record keeper from the form: example, events, save, and turning agents-on-their-own on', () => {
+    render(<AgentEditor team={{ ...TEAM, jobs: {}, autopilotsEnabled: false }} onClose={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'New agent' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Scribe' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Works on its own/ }));
+    // Off for this user: said, with the way to turn it on.
+    expect(screen.getByText(/will not run yet/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+    expect(posted).toContainEqual({ type: 'kanban:enableAutopilots' });
+    fireEvent.click(screen.getByRole('button', { name: 'Use the record-keeper example' }));
+    expect((screen.getByRole('checkbox', { name: 'Anything happens on the board' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('textbox', { name: 'Does' }) as HTMLTextAreaElement).value).toMatch(/activity-log\.md/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
+    const saved = posted.find((m) => m.type === 'kanban:saveAgent') as { agent: { job: { enabled: boolean; events: string[]; task: string } } };
+    expect(saved.agent.job).toMatchObject({ enabled: true, schedule: '' });
+    expect(saved.agent.job.events).toHaveLength(9);
+  });
+
+  it('shows an existing job when editing, and sends it switched off, so the job stops (its task is kept)', () => {
+    const team: AgentTeamView = { ...TEAM, autopilotsEnabled: true, jobs: { dev: { events: ['card.done'], schedule: '0 9 * * 1-5', task: 'Summarise', enabled: true } } };
+    render(<AgentEditor team={team} onClose={() => undefined} />);
+    expect(screen.getByText(/works on its own/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Edit Dev Agent/ }));
+    expect((screen.getByRole('checkbox', { name: "An agent's run on a card finishes" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('combobox', { name: 'Also' }) as HTMLSelectElement).value).toBe('0 9 * * 1-5');
+    expect(screen.queryByText(/will not run yet/)).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Works on its own/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const saved = posted.find((m) => m.type === 'kanban:saveAgent') as { agent: { job: { enabled: boolean } } };
+    expect(saved.agent.job.enabled).toBe(false);
   });
 });

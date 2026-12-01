@@ -225,6 +225,12 @@ export function assignedAgent(team: AgentTeam, artifactId: string): TeamAgent | 
   return adapter ? { id: adapter.id, name: adapter.label, harness: adapter.id } : undefined;
 }
 
+/** A team agent by id, or by name (any case): how an autopilot names the agent that runs it. */
+export function findAgent(team: AgentTeam, idOrName: string): TeamAgent | undefined {
+  const want = idOrName.trim().toLowerCase();
+  return team.agents.find((a) => a.id.toLowerCase() === want) ?? team.agents.find((a) => a.name.trim().toLowerCase() === want);
+}
+
 /** A copy of the team with the card (un)assigned; `agentId` null clears it. */
 export function withAssignment(team: AgentTeam, artifactId: string, agentId: string | null): AgentTeam {
   const { [artifactId]: _previous, ...rest } = team.assignments;

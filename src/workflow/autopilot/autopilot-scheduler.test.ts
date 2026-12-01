@@ -118,6 +118,35 @@ describe('AutopilotScheduler.onEvent', () => {
     expect(options.skillContent).toContain('Check the work');
   });
 
+  it('queues events that come while it runs, then runs them in order (a record keeper misses none)', async () => {
+    writeConfig([{ id: 'keeper', name: 'Keeper', on: { event: '*' }, runbook: 'Log it' }]);
+    let finish!: () => void;
+    executeAndAwaitVerdict.mockImplementationOnce(() => new Promise((r) => { finish = () => r({ verdict: 'COMPLETED' }); }));
+    const scheduler = new AutopilotScheduler();
+    scheduler.onEvent({ event: 'card.created', cardId: 'S-1' }, NINE);
+    scheduler.onEvent({ event: 'card.moved', cardId: 'S-1', detail: 'backlog → ready-for-dev' }, NINE);
+    scheduler.onEvent({ event: 'card.started', cardId: 'S-1' }, NINE);
+    await vi.waitFor(() => expect(executeAndAwaitVerdict).toHaveBeenCalledTimes(1));
+    finish();
+    await vi.waitFor(() => expect(executeAndAwaitVerdict).toHaveBeenCalledTimes(3));
+    const seen = executeAndAwaitVerdict.mock.calls.map(([, , , o]) => /\n(card\.[a-z-]+):/.exec(o.skillContent)?.[1]);
+    expect(seen).toEqual(['card.created', 'card.moved', 'card.started']);
+    expect(executeAndAwaitVerdict.mock.calls[0][3].skillContent).toMatch(/At: \d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('runs as the named team agent, and asks for help when that agent is gone', async () => {
+    fs.writeFileSync(path.join(state.outputFolder, 'agent-team.json'), JSON.stringify({ agents: [{ id: 'scribe', name: 'Scribe', harness: 'claude', instructions: 'Be terse.' }], assignments: {} }));
+    writeConfig([{ id: 'agent-scribe', name: 'Scribe: on its own', agent: 'scribe', on: { event: 'card.done' }, runbook: 'Log it' }]);
+    new AutopilotScheduler().onEvent({ event: 'card.done', cardId: 'S-1' }, NINE);
+    await vi.waitFor(() => expect(executeAndAwaitVerdict).toHaveBeenCalledTimes(1));
+    expect(executeAndAwaitVerdict.mock.calls[0][3].agent).toMatchObject({ id: 'scribe', name: 'Scribe', instructions: 'Be terse.' });
+
+    writeConfig([{ id: 'agent-ghost', name: 'Ghost', agent: 'ghost', on: { event: 'card.done' }, runbook: 'Log it' }]);
+    new AutopilotScheduler().onEvent({ event: 'card.done', cardId: 'S-2' }, NINE);
+    await vi.waitFor(() => expect(needsYou.notifyNeedsYou).toHaveBeenCalledWith('AUTOPILOT-agent-ghost', 'autopilot', expect.stringMatching(/"ghost" is not on the team/)));
+    expect(executeAndAwaitVerdict).toHaveBeenCalledTimes(1);
+  });
+
   it('ignores other events and does nothing while turned off', () => {
     writeConfig([onDone]);
     new AutopilotScheduler().onEvent({ event: 'pr.merged', cardId: 'S-1' }, NINE);

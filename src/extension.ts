@@ -8,7 +8,7 @@ import { WizardStepsProvider } from './views/wizard-steps-provider';
 import { AgenticKanbanViewProvider } from './views/agentic-kanban-view-provider';
 import { registerNeedsYou } from './views/needs-you';
 import { registerDevHubCommands } from './commands/dev-hub-commands';
-import { registerAutopilots } from './workflow/autopilot/autopilot-scheduler';
+import { registerAutopilots, type CardSource } from './workflow/autopilot/autopilot-scheduler';
 import { AgentSessionsViewProvider } from './views/agent-sessions-view-provider';
 import { ArtifactStore } from './state/artifact-store';
 import { WorkspaceResolver } from './state/workspace-resolver';
@@ -236,7 +236,7 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(agentProgress.event((p) => agenticKanbanProvider.broadcast({ type: 'kanban:progress', ...p })));
     // Developer hub: project context, metrics, release notes, GitHub Issues sync, story CodeLens.
     registerDevHubCommands(context, artifactStore, (artifactId) => agenticKanbanProvider.broadcast({ type: 'kanban:focusCard', artifactId }));
-    registerAutopilots(context, (id) => epicOf(artifactStore, id));
+    registerAutopilots(context, (id) => epicOf(artifactStore, id), artifactStore as unknown as CardSource);
     // Skills agents can be given (Agents dialog); bundled ones ship in resources/_aac/skills.
     setBundledSkillsRoot(path.join(context.extensionPath, 'resources', '_aac', 'skills'));
     // Agents' board requests (notes, questions, proposals, handoffs, the lead's plan).

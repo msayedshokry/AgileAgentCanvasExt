@@ -332,6 +332,8 @@ export interface HarnessRunOptions {
    * board state). Sent on resumed runs too, where `skillContent` is not.
    */
   turnContext?: string;
+  /** Run as this team agent (its CLI, instructions and skills) instead of the card's assignee. */
+  agent?: TeamAgent;
 }
 
 /** Output folder for a run: inside the card's worktree when it has one, so sandboxed agents may write there. */
@@ -708,7 +710,7 @@ export class TerminalExecutor implements vscode.Disposable {
     const trustBlock = agentRunBlockReason();
     if (trustBlock) return { kind: 'blocked', verdict: blocked(trustBlock) };
 
-    const assignee = this.assigneeOf(artifactId);
+    const assignee = options?.agent ?? this.assigneeOf(artifactId);
     if (isPerson(assignee)) return { kind: 'blocked', verdict: blocked(personBlockReason(assignee!.name)) };
     const resolution = options?.resolution ?? await this.resolveHarness(assignee?.harness);
     if (assignee) logger.info(`[TerminalExecutor] ${artifactId} is assigned to ${assignee.name} (${assignee.harness})`);

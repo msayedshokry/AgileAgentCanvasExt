@@ -27,13 +27,27 @@ import { errMsg } from '../utils/error';
 import { unusedAvatar } from '../workflow/harness/agent-avatars';
 import { agentBuilderPrompt, parseAgentDraft, type AgentDraft } from '../workflow/harness/agent-builder';
 import { budgetBlockReason, DRAFT_WORKFLOW } from '../workflow/harness/one-off-runs';
+import { readAgentJobs, writeAgentJob, type AgentJob } from '../workflow/autopilot/agent-jobs';
+import { TRIGGER_EVENTS, type TriggerEvent } from '../workflow/autopilot/autopilot-config';
 
 const logger = createLogger('agent-team-messages');
 const HANDLED = new Set([
   'kanban:getAgentTeam', 'kanban:assignAgent', 'kanban:editAgentTeam', 'kanban:listModels', 'kanban:saveAgent', 'kanban:deleteAgent', 'kanban:draftAgent',
   'kanban:getAgentLibrary', 'kanban:saveToLibrary', 'kanban:addFromLibrary', 'kanban:removeFromLibrary',
-  'kanban:listSkills', 'kanban:getUsage', 'kanban:previewBrief', 'kanban:cancelDraft',
+  'kanban:listSkills', 'kanban:getUsage', 'kanban:previewBrief', 'kanban:cancelDraft', 'kanban:enableAutopilots',
 ]);
+
+/** Autopilots (and so agents' own jobs) run only with this user setting on. */
+const autopilotsEnabled = () => vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('autopilots.enabled', false) === true;
+
+/** The job the editor sent, or undefined for "does not work on its own". */
+function jobFrom(raw: unknown): AgentJob | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const j = raw as Record<string, unknown>;
+  if (j.enabled === false && !String(j.task ?? '').trim()) return undefined;
+  const events = (Array.isArray(j.events) ? j.events : []).filter((e): e is TriggerEvent => (TRIGGER_EVENTS as readonly string[]).includes(String(e)));
+  return { events, schedule: String(j.schedule ?? ''), task: String(j.task ?? '').slice(0, 8000), enabled: j.enabled !== false };
+}
 
 type Post = (message: Record<string, unknown>) => void;
 type CardLookup = { findArtifactById(id: string): { type: string; artifact: unknown } | null };
@@ -67,6 +81,8 @@ function postTeam(post: Post): void {
     rosterDefined: team.agents.length > 0,
     installed: installed.map(({ binary: _binary, ...cli }) => cli),
     errors,
+    jobs: readAgentJobs(getOutputFolder()),
+    autopilotsEnabled: autopilotsEnabled(),
   });
 }
 
@@ -136,6 +152,16 @@ function saveAgent(raw: unknown, post: Post): void {
   if ('error' in result) {
     post({ type: 'kanban:agentError', error: result.error });
     return;
+  }
+  // The agent's own job ("Works on its own"), checked before anything is saved.
+  if ('job' in input) {
+    const job = jobFrom(input.job);
+    const problem = job ? writeAgentJob(folder, result.agent.id, result.agent.name, job) : undefined;
+    if (problem) {
+      post({ type: 'kanban:agentError', error: problem });
+      return;
+    }
+    if (!job) writeAgentJob(folder, result.agent.id, result.agent.name, undefined);
   }
   writeAgentTeam(folder, withAgent(team, result.agent));
   post({ type: 'kanban:agentSaved', id: result.agent.id });
@@ -238,6 +264,11 @@ export async function handleAgentTeamMessage(
       case 'kanban:listModels':
         if (typeof message.harness === 'string') await postModels(message.harness, post);
         break;
+      case 'kanban:enableAutopilots':
+        // Off by default (a cloned project cannot start agents on its own); you turn it on, for you.
+        await vscode.workspace.getConfiguration('agileagentcanvas').update('autopilots.enabled', true, vscode.ConfigurationTarget.Global);
+        postTeam(post);
+        break;
       case 'kanban:saveAgent':
         saveAgent(message.agent, post);
         break;
@@ -245,6 +276,7 @@ export async function handleAgentTeamMessage(
         if (typeof message.id !== 'string') break;
         const folder = getOutputFolder();
         writeAgentTeam(folder, withoutAgent(readAgentTeam(folder).team, message.id));
+        writeAgentJob(folder, message.id, message.id, undefined); // its job goes with it
         postTeam(post);
         break;
       }

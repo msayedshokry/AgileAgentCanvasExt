@@ -21,10 +21,16 @@ import { minuteKey, nextRuns } from './cron';
 import { claimScheduledRun, pruneClaims } from './autopilot-claim';
 import { dismissNeedsYou, notifyNeedsYou } from '../../views/needs-you';
 import {
-  AUTOPILOTS_FILE, AUTOPILOT_TEMPLATE, autopilotArtifact, describeEvent, dueAutopilots, parseAutopilotConfig, triggeredAutopilots,
+  AUTOPILOTS_FILE, AUTOPILOT_TEMPLATE, autopilotArtifact, cardEvents, cardSnapshots, describeEvent, dueAutopilots, parseAutopilotConfig, triggeredAutopilots,
   type AutopilotConfig, type BoardEvent, type ParsedAutopilot,
 } from './autopilot-config';
 import { kanbanProgress } from '../kanban-orchestrator';
+import { findAgent, isPerson, readAgentTeam, type TeamAgent } from '../harness/agent-team';
+
+/** The team agent an autopilot names, from the project's team file. */
+function findTeamAgent(idOrName: string): TeamAgent | undefined {
+  try { return findAgent(readAgentTeam(getOutputFolder()).team, idOrName); } catch { return undefined; }
+}
 import { goalDecomposer, type ProposedGoal } from '../goal-decomposer';
 import { getCardPullRequest } from '../harness/pull-request';
 import { PR_POLL_MS, PrWatcher } from './pr-watch';
@@ -32,6 +38,8 @@ import { PR_POLL_MS, PrWatcher } from './pr-watch';
 type Trigger = 'schedule' | 'manual' | 'event';
 
 const logger = createLogger('autopilot');
+/** Events kept per busy autopilot; past this the oldest are dropped (and logged). */
+const MAX_QUEUED_EVENTS = 50;
 const TICK_MS = 20_000;
 const PRUNE_EVERY_TICKS = 180; // about an hour
 
@@ -57,6 +65,8 @@ export class AutopilotScheduler implements vscode.Disposable {
   private timer: ReturnType<typeof setInterval> | undefined;
   private readonly lastFired = new Map<string, string>();
   private readonly running = new Set<string>();
+  /** Events that came while an autopilot was running, run after it in order. */
+  private readonly queued = new Map<string, Array<{ evt: BoardEvent; at: Date }>>();
   private reportedErrors = '';
   private reportedClaimError = '';
   private ticks = 0;
@@ -92,11 +102,17 @@ export class AutopilotScheduler implements vscode.Disposable {
   /** A board event: run every enabled autopilot whose `on` trigger matches, once across windows. */
   onEvent(evt: BoardEvent, now: Date = new Date()): void {
     if (!isEnabled()) return;
+    evt = evt.at ? evt : { ...evt, at: now.toISOString() };
     const { autopilots, errors } = loadAutopilots();
     this.reportConfigErrors(errors);
     for (const autopilot of triggeredAutopilots(autopilots, evt)) {
       if (this.running.has(autopilot.id)) {
-        logger.warn(`[Autopilot] ${autopilot.id}: previous run still going — skipping ${evt.event} on ${evt.cardId ?? '-'}`);
+        // Queued, not dropped: a record keeper must see every event, in order.
+        const queue = this.queued.get(autopilot.id) ?? [];
+        if (queue.length >= MAX_QUEUED_EVENTS) queue.shift();
+        queue.push({ evt, at: now });
+        this.queued.set(autopilot.id, queue);
+        logger.info(`[Autopilot] ${autopilot.id}: busy, queued ${evt.event} on ${evt.cardId ?? '-'} (${queue.length} waiting)`);
         continue;
       }
       const key = `${minuteKey(now)}-${evt.event}-${evt.cardId ?? ''}`.replace(/[^\w.-]/g, '-');
@@ -129,9 +145,16 @@ export class AutopilotScheduler implements vscode.Disposable {
     this.running.add(autopilot.id);
     logger.info(`[Autopilot] ${autopilot.id}: starting (${trigger})`);
     try {
+      // Named agent: it runs on its own CLI, with its instructions and skills.
+      let agent: TeamAgent | undefined;
+      if (autopilot.agent) {
+        agent = findTeamAgent(autopilot.agent);
+        if (!agent) { this.needsAttention(autopilot, trigger, `its agent "${autopilot.agent}" is not on the team any more`); return; }
+        if (isPerson(agent)) { this.needsAttention(autopilot, trigger, `"${agent.name}" is a person, so it cannot run on its own`); return; }
+      }
       const verdict = await terminalExecutor.executeAndAwaitVerdict(
         `autopilot-${autopilot.id}`, autopilotArtifact(autopilot), undefined,
-        { skillContent: `# Autopilot: ${autopilot.name}\n\n${evt ? `${describeEvent(evt)}\n` : ''}${autopilot.runbook}`, freshSession: true },
+        { skillContent: `# Autopilot: ${autopilot.name}\n\n${evt ? `${describeEvent(evt)}\n` : ''}${autopilot.runbook}`, freshSession: true, ...(agent ? { agent } : {}) },
       );
       logger.info(`[Autopilot] ${autopilot.id}: ${verdict.verdict}`);
       if (verdict.verdict !== 'COMPLETED' && verdict.verdict !== 'APPROVED') {
@@ -146,7 +169,21 @@ export class AutopilotScheduler implements vscode.Disposable {
       this.needsAttention(autopilot, trigger, `could not run: ${errMsg(err)}`);
     } finally {
       this.running.delete(autopilot.id);
+      this.runNextQueued(autopilot.id);
     }
+  }
+
+  /** The next event that arrived while this autopilot was busy, if any. */
+  private runNextQueued(autopilotId: string): void {
+    const queue = this.queued.get(autopilotId);
+    const next = queue?.shift();
+    if (!queue?.length) this.queued.delete(autopilotId);
+    if (!next || !isEnabled()) return;
+    const autopilot = triggeredAutopilots(loadAutopilots().autopilots, next.evt).find((a) => a.id === autopilotId);
+    if (!autopilot) return this.runNextQueued(autopilotId);
+    const key = `${minuteKey(next.at)}-${next.evt.event}-${next.evt.cardId ?? ''}-q`.replace(/[^\w.-]/g, '-');
+    if (!this.claim(autopilot, key)) return this.runNextQueued(autopilotId);
+    void this.run(autopilot, 'event', next.evt);
   }
 
   /**
@@ -195,7 +232,7 @@ async function runNow(scheduler: AutopilotScheduler): Promise<void> {
   const now = new Date();
   const choice = await vscode.window.showQuickPick(autopilots.map((a) => ({
     label: a.name,
-    description: `${[a.schedule, a.on ? `on ${a.on.event}${a.on.epic ? ` in ${a.on.epic}` : ''}` : ''].filter(Boolean).join(' · ')}${a.enabled ? '' : ' · disabled'}`,
+    description: `${[a.schedule, a.on ? `on ${a.on.events.join(', ')}${a.on.epic ? ` in ${a.on.epic}` : ''}` : '', a.agent ? `as ${a.agent}` : ''].filter(Boolean).join(' · ')}${a.enabled ? '' : ' · disabled'}`,
     detail: a.cron ? `Next: ${nextRuns(a.cron, now, 1)[0]?.toLocaleString() ?? 'none within a year'}` : 'Runs when its event happens',
     autopilot: a,
   })), { placeHolder: 'Run an autopilot now' });
@@ -206,12 +243,40 @@ async function runNow(scheduler: AutopilotScheduler): Promise<void> {
  * Start the scheduler and feed it board events: card progress, approved goals
  * and PR changes. `epicOf` finds a card's epic, for `on.epic` filters.
  */
+/** What the card events read from the project (the ArtifactStore). */
+export interface CardSource {
+  getState(): Parameters<typeof cardSnapshots>[0];
+  onDidChangeArtifacts(listener: () => void): vscode.Disposable;
+  isLoading(): boolean;
+  getSourceFolder(): { toString(): string } | null;
+}
+
+/**
+ * Card created / moved / started, from the project's changes. A project being
+ * read, or another project opened, is not a change: it only re-seeds.
+ */
+export function watchCardEvents(source: CardSource, onEvent: (evt: BoardEvent) => void): vscode.Disposable {
+  let known = cardSnapshots(source.getState());
+  let folder = source.getSourceFolder()?.toString();
+  return source.onDidChangeArtifacts(() => {
+    if (source.isLoading()) return;
+    const next = cardSnapshots(source.getState());
+    const nowFolder = source.getSourceFolder()?.toString();
+    if (nowFolder !== folder || known.size === 0) { folder = nowFolder; known = next; return; }
+    const events = cardEvents(known, next);
+    known = next;
+    for (const evt of events) onEvent(evt);
+  });
+}
+
 export function registerAutopilots(
   context: vscode.ExtensionContext,
   epicOf: (cardId: string) => string | undefined = () => undefined,
+  cards?: CardSource,
 ): AutopilotScheduler {
   const scheduler = new AutopilotScheduler();
   scheduler.start();
+  if (cards) context.subscriptions.push(watchCardEvents(cards, (evt) => scheduler.onEvent(evt)));
   const cwd = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   const prs = new PrWatcher(
     async (cardId) => {

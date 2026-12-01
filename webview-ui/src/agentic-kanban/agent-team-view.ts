@@ -33,12 +33,24 @@ export interface InstalledCliView {
   listsModels: boolean;
 }
 
+/** An agent's own job: runs without a card, on board events and/or a schedule. */
+export interface AgentJobView {
+  events: string[];
+  schedule: string;
+  task: string;
+  enabled: boolean;
+}
+
 export interface AgentTeamView {
   agents: TeamAgentView[];
   assignments: Record<string, string>;
   /** False when the roster is just the installed CLIs (no agent-team.json roster). */
   rosterDefined: boolean;
   installed: InstalledCliView[];
+  /** Each agent's own job, by agent id. */
+  jobs?: Record<string, AgentJobView>;
+  /** Whether agents' own jobs (autopilots) may run for this user. */
+  autopilotsEnabled?: boolean;
 }
 
 export const EMPTY_TEAM_VIEW: AgentTeamView = { agents: [], assignments: {}, rosterDefined: false, installed: [] };
@@ -52,7 +64,22 @@ export function assigneeFor(team: AgentTeamView, artifactId: string): TeamAgentV
 const isText = (v: unknown): v is string => typeof v === 'string';
 
 /** Accepts only a well-formed `kanban:agentTeam` payload. */
-export function parseTeamMessage(message: { agents?: unknown; assignments?: unknown; rosterDefined?: unknown; installed?: unknown }): AgentTeamView | undefined {
+function parseJobs(raw: unknown): Record<string, AgentJobView> {
+  const out: Record<string, AgentJobView> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const [id, j] of Object.entries(raw as Record<string, Record<string, unknown>>)) {
+    if (!j || typeof j !== 'object') continue;
+    out[id] = {
+      events: Array.isArray(j.events) ? j.events.filter(isText) : [],
+      schedule: isText(j.schedule) ? j.schedule : '',
+      task: isText(j.task) ? j.task : '',
+      enabled: j.enabled !== false,
+    };
+  }
+  return out;
+}
+
+export function parseTeamMessage(message: { agents?: unknown; assignments?: unknown; rosterDefined?: unknown; installed?: unknown; jobs?: unknown; autopilotsEnabled?: unknown }): AgentTeamView | undefined {
   if (!Array.isArray(message.agents) || !message.assignments || typeof message.assignments !== 'object') return undefined;
   const agents = message.agents
     .filter((a): a is TeamAgentView => !!a && isText(a.id) && isText(a.name) && isText(a.harness))
@@ -70,7 +97,11 @@ export function parseTeamMessage(message: { agents?: unknown; assignments?: unkn
   const installed = (Array.isArray(message.installed) ? message.installed : [])
     .filter((c): c is InstalledCliView => !!c && isText(c.id) && isText(c.label))
     .map((c) => ({ id: c.id, label: c.label, acceptsModel: c.acceptsModel === true, listsModels: c.listsModels === true }));
-  return { agents, assignments: message.assignments as Record<string, string>, rosterDefined: message.rosterDefined === true, installed };
+  return {
+    agents, assignments: message.assignments as Record<string, string>, rosterDefined: message.rosterDefined === true, installed,
+    ...(message.jobs !== undefined ? { jobs: parseJobs(message.jobs) } : {}),
+    ...(message.autopilotsEnabled !== undefined ? { autopilotsEnabled: message.autopilotsEnabled === true } : {}),
+  };
 }
 
 /** "Claude Code · sonnet", or "· CLI default" when no model is set. */
