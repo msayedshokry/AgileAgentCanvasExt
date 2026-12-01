@@ -202,6 +202,22 @@ export {
 };
 
 const storeLogger = createLogger('artifact-store');
+
+/** Files read in parallel (bounded), in input order; a failed read is its Error. */
+const READ_CONCURRENCY = 32;
+async function readAllFiles(uris: readonly vscode.Uri[]): Promise<Array<Uint8Array | Error>> {
+    const out = new Array<Uint8Array | Error>(uris.length);
+    let next = 0;
+    const worker = async () => {
+        while (next < uris.length) {
+            const i = next++;
+            try { out[i] = await vscode.workspace.fs.readFile(uris[i]); }
+            catch (err) { out[i] = err instanceof Error ? err : new Error(String(err)); }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(READ_CONCURRENCY, uris.length) }, worker));
+    return out;
+}
 const logDebug = (...args: unknown[]) => storeLogger.debug(...args);
 
 
@@ -1164,9 +1180,14 @@ export class ArtifactStore {
             const unreadableFiles: vscode.Uri[] = [];
 
             // Process each JSON file based on its content
-            for (const fileUri of allJsonFiles) {
+            // Read every file first, several at a time: each read is a round trip to VS Code's
+            // file service, and awaiting them one by one took ~8 ms per file (10 s on a large
+            // project). Processing stays in the same order.
+            const contents = await readAllFiles(allJsonFiles);
+            for (const [fileIndex, fileUri] of allJsonFiles.entries()) {
                 try {
-                    const content = await vscode.workspace.fs.readFile(fileUri);
+                    const content = contents[fileIndex];
+                    if (content instanceof Error) throw content;
                     let data: any; // eslint-disable-line @typescript-eslint/no-explicit-any -- artifact JSON of any shape, narrowed by type detection below
                     try {
                         data = JSON.parse(Buffer.from(content).toString('utf-8').replace(/^\uFEFF/, ''));
