@@ -152,7 +152,15 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
 
   return (
     <div className="thread-view" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
-      {thread && artifact
+      {artifacts.length === 0 ? (
+        <article className="thread-page" aria-label="No project">
+          <header className="thread-head"><div>
+            <p className="thread-kicker">Thread</p>
+            <h2 className="thread-title">No project loaded yet</h2>
+            <p className="thread-why">Open a project folder or create one from the <b>Plan</b> tab. The Thread then shows any card's story: where it comes from, what proves it and what is next.</p>
+          </div></header>
+        </article>
+      ) : thread && artifact
         ? <ThreadCard t={thread} artifact={artifact} artifacts={artifacts} agentStatus={agentStatuses?.get(thread.card.id)} attention={attention?.get(thread.card.id)}
             canGoBack={canGoBack} onBack={back} onSelect={onSelect} onOpenDetail={onOpenDetail} onUpdate={edit}
             onRecordUndo={recordUndo} lastUndo={lastUndo} onUndo={undo} undoNotice={undoNotice} />

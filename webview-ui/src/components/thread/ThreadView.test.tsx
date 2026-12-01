@@ -50,6 +50,14 @@ const items: Artifact[] = [
 
 beforeEach(() => postMessage.mockClear());
 
+describe('ThreadView — empty', () => {
+  it('says no project is loaded rather than showing an empty project page', () => {
+    render(<ThreadView artifacts={[]} selectedId={null} onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'No project loaded yet' })).toBeInTheDocument();
+    expect(screen.queryByRole('article', { name: 'Project overview' })).toBeNull();
+  });
+});
+
 describe('ThreadView — project home', () => {
   it('introduces the project and lists next steps, gaps and epics', () => {
     render(<ThreadView artifacts={items} selectedId={null} onSelect={vi.fn()} onOpenDetail={vi.fn()} />);

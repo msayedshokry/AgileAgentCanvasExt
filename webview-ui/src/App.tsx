@@ -1506,7 +1506,7 @@ function App() {
                   allArtifacts={artifacts}
                   onPopOut={handlePopOut}
                   onDirtyStateChange={setDetailPanelDirty}
-                  onShowThread={showThread}
+                  onShowThread={view === 'thread' ? undefined : showThread}
                 />
               </ErrorBoundary>
             )}
