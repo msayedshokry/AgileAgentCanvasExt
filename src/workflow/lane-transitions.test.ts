@@ -148,6 +148,9 @@ describe('LaneTransitionEngine', () => {
 
     // The watcher must have reverted the artifact back to ready-for-dev.
     expect(store.updateArtifact).toHaveBeenCalledWith('story', 'S-1', { status: 'ready-for-dev' });
+    // And recorded the run, so a dragged run shows in run history and Usage.
+    expect(mocks.terminal.applyBoardVerdict).toHaveBeenCalledWith('S-1', expect.any(String), expect.objectContaining({ verdict: 'UNKNOWN' }),
+      expect.objectContaining({ runId: 'session-1', startedAtMs: expect.any(Number) }));
   });
 
   it('single-shot terminal path: COMPLETED verdict does NOT revert the card', async () => {
@@ -190,7 +193,7 @@ describe('LaneTransitionEngine', () => {
       );
       expect(revertCalls.length).toBe(0);
       // The board gets the verdict, so the questions reach a teammate or the Inbox.
-      expect(mocks.terminal.applyBoardVerdict).toHaveBeenLastCalledWith('S-1', expect.any(String), expect.objectContaining({ verdict: 'BLOCKED', board }));
+      expect(mocks.terminal.applyBoardVerdict).toHaveBeenLastCalledWith('S-1', expect.any(String), expect.objectContaining({ verdict: 'BLOCKED', board }), expect.anything());
       // The card's lock is freed, so the answer's follow-up run can start while the terminal stays open.
       expect(concurrencyQueue.isLocked('S-1')).toBe(false);
     }

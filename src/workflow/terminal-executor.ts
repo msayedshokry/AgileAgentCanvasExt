@@ -673,11 +673,34 @@ export class TerminalExecutor implements vscode.Disposable {
   /** The named agent a card is assigned to, if any (see harness/agent-team.ts). */
   /**
    * A run started outside executeAndAwaitVerdict (a card dragged to start
-   * while auto-advance is off) finished: hand its verdict to the board, so
-   * its notes, questions, questions for teammates and proposals count too.
+   * while auto-advance is off) finished: record it in run history (Usage,
+   * Show Agent Run History, the card's thread) the way awaited runs are, and
+   * hand its verdict to the board, so its notes, questions, questions for
+   * teammates and proposals count too.
    */
-  applyBoardVerdict(artifactId: string, workflowId: string, verdict: KanbanVerdict): void {
-    agentVerdicts.fire({ artifactId, workflowId, verdict, agent: this.assigneeOf(artifactId) });
+  applyBoardVerdict(artifactId: string, workflowId: string, verdict: KanbanVerdict, run?: { readonly runId: string; readonly startedAtMs: number; readonly harness?: string }): void {
+    const assignee = this.assigneeOf(artifactId);
+    if (run) {
+      try {
+        const harness = run.harness ?? this.activeTerminals.get(artifactId)?.provider ?? 'unknown';
+        const context = this.receipts.get(run.runId);
+        this.receipts.delete(run.runId);
+        const model = assignee?.harness === harness ? assignee.model : undefined;
+        const cwd = vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath;
+        const measured = cwd && harness !== 'vscode-lm' ? readCliUsage(harness, cwd, run.startedAtMs) : undefined;
+        const usage = measured ? { input: measured.inputTokens, output: measured.outputTokens, cacheRead: measured.cacheReadTokens, cacheWrite: measured.cacheCreationTokens } : undefined;
+        const board = boardSummary(verdict);
+        this.recordHistory({
+          runId: run.runId, artifactId, workflowId, harness, verdict: verdict.verdict, summary: verdict.summary, startedAt: run.startedAtMs, finishedAt: Date.now(),
+          ...(assignee ? { agent: assignee.name } : {}), ...(model ? { model } : {}), ...(usage ? { usage } : {}),
+          ...(board ? { board } : {}), ...(context ? { context } : {}),
+        });
+        if (harness !== 'vscode-lm') recordVerdict(getOutputFolder(), artifactId, verdict.verdict, verdict.summary);
+      } catch (err) {
+        logger.warn(`[TerminalExecutor] could not record ${artifactId}'s run: ${errMsg(err)}`);
+      }
+    }
+    agentVerdicts.fire({ artifactId, workflowId, verdict, agent: assignee });
   }
 
   private assigneeOf(artifactId: string): TeamAgent | undefined {

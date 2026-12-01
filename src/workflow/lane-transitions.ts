@@ -275,6 +275,7 @@ export class LaneTransitionEngine {
             this.watchSingleShotVerdict(
               artifactId, artifactType, terminalWorkflowId, fromStatus,
               launch.kind === 'lm' ? launch.verdict : undefined,
+              { runId: sessionId, startedAtMs: Date.now(), ...(launch.kind === 'lm' ? { harness: 'vscode-lm' } : {}) },
             );
             return { ok: true, workflowLaunched: true, status: 'terminal_launched', terminalSessionId: sessionId };
           }
@@ -329,6 +330,8 @@ export class LaneTransitionEngine {
     workflowId: string,
     preDragStatus: string,
     verdictPromise?: Promise<KanbanVerdict>,
+    /** The run, for its run-history entry. */
+    run?: { readonly runId: string; readonly startedAtMs: number; readonly harness?: string },
   ): void {
     const resultPath = resultFilePath(getOutputFolder(), artifactId, workflowId);
     const timeoutMs = 20 * 60 * 1000;
@@ -346,11 +349,11 @@ export class LaneTransitionEngine {
       }
       if (!verdict) {
         verdict = { verdict: 'UNKNOWN', summary: `No verdict within ${Math.round(timeoutMs / 60000)}m` };
-      } else {
-        // What the agent asked of the board (notes, questions, teammates, proposals) applies here too.
-        try { terminalExecutor.applyBoardVerdict?.(artifactId, workflowId, verdict); } catch (err) {
-          logger.warn(`[E2] ${artifactId}: the board could not apply the verdict: ${errMsg(err)}`);
-        }
+      }
+      // The run goes in run history, and what the agent asked of the board (notes, questions,
+      // teammates, proposals) applies, as for runs the orchestrator awaits.
+      try { terminalExecutor.applyBoardVerdict?.(artifactId, workflowId, verdict, run); } catch (err) {
+        logger.warn(`[E2] ${artifactId}: the board could not apply the verdict: ${errMsg(err)}`);
       }
       const successVerdicts = new Set(['COMPLETED', 'APPROVED']);
       if (successVerdicts.has(verdict.verdict)) {

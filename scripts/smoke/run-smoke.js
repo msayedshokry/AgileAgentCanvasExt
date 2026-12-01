@@ -322,6 +322,9 @@ async function run() {
         if (!changes.length) await sleep(1000);
       }
       if (!changes.some(c => c.file === 'src/smoke-agent.txt' && c.kind === 'added')) throw new Error('not listed: ' + JSON.stringify(changes));
+      // A dragged run (auto-advance off) is in run history too.
+      const runs = fs.readFileSync(path.join(ctx, 'agent-run-history.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+      if (!runs.some(h => h.artifactId === 'S-1.3' && h.harness === 'claude' && h.verdict === 'COMPLETED')) throw new Error('the dragged run is not in run history');
       return changes.map(c => `${c.kind} ${c.file}`).join(', ');
     });
     await step('Board run: Undo all puts the checkout back', async () => {

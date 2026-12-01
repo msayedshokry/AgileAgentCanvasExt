@@ -8,7 +8,7 @@ An agent can ask a teammate instead of guessing in their area. It uses `board_as
 
 ### Fixed: Cards you drag to start hear back from their agent
 
-With auto-advance off, a card you dragged to In Progress ignored what its agent asked of the board: notes, questions, proposals and lessons never arrived. A card whose agent stopped to ask something went back to Ready for Dev, and the answer waited until you closed the agent's terminal. Now the board applies the verdict, the card waits in place, and the answer starts the follow-up run right away.
+With auto-advance off, a card you dragged to In Progress ignored what its agent asked of the board: notes, questions, proposals and lessons never arrived. A card whose agent stopped to ask something went back to Ready for Dev, and the answer waited until you closed the agent's terminal. Now the board applies the verdict, the card waits in place, and the answer starts the follow-up run right away. These runs also appear in run history and Usage, with the verdict in the card's Conversation.
 
 ## 0.6.0
 
