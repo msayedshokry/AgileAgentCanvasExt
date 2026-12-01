@@ -5,6 +5,7 @@ vi.mock('../workflow/terminal-executor', () => ({ setBoardLive: vi.fn() }));
 import { runBoardTool, withdrawQuestion, type BoardLiveDeps } from './board-live';
 import { LiveQuestions } from '../workflow/board-live/live-questions';
 import type { AgentVerdictEvent } from '../workflow/terminal-executor';
+import type { ConsultAsk } from './consults';
 
 const dev = { id: 'dev', name: 'Dev', harness: 'claude' };
 const scope = { runId: 'r1', cardId: 'S-1', agentId: 'dev' };
@@ -112,5 +113,37 @@ describe('runBoardTool', () => {
     const res = await runBoardTool(t.deps, scope, 'board_note', { text: 'x' });
     expect(res).toMatchObject({ ok: false });
     expect(res.text).toMatch(/disk full.*verdict/);
+  });
+});
+
+describe('runBoardTool: board_ask to a teammate', () => {
+  const live = { runId: 'r-consult', cardId: 'S-1', agentId: 'dev', cwd: '/wt/S-1' };
+
+  it('returns the teammate\'s answer in the same run, asked from the run\'s folder', async () => {
+    const asks: ConsultAsk[] = [];
+    const t = setup({ consult: async (ask) => { asks.push(ask); return { kind: 'answered', teammate: dev, reply: 'Architect answered:\nsessions' }; } });
+    expect(await runBoardTool(t.deps, live, 'board_ask', { questions: ['Which table?'], to: 'architect', context: 'Searched src/db' }))
+      .toEqual({ ok: true, text: 'Architect answered:\nsessions' });
+    expect(asks[0]).toMatchObject({ cardId: 'S-1', askerName: 'Dev', to: 'architect', question: 'Which table?', context: 'Searched src/db', cwd: '/wt/S-1' });
+    expect(t.notified).toEqual([]);
+  });
+
+  it('asks the user when no teammate can answer, saying why', async () => {
+    const t = setup({ consult: async () => ({ kind: 'user', reason: 'Architect could not answer (timed out)' }) });
+    const call = runBoardTool(t.deps, { ...live, runId: 'r-fallback' }, 'board_ask', { questions: ['Which table?'], to: 'architect' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(t.notified).toEqual([['S-1', 'Dev asks a question and is waiting', ['Which table? [Architect could not answer (timed out)]']]]);
+    t.deps.questions.answer('S-1', 'sessions');
+    expect((await call).text).toBe('No teammate could answer (Architect could not answer (timed out)). The user answered:\nsessions');
+  });
+
+  it('sends the question to the user once the run has asked teammates three times', async () => {
+    const consult = vi.fn(async () => ({ kind: 'answered' as const, teammate: dev, reply: 'ok' }));
+    const t = setup({ consult, askWaitMs: 5 });
+    const capped = { ...live, runId: 'r-cap' };
+    for (let i = 0; i < 3; i++) await runBoardTool(t.deps, capped, 'board_ask', { questions: [`Q${i}`], to: 'architect' });
+    await runBoardTool(t.deps, capped, 'board_ask', { questions: ['Q3'], to: 'architect' });
+    expect(consult).toHaveBeenCalledTimes(3);
+    expect(t.notified[0][2]).toEqual(['Q3 [you already asked 3 teammates in this run]']);
   });
 });

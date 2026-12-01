@@ -15,6 +15,8 @@ async function run() {
   const step = async (name, fn) => {
     try { const detail = await fn(); out.steps.push({ name, ok: true, ...(detail ? { detail } : {}) }); }
     catch (err) { out.steps.push({ name, ok: false, error: String(err && err.stack || err) }); }
+    // Saved after every step: if VS Code goes away mid-run, the steps so far still report.
+    try { fs.writeFileSync(process.env.AAC_SMOKE_OUT, JSON.stringify({ ...out, partial: true }, null, 2)); } catch { /* the final write reports */ }
   };
   const w = vscode.window;
   // Record what users would see; answer pickers and dialogs from a queue.
@@ -350,6 +352,43 @@ async function run() {
       for (let i = 0; i < 90 && !fs.existsSync(agentFile); i++) await sleep(1000);
       if (!fs.existsSync(agentFile)) throw new Error('Scribe never ran after the card moved (90 s)');
       return 'Scribe ran on card.moved';
+    });
+    // ── An agent asks a teammate (consult): the teammate answers from the card's folder, its edit is undone ──
+    await step('Consult: an agent asks Architect in its verdict and continues with the answer', async () => {
+      // Scribe's job would run on every move below, in the same checkout.
+      await vscode.workspace.getConfiguration('agileagentcanvas').update('autopilots.enabled', false, vscode.ConfigurationTarget.Global);
+      for (const agent of [
+        { name: 'Architect', harness: 'claude', model: '', role: 'Owns the design', askAbout: 'data model, sessions', instructions: '', lead: false, skills: [], maxConcurrent: 1 },
+        { name: 'Asker', harness: 'claude', model: '', role: 'Implements stories', instructions: 'SMOKE-ASK-TEAM', lead: false, skills: [], maxConcurrent: 1 },
+      ]) {
+        const err = (await board({ type: 'kanban:saveAgent', agent })).find(m => m && m.type === 'kanban:agentError');
+        if (err) throw new Error(`${agent.name} not saved: ${err.error}`);
+      }
+      await board({ type: 'kanban:assignAgent', artifactId: 'S-2.2', agentId: 'asker' });
+      const consulted = path.join(ws, 'src', 'smoke-consulted.txt');
+      const teammateEdit = path.join(ws, 'src', 'smoke-consult-edit.txt');
+      const f = cardFile('S-2.2');
+      const d = JSON.parse(fs.readFileSync(f, 'utf8'));
+      (d.content && d.content.status !== undefined ? d.content : d).status = 'ready-for-dev';
+      fs.writeFileSync(f, JSON.stringify(d, null, 2));
+      await sleep(4000);
+      const sent = await board({ type: 'kanban:statusChanged', artifactId: 'S-2.2', fromStatus: 'ready-for-dev', toStatus: 'in-progress', artifactType: 'story' });
+      const result = sent.find(m => m && m.type === 'transitionResult');
+      if (!result || !result.ok) throw new Error('not started: ' + JSON.stringify(result || sent));
+      for (let i = 0; i < 150 && !fs.existsSync(consulted); i++) await sleep(1000);
+      if (!fs.existsSync(consulted)) throw new Error('the agent never got the answer (no src/smoke-consulted.txt after 150 s)');
+      const got = fs.readFileSync(consulted, 'utf8').trim();
+      if (!got.includes('smoke answer')) throw new Error('wrong answer reached the agent: ' + got);
+      if (fs.existsSync(teammateEdit)) throw new Error("Architect's edit was not undone");
+      await sleep(2000);
+      const card = JSON.parse(fs.readFileSync(cardFile('S-2.2'), 'utf8'));
+      const notes = ((card.content || card).agentNotes || (card.metadata || {}).agentNotes || (card.content && card.content.metadata || {}).agentNotes || []).map(n => `${n.author}: ${n.text}`);
+      for (const want of ['Asker: Asked Architect', 'Architect: Sessions live', "Board: Undid Architect's changes"]) {
+        if (!notes.some(n => n.startsWith(want))) throw new Error(`no "${want}" note: ${JSON.stringify(notes)}`);
+      }
+      const history = fs.readFileSync(path.join(ctx, 'agent-run-history.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+      if (!history.some(h => h.workflowId === 'consult' && h.artifactId === 'S-2.2' && h.agent === 'Architect')) throw new Error('no consult run in history');
+      return got;
     });
   } else {
     out.steps.push({ name: 'Board steps', ok: false, error: 'the extension did not return smokeBoardMessage' });

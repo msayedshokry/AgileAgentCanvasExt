@@ -103,3 +103,23 @@ describe('sanitizeLeadPlan', () => {
     expect(sanitizeLeadPlan(undefined)).toEqual({ value: undefined, dropped: [] });
   });
 });
+
+describe('sanitizeBoardActions: questions for teammates', () => {
+  it('turns a question with "to" into a consult, and keeps the rest for the user', () => {
+    const { value } = sanitizeBoardActions({ questions: [
+      { text: 'Which table holds sessions?', to: 'architect', context: 'Searched src/db' },
+      { text: 'Minimum password length?' },
+      { text: 'Ship it?', to: 'user' },
+      'Plain question',
+    ] });
+    expect(value.consults).toEqual([{ to: 'architect', question: 'Which table holds sessions?', context: 'Searched src/db' }]);
+    expect(value.questions).toEqual(['Minimum password length?', 'Ship it?', 'Plain question']);
+    expect(hasBoardActions({ ...NO_BOARD_ACTIONS, consults: value.consults })).toBe(true);
+  });
+
+  it('caps the questions for teammates and says so', () => {
+    const { value, dropped } = sanitizeBoardActions({ questions: Array.from({ length: LIMITS.consults + 1 }, (_, i) => ({ text: `Q${i}`, to: 'architect' })) });
+    expect(value.consults).toHaveLength(LIMITS.consults);
+    expect(dropped).toEqual([`1 questions for teammates over the limit of ${LIMITS.consults}`]);
+  });
+});

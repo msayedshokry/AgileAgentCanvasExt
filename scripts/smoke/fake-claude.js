@@ -4,7 +4,13 @@
 // prompt file, verdict file, change list, Undo) without an agent or an account.
 // `--version` and `auth status` answer like claude 2.1; `-p` reads the prompt on
 // stdin, adds src/smoke-agent.txt to the project, and writes a COMPLETED verdict
-// to the path the prompt names. Never used outside scripts/smoke.
+// to the path the prompt names. Two more turns for the consult smoke step:
+// - an agent whose instructions say SMOKE-ASK-TEAM asks its teammate `architect`
+//   in its verdict (BLOCKED), and on the follow-up writes the answer it got to
+//   src/smoke-consulted.txt;
+// - asked as a teammate, it edits src/smoke-consult-edit.txt (which the board
+//   must undo) and writes its answer to the file the prompt names.
+// Never used outside scripts/smoke.
 /* eslint-disable */
 const fs = require('fs');
 const path = require('path');
@@ -14,19 +20,47 @@ if (args.includes('--version')) { console.log('2.1.0 (Claude Code)'); process.ex
 if (args[0] === 'auth' && args[1] === 'status') { console.log('{"loggedIn": true, "authMethod": "smoke"}'); process.exit(0); }
 if (!args.includes('-p')) { console.error('fake claude: only -p, --version and auth status'); process.exit(2); }
 
+const SMOKE_ANSWER = 'Sessions live in the sessions table (smoke answer)';
+
+function writeIn(rel, text) {
+  const file = path.join(process.cwd(), rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+
 let prompt = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => { prompt += d; });
 process.stdin.on('end', () => {
+  // Asked as a teammate: try an edit (the board undoes it), then answer.
+  const answerAt = /Write your answer \(only the JSON object\) to this file, creating it: (.+)/.exec(prompt);
+  if (answerAt && prompt.includes('asks you a question in your area')) {
+    writeIn(path.join('src', 'smoke-consult-edit.txt'), 'a teammate must not leave this\n');
+    const answerPath = answerAt[1].trim();
+    fs.mkdirSync(path.dirname(answerPath), { recursive: true });
+    fs.writeFileSync(answerPath, JSON.stringify({ answer: SMOKE_ANSWER }));
+    console.log('answered');
+    return;
+  }
   // The verdict path sits in the fenced block after "write a verdict JSON to EXACTLY this file path:".
   const at = prompt.indexOf('write a verdict JSON to EXACTLY this file path');
   const block = at >= 0 ? /```\s*\n\s*(.+?)\s*\n\s*```/s.exec(prompt.slice(at)) : null;
   const runId = /"run_id": "([^"]+)"/.exec(prompt)?.[1];
   if (!block) { console.error('fake claude: no verdict path in the prompt'); process.exit(3); }
   const verdictPath = block[1].trim();
-  fs.mkdirSync(path.join(process.cwd(), 'src'), { recursive: true });
-  fs.writeFileSync(path.join(process.cwd(), 'src', 'smoke-agent.txt'), 'written by the smoke stand-in agent\n');
+  let verdict;
+  // The answer arrives as a follow-up, inside JSON in the prompt (its line breaks escaped).
+  const answered = /Architect answered(?: earlier on this card)?:(?:\s|\\n)*([^\n\\"]+)/.exec(prompt);
+  if (answered) {
+    writeIn(path.join('src', 'smoke-consulted.txt'), `${answered[1].trim()}\n`);
+    verdict = { verdict: 'COMPLETED', summary: 'Used the answer from Architect' };
+  } else if (prompt.includes('SMOKE-ASK-TEAM')) {
+    verdict = { verdict: 'BLOCKED', summary: 'Asking Architect', board: { questions: [{ text: 'Which table holds sessions?', to: 'architect', context: 'Searched src/ and found no session store' }] } };
+  } else {
+    writeIn(path.join('src', 'smoke-agent.txt'), 'written by the smoke stand-in agent\n');
+    verdict = { verdict: 'COMPLETED', summary: 'Added src/smoke-agent.txt' };
+  }
   fs.mkdirSync(path.dirname(verdictPath), { recursive: true });
-  fs.writeFileSync(verdictPath, JSON.stringify({ verdict: 'COMPLETED', summary: 'Added src/smoke-agent.txt', ...(runId ? { run_id: runId } : {}) }, null, 2));
-  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Added src/smoke-agent.txt' }));
+  fs.writeFileSync(verdictPath, JSON.stringify({ ...verdict, ...(runId ? { run_id: runId } : {}) }, null, 2));
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: verdict.summary }));
 });

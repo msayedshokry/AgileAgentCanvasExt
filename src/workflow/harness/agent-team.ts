@@ -38,6 +38,8 @@ export interface TeamAgent {
   readonly kind?: 'person';
   /** One emoji shown wherever the agent appears (agent-avatars.ts). */
   readonly avatar?: string;
+  /** What teammates can ask it about ("data model, API contracts"); shown in every brief's team list. */
+  readonly askAbout?: string;
 }
 
 /** True for a person on the team: their cards never start an agent run. */
@@ -60,6 +62,7 @@ export function capacityOf(agent: TeamAgent): number {
 
 export const MAX_ROLE_CHARS = 120;
 export const MAX_INSTRUCTIONS_CHARS = 4000;
+export const MAX_ASK_ABOUT_CHARS = 200;
 
 /** Model ids as CLIs print them: `sonnet`, `gpt-reserve`, `opencode/big-pickle`, `claude-fable-5-1[1m]`. */
 const MODEL_PATTERN = /^[A-Za-z0-9][\w.:/@[\]+-]{0,99}$/;
@@ -85,13 +88,18 @@ export interface ParsedTeam {
 function parseAgent(raw: unknown, index: number, seen: Set<string>): TeamAgent | string {
   const where = `agents[${index}]`;
   if (!raw || typeof raw !== 'object') return `${where}: not an object`;
-  const { id, name, harness, model, role, instructions, lead, skills, maxConcurrent, kind, avatar } = raw as Record<string, unknown>;
+  const { id, name, harness, model, role, instructions, lead, skills, maxConcurrent, kind, avatar, askAbout } = raw as Record<string, unknown>;
   if (typeof id !== 'string' || !ID_PATTERN.test(id)) return `${where}: "id" must be lowercase letters, digits and dashes`;
   if (seen.has(id)) return `${where}: duplicate id "${id}"`;
   if (typeof name !== 'string' || !name.trim() || name.length > MAX_NAME) return `${where}: "name" must be 1-${MAX_NAME} characters`;
   if (kind !== undefined && kind !== 'person' && kind !== 'agent') return `${where}: "kind" must be "agent" or "person"`;
   if (avatar !== undefined && !isAgentAvatar(avatar)) return `${where}: "avatar" must be one emoji, such as "🦊"`;
-  if (kind === 'person') return parsePerson(id, name.trim(), role, lead, where, seen, avatar);
+  if (askAbout !== undefined && (typeof askAbout !== 'string' || askAbout.length > MAX_ASK_ABOUT_CHARS)) return `${where}: "askAbout" must be up to ${MAX_ASK_ABOUT_CHARS} characters`;
+  const about = typeof askAbout === 'string' && askAbout.trim() ? { askAbout: askAbout.trim() } : {};
+  if (kind === 'person') {
+    const person = parsePerson(id, name.trim(), role, lead, where, seen, avatar);
+    return typeof person === 'string' ? person : { ...person, ...about };
+  }
   if (typeof harness !== 'string' || harness === 'auto' || !isHarnessChoice(harness)) return `${where}: "harness" must be an installed-agent id such as "claude" or "codex"`;
   if (model !== undefined && model !== '' && (typeof model !== 'string' || !isValidModelId(model))) {
     return `${where}: "model" must be a model id such as "sonnet" or "opencode/big-pickle"`;
@@ -118,6 +126,7 @@ function parseAgent(raw: unknown, index: number, seen: Set<string>): TeamAgent |
     ...(Array.isArray(skills) && skills.length ? { skills: [...new Set(skills as string[])] } : {}),
     ...(typeof maxConcurrent === 'number' && maxConcurrent !== DEFAULT_MAX_CONCURRENT ? { maxConcurrent } : {}),
     ...(isAgentAvatar(avatar) ? { avatar } : {}),
+    ...about,
   };
 }
 

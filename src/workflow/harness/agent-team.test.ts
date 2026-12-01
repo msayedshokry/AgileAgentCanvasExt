@@ -194,3 +194,11 @@ describe('people on the team', () => {
     expect(personBlockReason('Maya')).toBe('Assigned to Maya, a person, so no agent runs it. Move the card yourself, or assign it to an agent.');
   });
 });
+
+describe('askAbout', () => {
+  it('keeps what an agent or a person can be asked about, trimmed, and refuses one too long', () => {
+    expect(validateAgent({ id: 'a', name: 'A', harness: 'claude', askAbout: '  data model  ' })).toEqual({ agent: { id: 'a', name: 'A', harness: 'claude', askAbout: 'data model' } });
+    expect(validateAgent({ id: 'p', name: 'P', kind: 'person', askAbout: 'priorities' })).toMatchObject({ agent: { kind: 'person', askAbout: 'priorities' } });
+    expect(validateAgent({ id: 'a', name: 'A', harness: 'claude', askAbout: 'x'.repeat(201) })).toEqual({ error: '"askAbout" must be up to 200 characters' });
+  });
+});

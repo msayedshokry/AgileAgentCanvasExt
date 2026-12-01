@@ -35,9 +35,11 @@ export const BOARD_TOOLS: readonly BoardTool[] = [
   },
   {
     name: 'board_ask',
-    description: 'Ask the user something only they can answer, and wait for the answer (up to 10 minutes). Use it instead of guessing when a wrong guess would waste the work. If no answer comes, end your run with verdict BLOCKED and the question in the verdict.',
+    description: 'Ask instead of guessing when a wrong guess would waste the work, and wait for the answer. With "to" set to a teammate\'s agent id (or "lead"), that teammate answers from the card\'s code in a few minutes; without "to", the user answers (up to 10 minutes). A question no teammate can answer goes to the user. If no answer comes, end your run with verdict BLOCKED and the question in the verdict.',
     inputSchema: obj({
       questions: { type: 'array', items: text('One question.', 4000), minItems: 1, maxItems: 3 },
+      to: text('Who should answer: a teammate\'s agent id from your brief, "lead", or leave it out for the user.', 80),
+      context: text('For a teammate: what you tried and why you ask, so they need not guess.', 4000),
     }, ['questions']),
   },
   {

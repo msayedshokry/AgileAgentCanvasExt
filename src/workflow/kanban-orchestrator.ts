@@ -809,7 +809,7 @@ export class KanbanOrchestrator {
     // Any stop without a result to keep (aborted, budget, circuit, iteration cap, a failed
     // merge, an unexpected gate verdict) puts the card back, so it never sits in a
     // working column with nothing running. Not when you moved it, or it waits for your answer.
-    const waitsForAnswer = (verdict?.board?.questions ?? []).length > 0;
+    const waitsForAnswer = (verdict?.board?.questions ?? []).length > 0 || (verdict?.board?.consults ?? []).length > 0;
     if (!opts.keepColumn && !waitsForAnswer) {
       try {
         const found = this.store.findArtifactById(id);
@@ -834,15 +834,18 @@ export class KanbanOrchestrator {
     // An agent that stopped to ask the user waits for an answer in the Inbox
     // (views/board-protocol.ts); that is not a failure, so no warning popup.
     const questions = verdict?.board?.questions ?? [];
+    const consults = verdict?.board?.consults ?? [];
     const failure = questions.length > 0
       ? { kind: 'needs-answer' as const, title: 'Waiting for your answer', detail: questions.map((q) => `- ${q}`).join('\n'), actions: [] }
-      : verdictFailure(verdict?.verdict, `${verdict?.summary ?? ''}\n${reason}`);
+      : consults.length > 0
+        ? { kind: 'needs-answer' as const, title: `Asking ${[...new Set(consults.map((c) => c.to))].join(', ')}`, detail: consults.map((c) => `- ${c.question}`).join('\n'), actions: [] }
+        : verdictFailure(verdict?.verdict, `${verdict?.summary ?? ''}\n${reason}`);
     try {
       kanbanProgress.fire({ artifactId: id, agentState: { status: 'interrupted', failure } });
     } catch {
       // emitter may be disposed
     }
-    if (questions.length === 0) {
+    if (questions.length === 0 && consults.length === 0) {
       try {
         vscode.window.showWarningMessage(
           `Autonomous run stopped for ${id}: ${detail}${diagnosticHint}${revertMessage}`

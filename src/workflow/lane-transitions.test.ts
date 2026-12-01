@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
     jumpToTerminal: vi.fn(() => false),
     attachWebviewStream: vi.fn(() => ({ dispose: vi.fn() })),
     finishCardEdits: vi.fn(async () => undefined),
+    applyBoardVerdict: vi.fn(),
   },
   verdict: {
     current: undefined as undefined | { verdict: string; summary?: string },
@@ -169,5 +170,29 @@ describe('LaneTransitionEngine', () => {
       (c: any[]) => c[0] === 'story' && c[1] === 'S-1' && c[2]?.status === 'ready-for-dev'
     );
     expect(revertCalls.length).toBe(0);
+  });
+
+  it('single-shot terminal path: a BLOCKED verdict that asks a teammate or the user keeps the card where it is', async () => {
+    for (const board of [
+      { questions: [], consults: [{ to: 'architect', question: 'Which table?' }], proposals: [] },
+      { questions: ['8 or 12?'], proposals: [] },
+    ]) {
+      mocks.terminal.launchHarness.mockResolvedValue({ kind: 'cli', sessionId: 'session-1' });
+      mocks.terminal.getTerminalSession.mockReturnValue({} as any); // the terminal stays open after the agent stops
+      mocks.verdict.current = { verdict: 'BLOCKED', summary: 'Asking', board } as unknown as typeof mocks.verdict.current;
+      const store = fakeStore('ready-for-dev');
+      await new LaneTransitionEngine(store, fakeExecutor()).handleTransition('S-1', 'ready-for-dev', 'in-progress', 'story');
+      await new Promise((r) => setTimeout(r, 0));
+      await Promise.resolve();
+      await Promise.resolve();
+      const revertCalls = (store.updateArtifact as any).mock.calls.filter(
+        (c: any[]) => c[0] === 'story' && c[1] === 'S-1' && c[2]?.status === 'ready-for-dev'
+      );
+      expect(revertCalls.length).toBe(0);
+      // The board gets the verdict, so the questions reach a teammate or the Inbox.
+      expect(mocks.terminal.applyBoardVerdict).toHaveBeenLastCalledWith('S-1', expect.any(String), expect.objectContaining({ verdict: 'BLOCKED', board }));
+      // The card's lock is freed, so the answer's follow-up run can start while the terminal stays open.
+      expect(concurrencyQueue.isLocked('S-1')).toBe(false);
+    }
   });
 });

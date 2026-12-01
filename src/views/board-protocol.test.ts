@@ -5,9 +5,10 @@ vi.mock('../workflow/kanban-orchestrator', () => ({ setAgentResolver: vi.fn(), a
 vi.mock('../workflow/kanban-verdict', () => ({ getOutputFolder: () => '' }));
 vi.mock('./follow-up-messages', () => ({ followUpSender: vi.fn() }));
 vi.mock('../workflow/goal-decomposer', () => ({ goalDecomposer: { on: vi.fn(), off: vi.fn(), pendingReview: () => [] } }));
+vi.mock('./consults', () => ({ consultTeammate: vi.fn() }));
 
 import { liveQuestions } from './board-live';
-import { applyAgentVerdict, epicContextFor, epicOf, proposalKey, saveEpicContext, type BoardProtocolDeps } from './board-protocol';
+import { answerConsults, applyAgentVerdict, epicContextFor, epicOf, hintsFor, proposalKey, saveEpicContext, type BoardProtocolDeps } from './board-protocol';
 import type { AgentTeam } from '../workflow/harness/agent-team';
 import type { KanbanVerdict } from '../workflow/kanban-verdict';
 
@@ -165,5 +166,47 @@ describe('epic context', () => {
     await saveEpicContext(store, 'E-1', { paths: '../outside' }, post);
     expect(post).toHaveBeenLastCalledWith({ type: 'kanban:epicContextError', artifactId: 'E-1', error: 'Path "../outside" must stay inside the workspace' });
     expect(updateArtifact).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('questions a verdict puts to teammates', () => {
+  const effect = (consults: Array<{ to: string; question: string }>) => ({ type: 'consults' as const, author: 'Dev', agent: dev, consults });
+
+  it('sends the teammates\' answers back to the agent in one follow-up', async () => {
+    const followUp = vi.fn(async () => undefined);
+    const { deps, notified } = makeDeps({
+      followUp,
+      consult: async (ask) => ({ kind: 'answered', teammate: reviewer, reply: `Reviewer answered:\n${ask.question.toUpperCase()}` }),
+    });
+    await answerConsults(deps, 'S-1', effect([{ to: 'reviewer', question: 'a?' }, { to: 'reviewer', question: 'b?' }]));
+    expect(followUp).toHaveBeenCalledWith('S-1', 'You asked:\n- a?\n\nReviewer answered:\nA?\n\nYou asked:\n- b?\n\nReviewer answered:\nB?');
+    expect(notified).toEqual([]);
+  });
+
+  it('puts what no teammate answered in the Inbox, with the answers so far and the questions already waiting', async () => {
+    const followUp = vi.fn(async () => undefined);
+    const { deps, notified } = makeDeps({
+      followUp,
+      pendingQuestions: () => ['Ship today?'],
+      consult: async (ask) => (ask.to === 'reviewer'
+        ? { kind: 'answered', teammate: reviewer, reply: 'Reviewer answered:\nyes' }
+        : { kind: 'user', reason: '"dba" is not on the team; asking you' }),
+    });
+    await answerConsults(deps, 'S-1', effect([{ to: 'reviewer', question: 'Covered?' }, { to: 'dba', question: 'Index?' }]));
+    expect(followUp).not.toHaveBeenCalled();
+    expect(notified).toEqual([['S-1', 'question', 'Dev asks 2 questions', {
+      details: ['Ship today?', 'Index? ["dba" is not on the team; asking you]', '(answered) Covered? -> Reviewer answered:\nyes'],
+    }]]);
+  });
+});
+
+describe('hintsFor', () => {
+  it('names teammates whose stories changed the card\'s files', () => {
+    const store = {
+      findArtifactById: (id: string) => (id === 'S-1' ? { type: 'story', artifact: { id: 'S-1', devAgentRecord: { filesModified: ['src/db.ts'] } } } : null),
+      getEpics: () => [{ id: 'E-1', stories: [{ id: 'S-1' }, { id: 'S-0', devAgentRecord: { filesModified: [{ path: 'src/db.ts', action: 'modified' }] } }] }],
+    };
+    const hints = hintsFor(store as never, { agents: [dev, reviewer], assignments: { 'S-0': 'reviewer' } }, 'S-1');
+    expect(hints.get('reviewer')).toEqual(['changed src/db.ts (S-0)']);
   });
 });

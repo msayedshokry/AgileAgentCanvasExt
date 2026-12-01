@@ -5,7 +5,7 @@
 // side effects live in views/board-protocol.ts.
 // See docs/plans/2026-11-25-agent-board-protocol.md, D2 and flows A–D.
 
-import type { BoardProposal, BoardTestResult } from './board-actions';
+import type { BoardConsult, BoardProposal, BoardTestResult } from './board-actions';
 import type { TeamAgent } from './agent-team';
 import type { KanbanVerdict } from '../kanban-verdict';
 import type { MemoryKind } from './project-memory';
@@ -18,6 +18,7 @@ export interface MemoryNote { readonly kind: MemoryKind; readonly author: string
 export type BoardEffect =
   | { readonly type: 'note'; readonly author: string; readonly text: string }
   | { readonly type: 'questions'; readonly author: string; readonly questions: readonly string[] }
+  | { readonly type: 'consults'; readonly author: string; readonly agent?: TeamAgent; readonly consults: readonly BoardConsult[] }
   | { readonly type: 'proposals'; readonly author: string; readonly proposals: readonly BoardProposal[] }
   | { readonly type: 'handoff'; readonly to: TeamAgent; readonly from: string; readonly note?: string }
   | { readonly type: 'remember'; readonly entries: readonly MemoryNote[] }
@@ -44,7 +45,7 @@ export function memoryNotes(verdict: KanbanVerdict, author: string, final: boole
   if (!final) return notes;
   if (board?.notes) notes.push({ kind: 'note', author, text: board.notes });
   const summary = verdict.summary?.trim();
-  if (verdict.verdict === 'BLOCKED' && summary && !board?.questions.length) {
+  if (verdict.verdict === 'BLOCKED' && summary && !board?.questions.length && !board?.consults?.length) {
     notes.push({ kind: 'failure', author, text: `Blocked: ${summary}` });
   }
   return notes;
@@ -58,6 +59,8 @@ export function planBoardEffects({ verdict, agent, fallbackAuthor, roster, final
 
   if (board?.notes) effects.push({ type: 'note', author, text: board.notes });
   if (board?.questions.length) effects.push({ type: 'questions', author, questions: board.questions });
+  // Final verdicts only: a live board_ask with "to" is answered in the run (views/board-live.ts).
+  if (final && board?.consults?.length) effects.push({ type: 'consults', author, ...(agent ? { agent } : {}), consults: board.consults });
   if (board?.proposals.length) effects.push({ type: 'proposals', author, proposals: board.proposals });
   // Only the final verdict: a live report repeated at the end would count the same run twice.
   if (final && (board?.testResults?.length || board?.dodConfirmed?.length)) {

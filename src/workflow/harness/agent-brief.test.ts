@@ -111,3 +111,22 @@ describe('epic context in the brief', () => {
   });
 });
 
+describe('buildAgentBrief: asking the team', () => {
+  const architect = { id: 'architect', name: 'Architect', harness: 'codex', role: 'Owns the design', askAbout: 'data model, API contracts' };
+  const pat = { id: 'pat', name: 'Pat', harness: '', kind: 'person' as const, role: 'Product owner' };
+
+  it('lists what each teammate can be asked about and who knows this card, and how to ask', () => {
+    const brief = buildAgentBrief({
+      agent: dev, cliLabel: 'Claude Code', roster: [dev, architect, pat], notes: [],
+      hints: new Map([['architect', ['changed src/db.ts (S-0)']]]),
+    });
+    expect(brief).toContain('- `architect` — Architect: Owns the design. Ask about: data model, API contracts. Knows this card: changed src/db.ts (S-0)');
+    expect(brief).toContain('### Asking the team');
+    expect(brief).toContain('`"to": "lead"`');
+  });
+
+  it('has no "Asking the team" when the only others are people', () => {
+    const brief = buildAgentBrief({ agent: dev, cliLabel: 'Claude Code', roster: [dev, pat], notes: [] });
+    expect(brief).not.toContain('### Asking the team');
+  });
+});

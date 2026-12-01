@@ -125,6 +125,18 @@ describe('AgentEditor — role, instructions and lead', () => {
       skills: [], maxConcurrent: 1,
     } });
   });
+
+  it('saves what teammates can ask the agent about, and keeps it when editing again', () => {
+    const team: AgentTeamView = { ...TEAM, agents: TEAM.agents.map(a => (a.id === 'dev' ? { ...a, askAbout: 'auth flows' } : a)) };
+    render(<AgentEditor team={team} onClose={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Dev Agent' }));
+    const field = screen.getByRole('textbox', { name: 'Ask me about' }) as HTMLInputElement;
+    expect(field.value).toBe('auth flows');
+    expect(screen.getByText(/Other agents ask this one before guessing/)).toBeTruthy();
+    fireEvent.change(field, { target: { value: ' data model ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(posted).toContainEqual({ type: 'kanban:saveAgent', agent: expect.objectContaining({ id: 'dev', askAbout: 'data model' }) });
+  });
 });
 
 describe('AgentEditor — skills, capacity, preview and usage', () => {

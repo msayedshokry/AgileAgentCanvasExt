@@ -8,7 +8,7 @@
 import * as vscode from 'vscode';
 import type { ArtifactStore } from '../state/artifact-store';
 import type { ArtifactChanges } from '../types';
-import { agentVerdicts, setEpicContextResolver, setProjectMemoryResolver, terminalExecutor, type AgentVerdictEvent } from '../workflow/terminal-executor';
+import { agentVerdicts, setEpicContextResolver, setProjectMemoryResolver, setTeamHintsResolver, terminalExecutor, type AgentVerdictEvent } from '../workflow/terminal-executor';
 import { liveQuestions, registerBoardLive } from './board-live';
 import { normalizeQuestion } from '../workflow/board-live/live-questions';
 import { answerFollowUp, appendNote, LIVE_WORKFLOW, planBoardEffects, type BoardEffect, type MemoryNote } from '../workflow/harness/board-effects';
@@ -22,10 +22,13 @@ import { goalDecomposer, type ProposedStory } from '../workflow/goal-decomposer'
 import { getOutputFolder } from '../workflow/kanban-verdict';
 import { dismissNeedsYou, needsYouList, notifyNeedsYou, type AttentionExtra, type AttentionKind } from './needs-you';
 import { followUpSender, recordYouSafely } from './follow-up-messages';
+import { consultTeammate, type ConsultAsk, type ConsultDone } from './consults';
+import { consultFollowUp, teamHints } from '../workflow/harness/consult';
 import { confirmDod } from '../validation/dod';
 import { storeUpdate } from '../validation/fix-plans';
 import { resultChanges } from '../validation/test-results';
-import { buildProjectIndex, type ProjectIndex } from '../validation/project-index';
+import { buildProjectIndex, storyFiles, type ProjectIndex } from '../validation/project-index';
+import type { Story } from '../types';
 import { passHashes } from '../validation/suspect-links';
 import { traceElement } from '../validation/queries';
 import { createLogger } from '../utils/logger';
@@ -49,6 +52,12 @@ export interface BoardProtocolDeps {
   readonly now: () => Date;
   /** Adds entries to project memory (project-memory.ts). */
   readonly remember?: (entries: readonly MemoryEntry[]) => void;
+  /** Ask a teammate (views/consults.ts). */
+  readonly consult?: (ask: ConsultAsk) => Promise<ConsultDone>;
+  /** Send the card's agent a follow-up in the same conversation. */
+  readonly followUp?: (cardId: string, text: string) => Promise<void>;
+  /** The questions already waiting on the user for this card. */
+  readonly pendingQuestions?: (cardId: string) => readonly string[];
 }
 
 /** The epic a card belongs to: itself when it is an epic, else the epic holding it. */
@@ -120,6 +129,10 @@ async function applyEffect(deps: BoardProtocolDeps, cardId: string, effect: Boar
       deps.notify(cardId, 'question', `${effect.author} asks ${open.length === 1 ? 'a question' : `${open.length} questions`}`, { details: open });
       return;
     }
+    case 'consults':
+      // Teammates take minutes: answer in the background, so the rest of the verdict applies now.
+      void answerConsults(deps, cardId, effect).catch((err) => logger.warn(`[BoardProtocol] consults on ${cardId} failed: ${errMsg(err)}`));
+      return;
     case 'proposals': {
       const epicId = epicOf(deps.store, cardId);
       const stories: ProposedStory[] = effect.proposals.map((p, i) => ({
@@ -150,6 +163,32 @@ async function applyEffect(deps: BoardProtocolDeps, cardId: string, effect: Boar
       await recordResults(deps, cardId, effect);
       return;
   }
+}
+
+/**
+ * Questions an agent's verdict put to teammates. Each teammate answers in
+ * turn; once all have, the agent gets the answers as a follow-up in the same
+ * conversation. A question no teammate answered goes to the user's Inbox,
+ * with the answers so far, and everything goes back with the user's answer.
+ */
+export async function answerConsults(deps: BoardProtocolDeps, cardId: string, effect: Extract<BoardEffect, { type: 'consults' }>): Promise<void> {
+  const answered: Array<{ question: string; reply: string }> = [];
+  const forUser: string[] = [];
+  for (const c of effect.consults) {
+    const done: ConsultDone = deps.consult
+      ? await deps.consult({ cardId, ...(effect.agent ? { asker: effect.agent } : {}), askerName: effect.author, to: c.to, question: c.question, ...(c.context ? { context: c.context } : {}) })
+      : { kind: 'user', reason: 'teammates cannot be asked here' };
+    if (done.kind === 'answered') answered.push({ question: c.question, reply: done.reply });
+    else forUser.push(`${c.question}${done.person ? ` (for ${done.person.name})` : ''}${done.reason ? ` [${done.reason}]` : ''}`);
+  }
+  if (forUser.length) {
+    const already = deps.pendingQuestions?.(cardId) ?? [];
+    const known = answered.map((a) => `(answered) ${a.question} -> ${a.reply}`);
+    const details = [...already, ...forUser, ...known];
+    deps.notify(cardId, 'question', `${effect.author} asks ${details.length - known.length === 1 ? 'a question' : `${details.length - known.length} questions`}`, { details });
+    return;
+  }
+  if (answered.length) await deps.followUp?.(cardId, consultFollowUp(answered));
 }
 
 /**
@@ -255,7 +294,18 @@ function defaultDeps(store: ArtifactStore): BoardProtocolDeps {
     },
     now: () => new Date(),
     remember: (entries) => { rememberEntries(getOutputFolder(), entries); },
+    consult: (ask) => consultTeammate(store, ask),
+    followUp: (cardId, text) => followUpSender(store).submit(cardId, text, () => undefined, { note: false }),
+    pendingQuestions: (cardId) => needsYouList().find((i) => i.artifactId === cardId && i.kind === 'question')?.details ?? [],
   };
+}
+
+/** Why teammates may know a card: they worked on it, or their stories changed its files. */
+export function hintsFor(store: Pick<ArtifactStore, 'findArtifactById' | 'getEpics'>, team: AgentTeam, cardId: string): Map<string, string[]> {
+  const card = store.findArtifactById(cardId);
+  const files = (s: unknown) => storyFiles(s as Story).map((f) => f.path);
+  const stories = store.getEpics().flatMap((e) => (e.stories ?? []).map((s) => ({ id: String(s.id), filesModified: files(s) })));
+  return teamHints({ cardId, team, notes: readAgentNotes(card?.artifact), cardFiles: card?.type === 'story' ? files(card.artifact) : [], stories });
 }
 
 /** Board messages for questions and proposals. Returns true when the message was ours. */
@@ -306,6 +356,7 @@ export function registerBoardProtocol(context: vscode.ExtensionContext, store: A
     notifyQuestion: (cardId, reason, questions) => notifyNeedsYou(cardId, 'question', reason, { details: questions }),
     dismiss: (cardId) => dismissNeedsYou(cardId),
     takeMessages: (cardId) => followUpSender(store).takeForRun(cardId),
+    consult: (ask) => consultTeammate(store, ask),
     memory: {
       recall: (query) => searchMemory(loadMemory(getOutputFolder()), query),
       remember: (cardId, author, text) => rememberFor(deps, cardId, [{ kind: 'lesson', author, text }]),
@@ -314,6 +365,9 @@ export function registerBoardProtocol(context: vscode.ExtensionContext, store: A
   // Context the user attached to the card's epic goes into every run's brief (L9).
   setEpicContextResolver((cardId) => epicContextFor(store, cardId));
   context.subscriptions.push({ dispose: () => setEpicContextResolver(undefined) });
+  // Who on the team knows this card: in the team list of every brief, to pick whom to ask.
+  setTeamHintsResolver((cardId) => hintsFor(store, deps.readTeam(), cardId));
+  context.subscriptions.push({ dispose: () => setTeamHintsResolver(undefined) });
   // What earlier runs learned (project-memory.md) goes into every run's brief too.
   setProjectMemoryResolver((cardId) => memoryBriefFor(store, getOutputFolder(), cardId));
   context.subscriptions.push({ dispose: () => setProjectMemoryResolver(undefined) });

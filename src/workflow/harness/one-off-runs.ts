@@ -14,6 +14,7 @@ import { appendRunHistory } from './run-history';
 const logger = createLogger('one-off-runs');
 
 import type { OneOffWorkflow } from './one-off-workflows';
+import type { CONSULT_WORKFLOW } from './consult';
 
 // Workflow ids these runs are recorded under (history and per-workflow cost).
 export {
@@ -24,7 +25,11 @@ export {
 export type OneOffVerdict = 'COMPLETED' | 'FAILED' | 'ABORTED';
 
 export interface OneOffRun {
-  readonly workflowId: OneOffWorkflow;
+  /** A one-off workflow, or `consult` (recorded against the card it was about). */
+  readonly workflowId: OneOffWorkflow | typeof CONSULT_WORKFLOW;
+  /** The team agent that ran it (a consult's teammate), for per-agent usage. */
+  readonly agent?: string;
+  readonly model?: string;
   /** The plan id, or the draft's id. */
   readonly artifactId: string;
   readonly runId: string;
@@ -49,6 +54,7 @@ export function recordOneOffRun(outputFolder: string, run: OneOffRun): void {
   try {
     appendRunHistory(outputFolder, {
       runId: run.runId, artifactId: run.artifactId, workflowId: run.workflowId, harness: run.harness,
+      ...(run.agent ? { agent: run.agent } : {}), ...(run.model ? { model: run.model } : {}),
       verdict: run.verdict, summary: run.summary, startedAt: run.startedAt, finishedAt: run.finishedAt,
       ...(usage ? { usage: { input: usage.inputTokens, output: usage.outputTokens, cacheRead: usage.cacheReadTokens, cacheWrite: usage.cacheCreationTokens } } : {}),
     });

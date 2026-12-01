@@ -50,7 +50,7 @@ export interface BoardLiveHook {
   readonly shimPath: string;
   /** The endpoint URL, starting it on first use; undefined when it can't run. */
   endpoint(): Promise<string | undefined>;
-  issue(scope: { runId: string; cardId: string; agentId?: string; agentName?: string }): string;
+  issue(scope: { runId: string; cardId: string; agentId?: string; agentName?: string; cwd?: string }): string;
   revoke(token: string, cardId: string): void;
 }
 let boardLive: BoardLiveHook | undefined;
@@ -65,6 +65,14 @@ let epicContextOf: EpicContextResolver | undefined;
 
 export function setEpicContextResolver(resolver: EpicContextResolver | undefined): void {
   epicContextOf = resolver;
+}
+
+/** Why teammates may know a card, by agent id (views/board-protocol.ts registers it). */
+export type TeamHintsResolver = (cardId: string) => ReadonlyMap<string, readonly string[]> | undefined;
+let teamHintsOf: TeamHintsResolver | undefined;
+
+export function setTeamHintsResolver(resolver: TeamHintsResolver | undefined): void {
+  teamHintsOf = resolver;
 }
 
 /** The project-memory section for a card's brief (views/board-protocol.ts registers it). */
@@ -593,7 +601,11 @@ export class TerminalExecutor implements vscode.Disposable {
     try { epicContext = artifact?.id ? epicContextOf?.(String(artifact.id)) : undefined; } catch (err) {
       logger.warn(`[TerminalExecutor] Could not read the epic context for ${String(artifact?.id)}: ${errMsg(err)}`);
     }
-    const input = { agent, cliLabel, model, roster, notes: readAgentNotes(artifact), skills: this.skillsFor(agent, outputFolder, workspaceDir), liveTools, epicContext, memory };
+    let hints: ReturnType<TeamHintsResolver>;
+    try { hints = artifact?.id ? teamHintsOf?.(String(artifact.id)) : undefined; } catch (err) {
+      logger.warn(`[TerminalExecutor] Could not read team hints for ${String(artifact?.id)}: ${errMsg(err)}`);
+    }
+    const input = { agent, cliLabel, model, roster, notes: readAgentNotes(artifact), skills: this.skillsFor(agent, outputFolder, workspaceDir), liveTools, epicContext, memory, hints };
     return resumed ? buildResumeBrief(input) : buildAgentBrief(input);
   }
 
@@ -621,12 +633,12 @@ export class TerminalExecutor implements vscode.Disposable {
    * Undefined when the endpoint can't run; the verdict's "board" object still works.
    */
   private async prepareBoardLive(
-    adapter: HarnessAdapter, runId: string, artifactId: string, agent: TeamAgent | undefined, outputFolder: string,
+    adapter: HarnessAdapter, runId: string, artifactId: string, agent: TeamAgent | undefined, outputFolder: string, cwd?: string,
   ): Promise<BoardMcpLaunch | undefined> {
     if (!adapter.boardTools || !boardLive) return undefined;
     const url = await boardLive.endpoint();
     if (!url) return undefined;
-    const token = boardLive.issue({ runId, cardId: artifactId, agentId: agent?.id, agentName: agent?.name });
+    const token = boardLive.issue({ runId, cardId: artifactId, agentId: agent?.id, agentName: agent?.name, ...(cwd ? { cwd } : {}) });
     const base = path.join(promptDir(outputFolder), `${sanitizeResultId(artifactId)}-${sanitizeResultId(runId)}`);
     const credentials = `${base}.board.json`;
     const configFile = `${base}.mcp.json`;
@@ -659,6 +671,15 @@ export class TerminalExecutor implements vscode.Disposable {
   }
 
   /** The named agent a card is assigned to, if any (see harness/agent-team.ts). */
+  /**
+   * A run started outside executeAndAwaitVerdict (a card dragged to start
+   * while auto-advance is off) finished: hand its verdict to the board, so
+   * its notes, questions, questions for teammates and proposals count too.
+   */
+  applyBoardVerdict(artifactId: string, workflowId: string, verdict: KanbanVerdict): void {
+    agentVerdicts.fire({ artifactId, workflowId, verdict, agent: this.assigneeOf(artifactId) });
+  }
+
   private assigneeOf(artifactId: string): TeamAgent | undefined {
     try {
       return assignedAgent(readAgentTeam(getOutputFolder()).team, artifactId);
@@ -748,7 +769,7 @@ export class TerminalExecutor implements vscode.Disposable {
     // A resumed conversation already holds the full brief; send only the new turn.
     const resumed = sessionPlan?.resume === true;
     const projectContext = resumed ? undefined : withCodeGraphHint(loadProjectContext(outputFolder), workspaceDir, options?.cwd);
-    const board = await this.prepareBoardLive(adapter, sessionId, artifactId, assignee, outputFolder);
+    const board = await this.prepareBoardLive(adapter, sessionId, artifactId, assignee, outputFolder, options?.cwd ?? workspaceDir);
     const memory = resumed ? undefined : memoryFor(artifact?.id ? String(artifact.id) : undefined);
     const brief = this.briefFor(artifact, assignee, adapter.label, assignee?.harness === adapter.id ? assignee.model : undefined, resumed, outputFolder, options?.cwd ?? workspaceDir, !!board, memory);
     const prompt = resumed
@@ -1466,6 +1487,18 @@ export class TerminalExecutor implements vscode.Disposable {
   private readonly cardChangeTracking = new Map<string, (opts?: { overlapped?: boolean }) => Promise<unknown>>();
   /** Card runs whose change lists may hold another card's edits (they ran in your checkout at the same time). */
   private readonly overlappedRuns = new Set<string>();
+
+  /**
+   * Cards whose agents are working in your checkout now (runs without a
+   * worktree of their own, still in progress: a finished run's terminal may
+   * stay open, but its agent is done).
+   */
+  cardsInCheckout(): string[] {
+    return [...this.cardChangeTracking.keys()].filter((id) => {
+      const session = this.activeTerminals.get(id);
+      return !!session && !session.finished;
+    });
+  }
 
   /** The card's run ended: reload the canvas and say if an artifact it changed does not match its schema. */
   async finishCardEdits(artifactId: string): Promise<void> {

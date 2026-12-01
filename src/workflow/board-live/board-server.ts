@@ -15,6 +15,8 @@ export interface RunScope {
   readonly cardId: string;
   readonly agentId?: string;
   readonly agentName?: string;
+  /** The folder the run works in (its worktree, or the checkout): where a teammate it asks reads the code. */
+  readonly cwd?: string;
 }
 
 export interface ToolResult { readonly ok: boolean; readonly text: string }

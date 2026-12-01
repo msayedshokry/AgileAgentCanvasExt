@@ -14,6 +14,7 @@
 
 export const LIMITS = {
   questions: 3,
+  consults: 3,
   proposals: 5,
   leadStories: 12,
   leadAssignments: 12,
@@ -30,9 +31,13 @@ export const LIMITS = {
 export interface BoardProposal { readonly title: string; readonly description?: string; readonly why?: string }
 export interface BoardHandoff { readonly to: string; readonly note?: string }
 export interface BoardTestResult { readonly id: string; readonly status: 'passed' | 'failed' }
+/** A question for a teammate (consult.ts), from a verdict question with "to". */
+export interface BoardConsult { readonly to: string; readonly question: string; readonly context?: string }
 
 export interface BoardActions {
   readonly questions: readonly string[];
+  /** Questions for teammates; answered by them, or by the user when they can't. */
+  readonly consults?: readonly BoardConsult[];
   readonly proposals: readonly BoardProposal[];
   readonly handoff?: BoardHandoff;
   readonly notes?: string;
@@ -82,11 +87,19 @@ export function sanitizeBoardActions(raw: unknown): Sanitized<BoardActions> {
   if (typeof raw !== 'object') return { value: NO_BOARD_ACTIONS, dropped: ['the "board" block was not an object'] };
   const obj = raw as Record<string, unknown>;
 
-  const questions = capped(
-    list(obj.questions).map((q) => text(typeof q === 'object' && q ? (q as { text?: unknown }).text : q, LIMITS.textChars))
-      .filter((q): q is string => !!q),
-    LIMITS.questions, 'questions', dropped,
-  );
+  const forUser: string[] = [];
+  const forTeam: BoardConsult[] = [];
+  for (const q of list(obj.questions)) {
+    const rec = (typeof q === 'object' && q ? q : {}) as Record<string, unknown>;
+    const question = text(typeof q === 'object' && q ? rec.text : q, LIMITS.textChars);
+    if (!question) continue;
+    const to = typeof rec.to === 'string' ? rec.to.trim().slice(0, 80) : '';
+    const context = text(rec.context, LIMITS.textChars);
+    if (to && !/^(user|you|me)$/i.test(to)) forTeam.push({ to, question, ...(context ? { context } : {}) });
+    else forUser.push(question);
+  }
+  const questions = capped(forUser, LIMITS.questions, 'questions', dropped);
+  const consults = capped(forTeam, LIMITS.consults, 'questions for teammates', dropped);
 
   const seenTitles = new Set<string>();
   const proposals = capped(list(obj.proposals).flatMap((p): BoardProposal[] => {
@@ -119,7 +132,7 @@ export function sanitizeBoardActions(raw: unknown): Sanitized<BoardActions> {
   const dodConfirmed = capped(idList(obj.dodConfirmed, 'Definition of Done id', dropped), LIMITS.dodConfirmed, 'Definition of Done ids', dropped);
   return {
     value: {
-      questions, proposals, ...(handoff ? { handoff } : {}), ...(notes ? { notes } : {}), ...(memory.length ? { memory } : {}),
+      questions, ...(consults.length ? { consults } : {}), proposals, ...(handoff ? { handoff } : {}), ...(notes ? { notes } : {}), ...(memory.length ? { memory } : {}),
       ...(testResults.length ? { testResults } : {}), ...(dodConfirmed.length ? { dodConfirmed } : {}),
     },
     dropped,
@@ -188,6 +201,6 @@ export function sanitizeLeadPlan(raw: unknown): Sanitized<LeadPlan | undefined> 
 
 /** True when the agent asked the board for anything. */
 export function hasBoardActions(a: BoardActions): boolean {
-  return a.questions.length > 0 || a.proposals.length > 0 || !!a.handoff || !!a.notes || !!a.memory?.length
+  return a.questions.length > 0 || !!a.consults?.length || a.proposals.length > 0 || !!a.handoff || !!a.notes || !!a.memory?.length
     || !!a.testResults?.length || !!a.dodConfirmed?.length;
 }

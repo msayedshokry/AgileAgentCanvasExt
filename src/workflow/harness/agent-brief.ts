@@ -7,6 +7,7 @@
 
 import { LIMITS } from './board-actions';
 import type { TeamAgent } from './agent-team';
+import { askAboutOf, MAX_CONSULTS_PER_RUN } from './consult';
 import { epicContextSection, type EpicContext } from './epic-context';
 
 export interface AgentNote {
@@ -34,12 +35,14 @@ export interface BriefInput {
   readonly epicContext?: { readonly epicId: string; readonly context: EpicContext };
   /** The project-memory section (project-memory.ts memoryForBrief). */
   readonly memory?: string;
+  /** Why teammates may know this card, by agent id (consult.ts teamHints). */
+  readonly hints?: ReadonlyMap<string, readonly string[]>;
 }
 
 const LIVE_TOOLS_SECTION = `### Board tools (live)
 You also have the \`aac_board\` tools during this run. Prefer them to the verdict's "board" object, which still works:
 - \`board_check_messages\`: messages the user sent you since the run started. Call it between steps and follow what they say.
-- \`board_ask\`: ask the user and wait for the answer (up to 10 minutes).
+- \`board_ask\`: ask and wait for the answer: the user, or a teammate with \`"to"\` (see "Asking the team").
 - \`board_note\`: leave progress or a decision on the card as you go.
 - \`board_propose\`, \`board_handoff\`: propose cards, or name the next agent.
 - \`board_get_card\`, \`board_list_epic\`: read the card and its epic as they are now.
@@ -68,15 +71,26 @@ function notesSection(notes: readonly AgentNote[]): string {
   return `### Notes on this card from earlier agents\n${recent.map((n) => `- ${n.author} (${n.at}): ${n.text}`).join('\n')}\n\n`;
 }
 
-function rosterSection(roster: readonly TeamAgent[], self?: TeamAgent): string {
+function rosterSection(roster: readonly TeamAgent[], self?: TeamAgent, hints?: BriefInput['hints']): string {
   const others = roster.filter((a) => a.id !== self?.id);
-  if (others.length === 0) return 'You are the only agent on this team, so there is nobody to hand off to.\n\n';
-  const rows = others.map((a) => `- \`${a.id}\` — ${a.name}${a.lead ? ' (lead)' : ''}${a.kind === 'person' ? ' (person)' : ''}${a.role ? `: ${a.role}` : ''}`);
-  return `### The team\n${rows.join('\n')}\n\n`;
+  if (others.length === 0) return 'You are the only agent on this team, so there is nobody to hand off to or ask.\n\n';
+  const rows = others.map((a) => {
+    const about = askAboutOf(a);
+    const knows = hints?.get(a.id);
+    return `- \`${a.id}\` — ${a.name}${a.lead ? ' (lead)' : ''}${a.kind === 'person' ? ' (person)' : ''}${a.role ? `: ${a.role}` : ''}`
+      + `${about && about !== a.role ? `. Ask about: ${about}` : ''}${knows?.length ? `. Knows this card: ${knows.join('; ')}` : ''}`;
+  });
+  const agents = others.some((a) => a.kind !== 'person');
+  return `### The team\n${rows.join('\n')}\n\n${agents ? ASKING_SECTION : ''}`;
 }
 
+const ASKING_SECTION = `### Asking the team
+Before guessing in a teammate's area, ask them. Live: \`board_ask\` with \`"to": "<agent id>"\` and a \`"context"\` saying what you tried. In the verdict: a question \`{"text": "…", "to": "<agent id>", "context": "…"}\` with verdict \`BLOCKED\`; the answer comes back to you in this conversation. The teammate reads this card's code and answers; it does not take the card (that is \`handoff\`) and cannot change files. Pick by "Ask about" and "Knows this card". If nobody clearly fits, use \`"to": "lead"\`; leave out \`"to"\` to ask the user. A question no teammate can answer goes to the user. At most ${MAX_CONSULTS_PER_RUN} teammate questions per run.
+
+`;
+
 export function buildAgentBrief(input: BriefInput): string {
-  const { agent, roster, notes, skills, liveTools, epicContext, memory } = input;
+  const { agent, roster, notes, skills, liveTools, epicContext, memory, hints } = input;
   const instructions = agent?.instructions
     ? `### Your instructions (from the user — follow them)\n${agent.instructions}\n\n`
     : '';
@@ -89,7 +103,7 @@ This card lives on an Agile Agent Canvas board. Cards move backlog → ready-for
 
 ### Working with the board
 Besides the verdict, your verdict JSON may carry a \`"board"\` object. The board reads it after you finish:
-- \`"questions"\`: up to ${LIMITS.questions} questions only the user can answer, e.g. \`[{"text": "Minimum password length: 8 or 12?"}]\`. Ask instead of guessing when a wrong guess would waste the work; then use verdict \`BLOCKED\`. The user's answer comes back to you in this same conversation.
+- \`"questions"\`: up to ${LIMITS.questions} questions only the user can answer, e.g. \`[{"text": "Minimum password length: 8 or 12?"}]\`, plus up to ${LIMITS.consults} for teammates with \`"to"\` (see "Asking the team"). Ask instead of guessing when a wrong guess would waste the work; then use verdict \`BLOCKED\`. The answer comes back to you in this same conversation.
 - \`"proposals"\`: up to ${LIMITS.proposals} new cards you think are needed but are outside this card, e.g. \`[{"title": "Add rate limiting to /login", "description": "…", "why": "…"}]\`. Propose instead of widening this card's scope. The user approves them.
 - \`"handoff"\`: \`{"to": "<agent id>", "note": "…"}\` when another agent on the team should take this card next.
 - \`"notes"\`: up to ${LIMITS.notesChars} characters the next agent on this card should know (decisions, files, traps).
@@ -98,7 +112,7 @@ Besides the verdict, your verdict JSON may carry a \`"board"\` object. The board
 - \`"dodConfirmed"\`: ids of the project's Definition of Done items this story now meets, e.g. \`["dod-tests-pass"]\`. Only items you checked; the user can still clear them. Items the project reserves for a person are ignored.
 Leave out what you don't need. Anything over the limits is dropped.
 
-${liveTools ? LIVE_TOOLS_SECTION : ''}${rosterSection(roster, agent)}### Instruction precedence
+${liveTools ? LIVE_TOOLS_SECTION : ''}${rosterSection(roster, agent, hints)}### Instruction precedence
 1. The verdict contract above and these board rules.
 2. The workflow definition.
 3. Your instructions.

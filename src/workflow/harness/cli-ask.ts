@@ -43,8 +43,8 @@ export function askLaunch(adapter: HarnessAdapter, binary: string, dir: string):
 }
 
 /** The adapter's launch (sandboxed unless told), with the prompt on stdin for stdin CLIs. */
-function sandboxedLaunch(adapter: HarnessAdapter, binary: string, promptFile: string, resultPath: string, workspaceDir: string, posture: PermissionPosture = 'sandboxed', stream = false, session?: CliRunOptions['session']): LaunchSpec {
-  const built = adapter.buildLaunch({ binary, promptFile, resultPath, posture, workspaceDir, ...(session && adapter.sessionResume ? { session } : {}) });
+function sandboxedLaunch(adapter: HarnessAdapter, binary: string, promptFile: string, resultPath: string, workspaceDir: string, posture: PermissionPosture = 'sandboxed', stream = false, session?: CliRunOptions['session'], model?: string): LaunchSpec {
+  const built = adapter.buildLaunch({ binary, promptFile, resultPath, posture, workspaceDir, ...(session && adapter.sessionResume ? { session } : {}), ...(model ? { model } : {}) });
   const spec = stream && adapter.streamArgs ? { ...built, args: withStreamArgs(built.args, adapter.streamArgs) } : built;
   return adapter.delivery === 'stdin' ? { ...spec, stdinFile: promptFile } : spec;
 }
@@ -99,13 +99,15 @@ export interface CliRunOptions {
   readonly stream?: boolean;
   /** Conversation to start or continue, for adapters with `sessionResume` (the chat). */
   readonly session?: { readonly id: string; readonly resume: boolean };
+  /** The model the user picked for this agent (a team agent's own setting); absent: the CLI's default. */
+  readonly model?: string;
 }
 
 /** Run the CLI once (sandboxed unless told), in the background. Never throws. */
 export function runCli(opts: CliRunOptions): Promise<CliRun> {
   const platform = opts.platform ?? process.platform;
   const shell = shellFor(platform);
-  const line = buildCommandLine(sandboxedLaunch(opts.adapter, opts.binary, opts.promptFile, opts.resultPath, opts.workspaceDir, opts.posture, opts.stream, opts.session), shell.kind);
+  const line = buildCommandLine(sandboxedLaunch(opts.adapter, opts.binary, opts.promptFile, opts.resultPath, opts.workspaceDir, opts.posture, opts.stream, opts.session, opts.model), shell.kind);
   return new Promise<CliRun>((resolve) => {
     let stdout = '';
     let stderr = '';
@@ -172,6 +174,50 @@ export function failureDetail(run: CliRun): string {
   return (jsonMessage ?? errorLine ?? lines.slice(-3).join(' ')).slice(0, 300);
 }
 
+export interface CliAskInOptions extends CliAskOptions {
+  /** The folder the CLI runs in and reads (a card's code). */
+  readonly workspaceDir: string;
+  /** Where the prompt and answer files go: a folder the CLI may write in that folder's sandbox. */
+  readonly answerDir: string;
+  readonly model?: string;
+}
+
+/**
+ * Ask once in a given folder (a teammate reading a card's code). The prompt
+ * and answer files are written in `answerDir` and removed afterwards; the
+ * caller guards the folder itself. Never throws.
+ */
+export async function askCliIn(opts: CliAskInOptions): Promise<CliAskResult> {
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const answerPath = path.join(opts.answerDir, `consult-${stamp}.json`);
+  const promptFile = path.join(opts.answerDir, `consult-${stamp}.md`);
+  const timeoutMs = opts.timeoutMs ?? CLI_ASK_TIMEOUT_MS;
+  try {
+    fs.mkdirSync(opts.answerDir, { recursive: true });
+    const fullPrompt = withAnswerFile(opts.prompt, answerPath);
+    fs.writeFileSync(promptFile, fullPrompt, 'utf-8');
+    const run = await runCli({
+      adapter: opts.adapter, binary: opts.binary, promptFile, resultPath: answerPath, workspaceDir: opts.workspaceDir,
+      timeoutMs, signal: opts.signal, platform: opts.platform, ...(opts.model ? { model: opts.model } : {}),
+    });
+    try { opts.onFinished?.({ run, workspaceDir: opts.workspaceDir, promptChars: fullPrompt.length }); } catch { /* recording never fails the answer */ }
+    return answerOf(opts.adapter, run, answerPath, timeoutMs);
+  } catch (err) {
+    return { ok: false, error: `${opts.adapter.label} could not be started: ${err instanceof Error ? err.message : String(err)}` };
+  } finally {
+    for (const f of [answerPath, promptFile]) { try { fs.rmSync(f, { force: true }); } catch { /* best effort */ } }
+  }
+}
+
+function answerOf(adapter: HarnessAdapter, run: CliRun, answerPath: string, timeoutMs: number): CliAskResult {
+  if (run.aborted) return { ok: false, error: `${adapter.label} was stopped.` };
+  if (fs.existsSync(answerPath)) return { ok: true, text: fs.readFileSync(answerPath, 'utf-8') };
+  if (run.timedOut) return { ok: false, error: `${adapter.label} did not answer within ${Math.round(timeoutMs / 1000)} seconds.` };
+  if (run.code === 0 && run.stdout.trim()) return { ok: true, text: run.stdout };
+  const detail = failureDetail(run);
+  return { ok: false, error: `${adapter.label} gave no answer${detail ? `: ${detail}` : '.'}` };
+}
+
 /** Ask once; resolves with the answer file's text (or what the CLI printed). Never throws. */
 export async function askCli(opts: CliAskOptions): Promise<CliAskResult> {
   let dir: string;
@@ -188,12 +234,7 @@ export async function askCli(opts: CliAskOptions): Promise<CliAskResult> {
     fs.writeFileSync(promptFile, fullPrompt, 'utf-8');
     const run = await runCli({ adapter: opts.adapter, binary: opts.binary, promptFile, resultPath: answerPath, workspaceDir: dir, timeoutMs, signal: opts.signal, platform: opts.platform });
     try { opts.onFinished?.({ run, workspaceDir: dir, promptChars: fullPrompt.length }); } catch { /* recording never fails the answer */ }
-    if (run.aborted) return { ok: false, error: `${opts.adapter.label} was stopped.` };
-    if (fs.existsSync(answerPath)) return { ok: true, text: fs.readFileSync(answerPath, 'utf-8') };
-    if (run.timedOut) return { ok: false, error: `${opts.adapter.label} did not answer within ${Math.round(timeoutMs / 1000)} seconds.` };
-    if (run.code === 0 && run.stdout.trim()) return { ok: true, text: run.stdout };
-    const detail = failureDetail(run);
-    return { ok: false, error: `${opts.adapter.label} gave no answer${detail ? `: ${detail}` : '.'}` };
+    return answerOf(opts.adapter, run, answerPath, timeoutMs);
   } catch (err) {
     return { ok: false, error: `${opts.adapter.label} could not be started: ${err instanceof Error ? err.message : String(err)}` };
   } finally {

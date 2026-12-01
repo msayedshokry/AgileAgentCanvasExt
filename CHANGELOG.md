@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Feature: Agents ask their teammates
+
+An agent can ask a teammate instead of guessing in their area. It uses `board_ask` or a verdict question with `"to"`. The teammate answers once on its own agent and model, reading the card's code. Anything it changes is undone, and it cannot ask anyone in turn. Each brief lists what every teammate can be asked about (the new **Ask me about** field in **Agents**) and who already knows the card. A question for nobody in particular goes to the lead. Questions no teammate can answer, more than 3 per run, or asked while other agents edit your checkout go to your Inbox. Questions and answers show in the card's Activity and in run history under `consult`.
+
+### Fixed: Cards you drag to start hear back from their agent
+
+With auto-advance off, a card you dragged to In Progress ignored what its agent asked of the board: notes, questions, proposals and lessons never arrived. A card whose agent stopped to ask something went back to Ready for Dev, and the answer waited until you closed the agent's terminal. Now the board applies the verdict, the card waits in place, and the answer starts the follow-up run right away.
+
 ## 0.6.0
 
 The Agentic Kanban runs on whichever coding agent you already have installed, with no API keys in the extension. You follow, steer and undo each card's agent from its page, agents can lead a team or work on their own, and project validation traces every requirement through stories, tests and code. Full notes: [docs/changelog/0.6.0.md](docs/changelog/0.6.0.md).

@@ -346,12 +346,36 @@ export class LaneTransitionEngine {
       }
       if (!verdict) {
         verdict = { verdict: 'UNKNOWN', summary: `No verdict within ${Math.round(timeoutMs / 60000)}m` };
+      } else {
+        // What the agent asked of the board (notes, questions, teammates, proposals) applies here too.
+        try { terminalExecutor.applyBoardVerdict?.(artifactId, workflowId, verdict); } catch (err) {
+          logger.warn(`[E2] ${artifactId}: the board could not apply the verdict: ${errMsg(err)}`);
+        }
       }
       const successVerdicts = new Set(['COMPLETED', 'APPROVED']);
       if (successVerdicts.has(verdict.verdict)) {
         logger.info(`[E2] ${artifactId} (${workflowId}) verdict: ${verdict.verdict} — letting existing transition flow advance`);
         // The run is over: the canvas picks up what the agent changed.
         void terminalExecutor.finishCardEdits(artifactId);
+        return;
+      }
+
+      // The agent stopped to ask the user or a teammate: the card waits for the answer
+      // where it is (views/board-protocol.ts sends it back as a follow-up), not reverted.
+      const questions = verdict.board?.questions ?? [];
+      const consults = verdict.board?.consults ?? [];
+      if (questions.length || consults.length) {
+        const title = questions.length ? 'Waiting for your answer' : `Asking ${[...new Set(consults.map((c) => c.to))].join(', ')}`;
+        const detail = [...questions, ...consults.map((c) => c.question)].map((q) => `- ${q}`).join('\n');
+        try {
+          kanbanProgress.fire({ artifactId, agentState: { status: 'interrupted', workflowId, failure: { kind: 'needs-answer', title, detail, actions: [] } } });
+        } catch {
+          // emitter may be disposed
+        }
+        void terminalExecutor.finishCardEdits(artifactId);
+        // The agent stopped to wait; its terminal may stay open, but the card is free for the
+        // answer's follow-up run (which would otherwise wait until the terminal is closed).
+        concurrencyQueue.release(artifactId);
         return;
       }
 

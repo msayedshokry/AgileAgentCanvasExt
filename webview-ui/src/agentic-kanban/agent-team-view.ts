@@ -22,6 +22,8 @@ export interface TeamAgentView {
   kind?: 'person';
   /** One emoji shown wherever the agent appears. */
   avatar?: string;
+  /** What teammates can ask it about. */
+  askAbout?: string;
 }
 
 export interface InstalledCliView {
@@ -93,6 +95,7 @@ export function parseTeamMessage(message: { agents?: unknown; assignments?: unkn
       ...(typeof a.maxConcurrent === 'number' ? { maxConcurrent: a.maxConcurrent } : {}),
       ...(a.kind === 'person' ? { kind: 'person' as const } : {}),
       ...(isText(a.avatar) && a.avatar ? { avatar: a.avatar } : {}),
+      ...(isText(a.askAbout) && a.askAbout ? { askAbout: a.askAbout } : {}),
     }));
   const installed = (Array.isArray(message.installed) ? message.installed : [])
     .filter((c): c is InstalledCliView => !!c && isText(c.id) && isText(c.label))

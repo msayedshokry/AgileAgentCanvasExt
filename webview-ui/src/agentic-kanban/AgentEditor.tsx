@@ -20,6 +20,8 @@ interface SkillInfo { id: string; name: string; description: string; source: 'bu
 interface Draft {
   id?: string; name: string; harness: string; model: string; role: string; instructions: string; lead: boolean;
   skills: string[]; maxConcurrent: number;
+  /** What teammates can ask this member about. */
+  askAbout?: string;
   /** A person on the team: name and role only; their cards never start a run. */
   person?: boolean;
   /** Emoji avatar; empty on a person means their initials. */
@@ -119,11 +121,35 @@ function SkillPicker({ selected, onChange }: { selected: string[]; onChange: (id
   );
 }
 
+/** What teammates may ask this member about; shown to every agent in its brief's team list. */
+function AskAboutField({ value, onChange, person }: { value: string; onChange: (v: string) => void; person?: boolean }) {
+  return (
+    <>
+      <label className="agent-editor-field">
+        <span>Ask me about</span>
+        <input
+          value={value}
+          maxLength={200}
+          placeholder={person ? 'Product decisions, priorities' : 'Data model, API contracts, migrations'}
+          aria-describedby="agent-editor-ask-hint"
+          onChange={e => onChange(e.target.value)}
+        />
+      </label>
+      <p id="agent-editor-ask-hint" className="agent-editor-hint">
+        {person
+          ? 'Agents who need this kind of answer ask you through the Inbox.'
+          : 'Other agents ask this one before guessing in these areas. It answers from the card’s code and changes nothing. Left empty, its role and instructions are used.'}
+      </p>
+    </>
+  );
+}
+
 /** A person: you, or someone you name. The lead can hand them stories through the Inbox. */
 function PersonForm({ draft, taken, onCancel }: { draft: Draft; taken: readonly string[]; onCancel: () => void }) {
   const [name, setName] = useState(draft.name);
   const [avatar, setAvatar] = useState(draft.avatar ?? '');
   const [role, setRole] = useState(draft.role);
+  const [askAbout, setAskAbout] = useState(draft.askAbout ?? '');
   const [error, setError] = useState<string>();
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => { nameRef.current?.focus(); }, []);
@@ -137,7 +163,7 @@ function PersonForm({ draft, taken, onCancel }: { draft: Draft; taken: readonly 
   }, [onCancel]);
   const save = () => {
     setError(undefined);
-    vscode.postMessage({ type: 'kanban:saveAgent', agent: { ...(draft.id ? { id: draft.id } : {}), name: name.trim(), kind: 'person', role: role.trim(), ...(avatar ? { avatar } : {}) } });
+    vscode.postMessage({ type: 'kanban:saveAgent', agent: { ...(draft.id ? { id: draft.id } : {}), name: name.trim(), kind: 'person', role: role.trim(), ...(askAbout.trim() ? { askAbout: askAbout.trim() } : {}), ...(avatar ? { avatar } : {}) } });
   };
   return (
     <form className="agent-editor-form" onSubmit={e => { e.preventDefault(); save(); }} aria-label={draft.id ? `Edit ${draft.name}` : 'New person'}>
@@ -152,6 +178,7 @@ function PersonForm({ draft, taken, onCancel }: { draft: Draft; taken: readonly 
         <span>Role</span>
         <input value={role} maxLength={120} placeholder="What they do, in one line" onChange={e => setRole(e.target.value)} />
       </label>
+      <AskAboutField value={askAbout} onChange={setAskAbout} person />
       <p className="agent-editor-hint">
         A person’s cards never start an agent. When the lead assigns them a story it shows in the Inbox; moving that card to done wakes the lead.
       </p>
@@ -280,7 +307,7 @@ function AgentForm({ team, draft, taken, onCancel }: { team: AgentTeamView; draf
   const payload = () => ({
     ...(form.id ? { id: form.id } : {}),
     name: form.name.trim(), harness: form.harness, model: cli?.acceptsModel ? form.model.trim() : '',
-    role: form.role.trim(), instructions: form.instructions.trim(), lead: form.lead,
+    role: form.role.trim(), ...(form.askAbout?.trim() ? { askAbout: form.askAbout.trim() } : {}), instructions: form.instructions.trim(), lead: form.lead,
     skills: form.skills, maxConcurrent: form.maxConcurrent,
     ...(form.avatar ? { avatar: form.avatar } : {}),
     // Sent when it is on, or was on (turning it off removes the job).
@@ -352,6 +379,7 @@ function AgentForm({ team, draft, taken, onCancel }: { team: AgentTeamView; draf
         <span>Role</span>
         <input value={form.role} maxLength={120} placeholder="What this agent is for, in one line" onChange={e => setForm({ ...form, role: e.target.value })} />
       </label>
+      <AskAboutField value={form.askAbout ?? ''} onChange={v => setForm({ ...form, askAbout: v })} />
       <label className="agent-editor-field agent-editor-field--top">
         <span>Instructions</span>
         <textarea
@@ -590,7 +618,7 @@ export function AgentEditor({ team, onClose }: { team: AgentTeamView; onClose: (
     avatar: AGENT_AVATARS.find(a => !taken.includes(a)) ?? AGENT_AVATARS[0],
   });
   const edit = (a: TeamAgentView) => setDraft({
-    id: a.id, name: a.name, harness: a.harness, model: a.model ?? '', role: a.role ?? '', instructions: a.instructions ?? '',
+    id: a.id, name: a.name, harness: a.harness, model: a.model ?? '', role: a.role ?? '', askAbout: a.askAbout ?? '', instructions: a.instructions ?? '',
     lead: a.lead === true, skills: a.skills ?? [], maxConcurrent: a.maxConcurrent ?? 1, person: a.kind === 'person',
     avatar: a.avatar ?? '', job: team.jobs?.[a.id] ?? EMPTY_JOB,
   });

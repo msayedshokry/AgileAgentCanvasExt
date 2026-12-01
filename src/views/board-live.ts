@@ -14,6 +14,8 @@ import { LIVE_WORKFLOW } from '../workflow/harness/board-effects';
 import { readAgentNotes } from '../workflow/harness/agent-brief';
 import type { AgentTeam } from '../workflow/harness/agent-team';
 import type { AgentVerdictEvent } from '../workflow/terminal-executor';
+import type { ConsultAsk, ConsultDone } from './consults';
+import { MAX_CONSULTS_PER_RUN } from '../workflow/harness/consult';
 import { setBoardLive } from '../workflow/terminal-executor';
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
@@ -32,11 +34,27 @@ export interface BoardLiveDeps {
   readonly takeMessages: (cardId: string) => string[];
   readonly questions: LiveQuestions;
   readonly askWaitMs?: number;
+  /** Ask a teammate (views/consults.ts); absent: every question goes to the user. */
+  readonly consult?: (ask: ConsultAsk) => Promise<ConsultDone>;
   /** Project memory (workflow/harness/project-memory.ts); absent when there is no output folder. */
   readonly memory?: {
     recall(query: string): string[];
     remember(cardId: string, author: string, text: string): void;
   };
+}
+
+/** Teammates each run asked, by run id (a few runs at most are live at once). */
+const consultsByRun = new Map<string, number>();
+const MAX_TRACKED_RUNS = 200;
+/** board_ask never waits less than this for the user, even after a slow teammate. */
+const MIN_USER_WAIT_MS = 60_000;
+
+function countConsult(runId: string): number {
+  const n = (consultsByRun.get(runId) ?? 0) + 1;
+  consultsByRun.delete(runId);
+  consultsByRun.set(runId, n);
+  if (consultsByRun.size > MAX_TRACKED_RUNS) consultsByRun.delete(consultsByRun.keys().next().value as string);
+  return n;
 }
 
 function epicIdOf(store: BoardLiveDeps['store'], cardId: string): string | undefined {
@@ -104,14 +122,34 @@ export async function runBoardTool(deps: BoardLiveDeps, scope: RunScope, tool: s
       }
       case 'board_ask': {
         const questions = (args.questions as string[]).map((q) => q.trim()).filter(Boolean);
-        deps.notifyQuestion(scope.cardId, `${who} asks ${questions.length === 1 ? 'a question' : `${questions.length} questions`} and is waiting`, questions);
-        const answer = await deps.questions.ask(scope.cardId, deps.askWaitMs ?? ASK_WAIT_MS);
+        const startedAt = Date.now();
+        const to = typeof args.to === 'string' ? args.to.trim() : '';
+        let why = '';
+        if (to && deps.consult) {
+          if ((consultsByRun.get(scope.runId) ?? 0) >= MAX_CONSULTS_PER_RUN) {
+            why = `you already asked ${MAX_CONSULTS_PER_RUN} teammates in this run`;
+          } else {
+            countConsult(scope.runId);
+            const done = await deps.consult({
+              cardId: scope.cardId, ...(agent ? { asker: agent } : {}), askerName: who, to, question: questions.join('\n'),
+              ...(typeof args.context === 'string' && args.context.trim() ? { context: args.context.trim() } : {}),
+              ...(scope.cwd ? { cwd: scope.cwd } : {}),
+            });
+            if (done.kind === 'answered') return { ok: true, text: done.reply };
+            why = [done.person ? `for ${done.person.name}` : '', done.reason ?? ''].filter(Boolean).join('; ');
+          }
+        }
+        const shown = why ? questions.map((q) => `${q} [${why}]`) : questions;
+        deps.notifyQuestion(scope.cardId, `${who} asks ${questions.length === 1 ? 'a question' : `${questions.length} questions`} and is waiting`, shown);
+        // The tool call has one deadline: a slow teammate leaves the user less of the wait.
+        const wait = Math.max(MIN_USER_WAIT_MS, (deps.askWaitMs ?? ASK_WAIT_MS) - (Date.now() - startedAt));
+        const answer = await deps.questions.ask(scope.cardId, Math.min(wait, deps.askWaitMs ?? ASK_WAIT_MS));
         if (answer === undefined) {
           return { ok: false, text: 'No answer yet. End your run with verdict BLOCKED and put your question in "board": {"questions": [...]}; the user\'s answer will come back to you.' };
         }
         deps.dismiss(scope.cardId);
         deps.questions.noteAnswered(scope.cardId, questions);
-        return { ok: true, text: `The user answered:\n${answer}` };
+        return { ok: true, text: `${why ? `No teammate could answer (${why}). ` : ''}The user answered:\n${answer}` };
       }
       default:
         return { ok: false, text: `Unknown tool: ${tool}` };
