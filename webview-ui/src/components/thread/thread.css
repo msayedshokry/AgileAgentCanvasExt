@@ -587,3 +587,6 @@ body.vscode-light .thread-tile.is-danger .thread-tile-value, body.vscode-light .
 body.vscode-light .thread-status.is-blocked, body.vscode-light .thread-run.is-failed,
 body.vscode-high-contrast-light .thread-gap-note.is-error, body.vscode-high-contrast-light .thread-issue.is-error,
 body.vscode-high-contrast-light .thread-status.is-blocked { color: #b91c1c; }
+
+/* Narrow editors: footer actions wrap instead of overflowing. */
+.thread-foot, .thread-actions { flex-wrap: wrap; }

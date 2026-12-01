@@ -11,6 +11,7 @@ import { fitMindmapView } from './mindmap-fit';
 import { MindmapToolbar, PickedActions } from './MindmapToolbar';
 import { MindmapCard, mindmapNodeDomId } from './MindmapCard';
 import html2canvas from 'html2canvas';
+import { sanitizeColor } from '../utils/capture-styles';
 import { useEvent } from '../agentic-kanban/useEvent';
 
 export type LayoutMode = 'lanes' | 'mindmap';
@@ -354,27 +355,7 @@ export function Canvas({ artifacts, selectedId, onSelect, onUpdate, onToggleExpa
       return;
     }
 
-    // Convert modern CSS color(srgb r g b) / color(srgb r g b / a) values
-    // to rgb()/rgba() that html2canvas can parse.  Modern Chromium (which
-    // VSCode embeds) now returns computed colours in the color(srgb ...)
-    // format, but html2canvas v1.4.1 only understands rgb/rgba/hsl/hsla/hex.
-    // This regex handles standalone values AND color() embedded in compound
-    // properties like box-shadow (e.g. "color(srgb 0 0 0 / 0.5) 0px 2px 4px").
-    const sanitizeColor = (v: string): string => {
-      if (!v) return v;
-      return v.replace(
-        /color\(srgb\s+([\d.e+-]+)\s+([\d.e+-]+)\s+([\d.e+-]+)(?:\s*\/\s*([\d.e+-]+))?\)/gi,
-        (_match, r, g, b, a) => {
-          const ri = Math.round(Math.min(1, Math.max(0, parseFloat(r))) * 255);
-          const gi = Math.round(Math.min(1, Math.max(0, parseFloat(g))) * 255);
-          const bi = Math.round(Math.min(1, Math.max(0, parseFloat(b))) * 255);
-          if (a !== undefined) {
-            return `rgba(${ri}, ${gi}, ${bi}, ${parseFloat(a)})`;
-          }
-          return `rgb(${ri}, ${gi}, ${bi})`;
-        }
-      );
-    };
+    // color(srgb …) → rgb(): see utils/capture-styles.ts.
 
     // Defer the heavy DOM-cloning and html2canvas work to the next animation
     // frame so React has time to render the spinner overlay first.

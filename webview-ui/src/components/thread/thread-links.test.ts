@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { dependsOn, linkEditors } from './thread-links';
 import type { Artifact } from '../../types';
 
-const art = (id: string, type: Artifact['type'], metadata: Record<string, unknown> = {}): Artifact => ({
+const art = (id: string, type: Artifact['type'], metadata: Record<string, unknown> = {}, parentId?: string, arrows: string[] = []): Artifact => ({
   id, type, title: id, description: '', status: 'draft', position: { x: 0, y: 0 }, size: { width: 0, height: 0 },
-  dependencies: [], metadata: metadata as Artifact['metadata'],
+  dependencies: arrows, metadata: metadata as Artifact['metadata'], ...(parentId ? { parentId } : {}),
 });
 
 const all = [
@@ -59,9 +59,10 @@ describe('linkEditors', () => {
 describe('dependency warnings and epic requirement fields', () => {
   const plan = [
     art('E-1', 'epic'), art('E-2', 'epic'),
-    { ...art('S-1', 'story'), parentId: 'E-1' },
-    { ...art('S-2', 'story'), parentId: 'E-1', dependencies: ['S-1'] },
-    { ...art('S-3', 'story'), parentId: 'E-2' },
+    art('S-1', 'story', {}, 'E-1'),
+    art('S-2', 'story', { dependencies: { blockedBy: [{ storyId: 'S-1' }] } }, 'E-1'),
+    // A "related" story is drawn as an arrow but is not a dependency: no cycle.
+    art('S-3', 'story', { dependencies: { relatedStories: ['S-1'] } }, 'E-2', ['S-1']),
     art('FR-1', 'requirement'), art('NFR-1', 'nfr'), art('ADD-1', 'additional-req'),
   ];
   const find = (id: string) => plan.find(a => a.id === id)!;

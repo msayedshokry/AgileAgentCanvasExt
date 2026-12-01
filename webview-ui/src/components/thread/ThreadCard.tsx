@@ -18,6 +18,7 @@ import { threadMarkdown } from './thread-export';
 import type { ThreadAttention } from './thread-attention';
 import type { UndoEntry } from './thread-undo';
 import html2canvas from 'html2canvas';
+import { inlineCaptureStyles } from '../../utils/capture-styles';
 
 export interface ThreadCardProps {
   t: CardThread;
@@ -139,7 +140,20 @@ async function exportImage(from: HTMLElement) {
   if (!page) return;
   const bg = getComputedStyle(document.body).getPropertyValue('--vscode-editor-background').trim() || '#1e1e1e';
   try {
-    const canvas = await html2canvas(page, { backgroundColor: bg, scale: 2, logging: false });
+    const canvas = await html2canvas(page, {
+      backgroundColor: bg, scale: 2, logging: false,
+      // The clone can't load the stylesheet, and color-mix() computes to color(srgb …): inline both.
+      onclone: (_doc, clone) => {
+        inlineCaptureStyles(page, clone);
+        // An image to share: no pickers, buttons or undo; the status as text.
+        clone.querySelectorAll('.thread-add, .thread-actions, .thread-undo, .thread-remove, .thread-back, .thread-more').forEach(e => e.remove());
+        clone.querySelectorAll('select').forEach(sel => {
+          const text = clone.ownerDocument.createElement('span');
+          text.textContent = sel.value;
+          sel.replaceWith(text);
+        });
+      },
+    });
     vscode.postMessage({ type: 'canvasScreenshot', dataUrl: canvas.toDataURL('image/png', 1.0), format: 'png' });
   } catch (err) {
     vscode.postMessage({ type: 'canvasScreenshotError', message: `Could not capture the thread: ${err instanceof Error ? err.message : String(err)}` });

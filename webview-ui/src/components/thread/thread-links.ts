@@ -34,7 +34,18 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 const meta = (a: Artifact): Record<string, unknown> => (a.metadata ?? {}) as Record<string, unknown>;
 const patch = (id: string, fields: Record<string, unknown>): LinkUpdate => ({ id, updates: { metadata: fields as Artifact['metadata'] } });
 
-/** `from` depends on `target`, directly or through other cards (card dependencies). */
+/**
+ * What a card depends on, as stored: a story's blockedBy, an epic's
+ * dependencies. Not the canvas arrows, which also draw "related" links and
+ * reversed "blocks" entries (following those flagged false cycles).
+ */
+function storedDependencies(a: Artifact): string[] {
+  if (a.type === 'story') return storyBlockedBy(a);
+  if (a.type === 'epic') return strings(meta(a).dependencies);
+  return [];
+}
+
+/** `from` depends on `target`, directly or through other cards. */
 export function dependsOn(all: readonly Artifact[], from: string, target: string): boolean {
   const byId = new Map(all.map(a => [a.id, a]));
   const seen = new Set<string>();
@@ -44,7 +55,8 @@ export function dependsOn(all: readonly Artifact[], from: string, target: string
     if (id === target) return true;
     if (seen.has(id)) continue;
     seen.add(id);
-    stack.push(...(byId.get(id)?.dependencies ?? []));
+    const card = byId.get(id);
+    if (card) stack.push(...storedDependencies(card));
   }
   return false;
 }
