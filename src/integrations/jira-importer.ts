@@ -22,7 +22,7 @@ const logger = createLogger('jira-importer');
  */
 export async function getJiraConfig(): Promise<JiraConfig | null> {
     const cfg = vscode.workspace.getConfiguration('agileagentcanvas.jira');
-    const baseUrl = cfg.get<string>('baseUrl', '').trim().replace(/\/$/, '');
+    const baseUrl = jiraBaseUrl(cfg.get<string>('baseUrl', ''));
     const email = cfg.get<string>('email', '').trim();
     const projectKey = cfg.get<string>('projectKey', '').trim() || undefined;
 
@@ -104,7 +104,7 @@ function parseUserStory(summary: string): Story['userStory'] {
 
 /** Prefix used to identify artifacts that were originally imported from Jira */
 export { JIRA_ID_PREFIX, mapStatus } from './jira-id';
-import { JIRA_ID_PREFIX, mapStatus } from './jira-id';
+import { JIRA_ID_PREFIX, jiraBaseUrl, mapStatus } from './jira-id';
 
 export function jiraStoryToBmad(js: JiraStory, _epicIndex: number, _storyIndex: number): Story {
     const id = `${JIRA_ID_PREFIX}${js.key}`;

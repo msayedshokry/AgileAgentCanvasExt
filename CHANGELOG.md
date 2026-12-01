@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: Jira site URL copied from a page works
+
+The Jira Base URL setting now accepts a link copied from any Jira Cloud page (a board or an issue) or a site name without `https://`; the extension calls the site root. Self-hosted Jira keeps its path.
+
 ### Fixed: Jira "To Do" issues import as Backlog
 
 Issues in Jira's default "To Do" status now import as Backlog instead of Draft, and "Selected for Development" as Ready. Pushing a Backlog card to an issue already in "To Do" no longer reports a missing transition.

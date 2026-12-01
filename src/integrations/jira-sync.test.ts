@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { BmadArtifacts } from '../types';
 import { buildProjectIndex } from '../validation/project-index';
 import { linkedStories, statusUpdates, unlinkedIssues } from './jira-sync';
-import { knownJiraStatus, mapStatus, sameStage } from './jira-id';
+import { jiraBaseUrl, knownJiraStatus, mapStatus, sameStage } from './jira-id';
 
 const index = buildProjectIndex({
   projectName: 'T', currentStep: 'vision',
@@ -44,5 +44,17 @@ describe('jira status vocabulary', () => {
     expect(knownJiraStatus('Waiting for legal')).toBeUndefined();
     const idx = buildProjectIndex({ epics: [{ id: 'E', title: 'E', stories: [{ id: 'S-1', jiraKey: 'P-1', status: 'ready-for-dev' }, { id: 'S-2', jiraKey: 'P-2', status: 'review' }] }] } as unknown as BmadArtifacts);
     expect(statusUpdates(idx, new Map([['P-1', 'Ready for Dev'], ['P-2', 'In Review']]))).toEqual([]);
+  });
+});
+
+describe('jiraBaseUrl', () => {
+  it('keeps only the site of a Jira Cloud URL copied from a page', () => {
+    expect(jiraBaseUrl('https://acme.atlassian.net/jira/software/projects/P/boards/1')).toBe('https://acme.atlassian.net');
+    expect(jiraBaseUrl(' acme.atlassian.net/ ')).toBe('https://acme.atlassian.net');
+  });
+
+  it('keeps the context path of a self-hosted Jira and drops trailing slashes', () => {
+    expect(jiraBaseUrl('https://tools.example.com/jira//')).toBe('https://tools.example.com/jira');
+    expect(jiraBaseUrl('')).toBe('');
   });
 });

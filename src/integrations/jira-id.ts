@@ -36,3 +36,21 @@ export function mapStatus(jiraStatus: string): Epic['status'] {
     if (s.includes('backlog') || s.includes('open') || s.includes('new') || /\bto ?do\b/.test(s)) { return 'backlog'; }
     return 'draft';
 }
+
+/**
+ * The Jira site to call, from what the user typed. Jira Cloud's API lives at the
+ * site root, so a URL copied from a board or issue page keeps only its origin;
+ * a self-hosted Jira keeps its context path (e.g. /jira).
+ */
+export function jiraBaseUrl(input: string): string {
+  const raw = input.trim();
+  if (!raw) return '';
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const url = new URL(withScheme);
+    if (url.hostname.endsWith('.atlassian.net')) return url.origin;
+    return (url.origin + url.pathname).replace(/\/+$/, '');
+  } catch {
+    return raw.replace(/\/+$/, '');
+  }
+}
