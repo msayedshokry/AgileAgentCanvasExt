@@ -18,6 +18,12 @@ async function loadQuietly(folder: string) {
   }
 }
 
+// `aac validate | head`: when the reader closes the pipe, stop quietly (not an EPIPE stack trace).
+process.stdout.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EPIPE') process.exit(process.exitCode ?? 0);
+  throw err;
+});
+
 runCli(process.argv.slice(2), {
   stdout: (text) => process.stdout.write(text),
   stderr: (text) => process.stderr.write(text),
