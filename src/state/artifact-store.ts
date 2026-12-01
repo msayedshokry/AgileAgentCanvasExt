@@ -21,6 +21,7 @@ import { generateAllArtifactsMarkdown } from './artifact-markdown-generator';
 import { writeMarkdownCompanion, normalizeLegacyArtifact, writeTextIfChanged, sameContentOnDisk } from './artifact-file-io';
 import { schemaValidator } from './schema-validator';
 import { markOwnWrite } from './own-writes';
+import { isBoardStateFile } from '../views/board-state-files';
 import { harnessEngine, type EvaluationResult } from '../harness/policy-engine';
 import { describeBlockingFailures } from '../harness/blocking-reasons';
 import {
@@ -1139,12 +1140,20 @@ export class ArtifactStore {
             /** Accumulates per-file validation warnings for the load summary. */
             // [phase11-lvi-injected] — loadValidationIssues lives on ctx.
             const loadValidationIssues = ctx.loadValidationIssues;
+            /** Files that are not valid JSON: left out of the project, and the user is told. */
+            const unreadableFiles: vscode.Uri[] = [];
 
             // Process each JSON file based on its content
             for (const fileUri of allJsonFiles) {
                 try {
                     const content = await vscode.workspace.fs.readFile(fileUri);
-                    const data = JSON.parse(Buffer.from(content).toString('utf-8'));
+                    let data: any; // eslint-disable-line @typescript-eslint/no-explicit-any -- artifact JSON of any shape, narrowed by type detection below
+                    try {
+                        data = JSON.parse(Buffer.from(content).toString('utf-8').replace(/^\uFEFF/, ''));
+                    } catch (parseErr) {
+                        if (!isBoardStateFile(fileUri.fsPath)) unreadableFiles.push(fileUri);
+                        throw parseErr;
+                    }
                     // Compute a relative path from the source folder so logs
                     // can distinguish files with the same basename across dirs
                     // (e.g. "epics/epic-3/test-cases.json" vs "epics/epic-5/test-cases.json").
@@ -1232,6 +1241,16 @@ export class ArtifactStore {
                 } catch (e) {
                     storeLogger.debug(`[ArtifactStore] Could not parse ${fileUri.fsPath}: ${e}`);
                 }
+            }
+
+            // A file that isn't valid JSON would otherwise just be missing from the canvas.
+            if (unreadableFiles.length && !this._fixInProgress) {
+                const names = unreadableFiles.map(u => path.relative(folderUri.fsPath, u.fsPath).replace(/\\/g, '/'));
+                storeLogger.warn(`[ArtifactStore] Not valid JSON, left out of the project: ${names.join(', ')}`);
+                void vscode.window.showWarningMessage(
+                    `${names.length === 1 ? `${names[0]} is` : `${names.length} files are`} not valid JSON, so ${names.length === 1 ? 'its' : 'their'} content is not in the project. Fix ${names.length === 1 ? 'it' : 'them'} (or restore from git) and reload.`,
+                    'Open File',
+                ).then(choice => { if (choice) void vscode.window.showTextDocument(unreadableFiles[0]); });
             }
 
             // Route standalone stories to their correct epic by epicId

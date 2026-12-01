@@ -124,6 +124,22 @@ describe('ArtifactStore saving a loaded project', { timeout: 30_000 }, () => {
     expect(reloaded.getState().epics!.map(e => `${e.id}:${e.stories.length}`)).toEqual(before);
   });
 
+  it('tells the user when an artifact file is not valid JSON (instead of silently leaving it out)', async () => {
+    fs.writeFileSync(path.join(dir, 'planning', 'broken.json'), '{ "content": { "epics": [ ');
+    const warn = vi.fn(async () => undefined);
+    const original = vscode.window.showWarningMessage;
+    (vscode.window as { showWarningMessage: unknown }).showWarningMessage = warn;
+    try {
+      const reloaded = new ArtifactStore(fakeContext());
+      await reloaded.loadFromFolder(vscode.Uri.file(dir));
+      const messages = warn.mock.calls.map(c => String((c as unknown[])[0]));
+      expect(messages.some(m => m.includes('planning/broken.json is not valid JSON'))).toBe(true);
+      expect(reloaded.getState().epics!.length).toBeGreaterThan(0); // the rest still loads
+    } finally {
+      (vscode.window as { showWarningMessage: unknown }).showWarningMessage = original;
+    }
+  });
+
   it('keeps a sign-off on a requirement across save and reload (the PRD holds the same requirement)', async () => {
     const signOffs = [{ by: 'Ada', at: '2026-11-30T12:00:00.000Z', hash: 'abc' }];
     await store.updateArtifact('requirement', 'FR-1', { metadata: { signOffs } } as never);
