@@ -129,6 +129,24 @@ describe('App', () => {
       });
     });
 
+    it('with the card page open, an extension selection that leaves focus nowhere gives it to the Thread, and Esc still closes the card page', async () => {
+      render(<App />);
+      act(() => {
+        dispatchMessage('updateArtifacts', { artifacts: [createMockArtifact({ id: 'epic-1', title: 'First Epic' }), createMockArtifact({ id: 'epic-2', title: 'Second Epic' })] });
+      });
+      act(() => { dispatchMessage('showThread', { id: 'epic-1' }); });
+      fireEvent.click(await screen.findByRole('button', { name: /^Open card/ }));
+      await waitFor(() => expect(document.querySelector('.detail-panel')).not.toBeNull());
+      (document.activeElement as HTMLElement | null)?.blur();
+      act(() => { dispatchMessage('selectArtifact', { id: 'epic-2' }); });
+      await screen.findByRole('article', { name: 'Thread for epic-2' });
+      expect(document.activeElement).toBe(document.querySelector('.thread-view'));
+      // The card page's keys work from anywhere (window level): Esc closes it, not the Thread's "back to project".
+      fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+      await waitFor(() => expect(document.querySelector('.detail-panel')).toBeNull());
+      expect(screen.getByRole('article', { name: 'Thread for epic-2' })).toBeInTheDocument();
+    });
+
     it('should handle selectArtifact message', async () => {
       render(<App />);
       
@@ -1434,35 +1452,23 @@ describe('App - Toolbar Callbacks', () => {
         expect(document.querySelector('.detail-panel')).toBeInTheDocument();
       });
 
-      // Simulate dirty state: change the title
-      const titleInput = document.querySelector('.detail-panel input[type="text"]');
-      if (titleInput) {
-        fireEvent.change(titleInput, { target: { value: 'Modified Title' } });
-      }
+      // Make the card page dirty
+      const titleInput = document.querySelector('.detail-panel input[type="text"]') as HTMLInputElement;
+      expect(titleInput).not.toBeNull();
+      fireEvent.change(titleInput, { target: { value: 'Modified Title' } });
+      mockVsCodeApi.postMessage.mockClear();
 
-      // Try to select epic-2 via message while dirty
+      // Selecting epic-2 while dirty asks first, and doesn't move yet
       act(() => {
         dispatchMessage('selectArtifact', { id: 'epic-2' });
       });
+      await screen.findByRole('alertdialog');
+      expect(mockVsCodeApi.postMessage).not.toHaveBeenCalledWith({ type: 'selectArtifact', id: 'epic-2' });
 
-      // If the panel was dirty, the discard dialog should appear
-      await waitFor(() => {
-        const discardDialog = document.querySelector('.discard-dialog');
-        if (discardDialog) {
-          expect(discardDialog).toBeInTheDocument();
-        }
-      });
-
-      // Click discard if dialog is present
-      const discardBtn = screen.queryByText('Discard');
-      if (discardBtn) {
-        fireEvent.click(discardBtn);
-
-        expect(mockVsCodeApi.postMessage).toHaveBeenCalledWith({
-          type: 'selectArtifact',
-          id: 'epic-2',
-        });
-      }
+      // Discard: the move happens
+      fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+      expect(mockVsCodeApi.postMessage).toHaveBeenCalledWith({ type: 'selectArtifact', id: 'epic-2' });
+      expect(screen.queryByRole('alertdialog')).toBeNull();
     });
   });
 
