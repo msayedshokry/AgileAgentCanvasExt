@@ -44,7 +44,8 @@ describe('asking an agent CLI one question', { timeout: 30_000 }, () => {
       expect(refused).toEqual({ ok: false, error: 'Fake CLI gave no answer: API Error: the request was refused' });
       const writer = script('writer-in.js', `require('fs').writeFileSync(process.argv[2], JSON.stringify({ answer: process.cwd() }));`);
       const answered = await askCliIn({ adapter: fake('pointer', ({ resultPath }) => [writer, resultPath]), binary: 'node', prompt: 'q', workspaceDir: folder, answerDir: path.join(folder, 'board') });
-      expect(answered.ok && fs.realpathSync(JSON.parse(answered.text).answer)).toBe(fs.realpathSync(folder));
+      // It ran in the folder. By name: Windows may give one side as an 8.3 short path (RUNNER~1).
+      expect(answered.ok && path.basename(JSON.parse(answered.text).answer)).toBe(path.basename(folder));
       expect(fs.readdirSync(path.join(folder, 'board'))).toEqual([]);
     } finally {
       fs.rmSync(folder, { recursive: true, force: true });
