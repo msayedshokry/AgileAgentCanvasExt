@@ -2,509 +2,159 @@
 
 ## Unreleased
 
-### Fixed: Posting results for a story with many tests
-
-Post Results to Jira lists at most 200 test cases per story and counts the rest, so the comment stays under Jira Cloud's size limit instead of being refused.
-
-### Fixed: Jira site URL copied from a page works
-
-The Jira Base URL setting now accepts a link copied from any Jira Cloud page (a board or an issue) or a site name without `https://`; the extension calls the site root. Self-hosted Jira keeps its path.
-
-### Fixed: Jira "To Do" issues import as Backlog
-
-Issues in Jira's default "To Do" status now import as Backlog instead of Draft, and "Selected for Development" as Ready. Pushing a Backlog card to an issue already in "To Do" no longer reports a missing transition.
-
-### Fixed: Importing a Jira epic with no stories
-
-Importing an epic that has no stories from Jira Cloud no longer fails with "Field 'Epic Link' does not exist"; it imports with no stories. Project and epic keys are now quoted safely in Jira searches.
-
-### Fixed: Jira sync survives rate limits
-
-When Jira Cloud answers "too many requests" (HTTP 429), for example while pulling status for many cards, the extension now waits as long as Jira asks and retries up to three times, instead of stopping the sync partway through.
-
-### Fixed: Large projects open and refresh faster
-
-Artifact files are now read in parallel when a project opens and each time the Problems panel and Next Up view refresh. On a 3,360-artifact project, reading the files dropped from about 9.7 s to 1.6 s, and each refresh from about 2.5 s to 1.1 s.
-
-### Fixed: Large projects load and import faster
-
-Importing a JUnit report and recording what done stories were checked against now save the project once, not once per test case or story. A 3,360-artifact project is ready about twice as fast, and a big report no longer stalls VS Code. The agent framework files (`.github`, `.agent` skills) are only written into a workspace once it has a project, not into every folder VS Code opens.
-
-### Fixed: Smoother everyday use
-
-Editing a requirement no longer reloads the whole project (the store now knows its own requirements.json save), so validation and exports never see it half-loaded. Imported and manual test results pass the schema check. No toast on every start, no "migrate" nag (the next save migrates), and "Not now" on the graphify prompt is remembered. `npm run smoke:vscode` drives the main commands in a real VS Code.
-
-### Fixed: First run and odd corners
-
-New Project is saved at once (it was lost on reload) and says so once. An empty folder is not offered graphify, the graphify hook says when the folder is not a git repository, and re-clustering without a graph says what to do. The Thread tab shows a clean empty state without a project. A palette command that failed with "command not found" is gone.
-
-### Feature: Traces you can act on
-
-- **On cards:** suspect, quarantine, sign-off and line-coverage chips; Sign off and Confirm buttons on the card page.
-- **Record Test Run** for manual tests, with who, note and evidence.
-- **Baselines:** Create Baseline, Compare with Baseline, `aac baseline`.
-- **Asks before** an edit outdates a sign-off or makes checks suspect.
-- **Daily coverage snapshots** and a trend chart.
-- **Link to Jira Issue** and **Pull Jira Status**.
-- **Audit trail** lists field changes per commit.
-- **Line coverage** per story from lcov; `uncovered-story-code` rule.
-
-### Fixed: graphify code communities and lookups
-
-The canvas Codebase lane, the community summary given to chat and the community pages were always empty: graphify 0.9 stores each node's community and name on the node itself, and its file as `source_file`, which the extension did not read. Communities now load from that, still from the older layout, and in half a second on a 39,000-node graph. Graph queries, paths and explanations now show the candidates for an ambiguous name and say when nothing matches, instead of "failed". Checked against graphify 0.9.121 to 0.9.124.
-
-### Fixed: Codeburn with codeburn 0.9
-
-Cost Report, Model Breakdown, Export and the `/codeburn` chat answers showed $0 or errors with codeburn 0.9: they now read its current JSON (and still the 0.8 one). Cost Report gets today, 7 and 30 days from one run, and `week` replaces the `7days` period codeburn rejects. Export writes outside the workspace and opens the file. Codeburn runs get 5 minutes instead of 15 to 90 seconds, so the status bar and chat finish on a long history. The provider comparison adds up every model, not just the top one. Removed a call to a Codeburn command that never existed.
-
-### Feature: Trustworthy traces
-
-- **CI records runs.** `aac import-results` writes JUnit results into the test-case files.
-- **Suspect links.** Passing tests and done stories record the requirement text they were checked against; `suspect-link` flags them when it changes.
-- **Definition of Done** shows who confirmed each item; `confirmBy: "person"` items ignore agents.
-- **Coverage trend.** `aac coverage` and each matrix export record implemented, tested and passing percentages.
-- **Show Traceability** panel with gap and failing filters.
-- **Quarantine** flaky tests so they prove nothing until released.
-- **Post Results to Jira** on demand.
-- **Sign Off** and **Export Audit Trail** (`aac audit`); edits after a sign-off show as `outdated-sign-off`.
-- **Fixed:** story and test-case fields such as `dodConfirmed`, `lastRunAt`, `runHistory` and `automatedIn` now survive a reload, and test cases of one epic no longer overwrite each other on save.
-
-### Removed: Headroom context compression
-
-Headroom is gone: no local proxy on port 8787, no status bar item, no `agileagentcanvas.headroom.*` settings, no `headroom_simulate` / `headroom_retrieve` tools, and no `headroom-ai` dependency. It only trimmed earlier replies and repeated messages in chat, so savings were small, and board agents never went through it. Chat and agent handoffs now send messages unchanged.
-
-### Feature: Validation in CI, a traceability matrix, and results from every run
-
-- **CI output.** `aac validate --format github` (annotations) or `--format sarif` (code scanning); the README has a workflow.
-- **Traceability matrix.** **Export Traceability Matrix** writes Markdown and CSV; `aac matrix` prints it.
-- **Board agents report** the card's test results and Definition of Done items; the board records them.
-- **Flaky tests.** Test cases keep their last 10 runs; `flaky-test-case` flags a result that flipped twice in the last 5.
-- **Draft tests for criteria** from the quick fix and `agileagentcanvas_apply_fix`.
-
-### Feature: Mind map and thread view show the process
-
-- **Mind map as a hierarchy.** One column per level (brief → vision → PRD → requirements → epics → stories → tasks), parents centred on their children. Fold any branch, or use **Fold all**, **Unfold all** and **Show to** (requirements, epics or stories); folds are kept across reloads. Large projects open with epics folded.
-- **Status at a glance.** Cards show story progress, test results, code files, UX coverage, validation gaps and their **Next up** step. **Problems only** keeps blocked or failed cards, gaps and failing tests with their parents.
-- **Chips you can click, on every card.** Lane cards now show the same chips. **Next** starts the Next Up step, tests list the covering test cases (failing first), code opens one of the story's files, and UX opens the journey or wireframe. Code links refresh as soon as you commit or switch branches.
-- **Work from the map.** Hover a card for details, docs, Refine with AI and Elicit, or press `R`, `E`, `D`. Click a selected card's title to rename it. Drag a story onto another epic, or an epic onto another requirement, to move it; **Undo move** (`Ctrl`/`Cmd`+`Z`) puts it back. `Ctrl`/`Cmd`+click picks several cards to move, fold, set the status of, or delete together (deleting asks first).
-- **Keyboard and screen readers.** With a card selected, arrow keys walk the tree, `Space` folds and `Enter` opens; the map is announced as a tree.
-- **The unsaved-changes prompt works from the keyboard.** It takes focus (on **Keep Editing**), keeps `Tab` inside, closes with `Esc` and puts focus back where you were. This holds for the card page's own prompt too. Before, focus stayed behind it and `Esc` opened a second prompt. A picker, the Jira dialog or the tour open underneath now stays open when you press `Esc` on the prompt. After **Discard**, the Thread has keyboard focus, so the arrow keys work without a click.
-- **New Idea works with no canvas open.** `Ctrl+Alt+I` did nothing unless a canvas tab was already open: an unused sidebar canvas counted as open. It now opens the canvas and its Ideas drawer, sent when the canvas is ready rather than after a guessed delay.
-- **Card page saves keep files clean.** Saving a requirement or risk from its card page no longer writes the card's display-only status copy (`requirementStatus`, `riskStatus`) or the `bmm-risks` marker into its JSON, as stories and epics already don't.
-- **Thread fixes from a code review and a real VS Code pass.** Stories whose dependencies are a plain id list are edited correctly (the Thread used to turn them into an object with numeric keys). Undo is per card and refuses an edit that changed since; `Ctrl`/`Cmd`+`Z` and arrows work on a focused checkbox; unticking puts back the earlier status. Back keeps its place when a move is refused; **Show Thread** after **Discard** opens the Thread. The palette offers a card list, and a missing card is named. Large projects no longer slow the link pickers.
-- **Traceability in the thread.** Stories and requirements show who signed them off, flag an outdated sign-off and offer **Sign off**. Links whose text changed since the card was checked are listed with **Confirm**. Quarantined test cases are marked and counted, and every test case has **Record run** for a manual run.
-- **Export image works in VS Code.** It failed with "unsupported color function" (VS Code reports some colours as `color(srgb …)`), then saved an unstyled page; it now captures the styled thread without its pickers and buttons. Cycle warnings follow real dependencies only, not related stories.
-- **Safer edits in the thread.** **Undo** (`Ctrl`/`Cmd`+`Z`) for status, title, checklist, Definition of Done and link edits. Click the title to rename the card. A dependency that would make a cycle isn't offered; one on a story in a later epic is flagged. Epics link non-functional and additional requirements too. Warning and error text in the thread is darker in light themes so it stays readable.
-- **Thread fixes from a real VS Code run.** **Show Thread** on a closed canvas opens the card instead of the project page, and adding a test case no longer jumps back there. Dependencies added in the Thread are saved in the story schema's shape (they were refused). NFRs and additional requirements can link stories too.
-- **Share and act more from the thread.** **Copy as Markdown** and **Export image**. Epics and requirements get editable links too (a requirement links stories from its side). Every test case linked to a card is listed, so drafted tests show up at once. Definition of Done ticks show instantly and a failed save says so. A run banner shows the agent's questions and its last note. The project page filters by epic and role.
-- **Thread is its own tab.** Plan · Thread · Agents in the header; `L` now switches Lanes ⇄ Mind Map, `G` opens the selected card's thread, and lane cards get **Show thread** too. **Fix** and **Draft test** buttons act on gaps; dependencies and requirements are edited in place; **Add story** / **Add test case** create children. Test cases show their last runs; agent notes, commits and a terminal link show the latest work; the project page lists recent activity. The way back survives a reload.
-- **Work from the thread.** Tick acceptance criteria (untested ones are marked), tasks and Definition of Done items, and change the status in place. Tests show flaky and stale results; a running agent shows live with **See on board**. **Back** (`Backspace`), `↑`/`↓`, `S` (go to **Start**; `Enter` runs it) and `O` (open) work from the keyboard. Long descriptions and lists expand. **Show Thread** opens it from the sidebar tree, Next Up, a card's page or a mind-map card.
-- **Thread view replaces the 3D graph.** The Thread view tells one card's story on a page: its path from the brief, why it exists, what it's made of, what it depends on and blocks, what it traces to, proof (acceptance criteria, progress, tests with failing ones named, code and commits, UX), what needs attention, and its Next Up step with **Start**. Every name re-centres the thread; tiles open the tests, code, UX or the card's file. With nothing selected it shows the project: epics with progress, the biggest gaps and the next steps. The 3D graph, and the three.js and 3d-force-graph libraries it needed, are gone; a saved 3D view opens the Mind Map.
-
-### Feature: Finer, fresher checks
-
-- **Acceptance criteria.** Test cases can name criterion ids; `untested-acceptance-criterion` lists uncovered criteria of started stories.
-- **Stale results.** A pass goes stale when its story's code (or its requirement's stories' code) changes in git (`stale-test-result`).
-- **Definition of Done** checklist on the card page; `definition-of-done-unconfirmed` warns without blocking Done.
-- Next Up orders each step by priority; imported reports record each test's file.
-
-### Feature: Links and results connect by themselves
-
-- **Board cards link their code** through their merge commits, also when the project is a subfolder of the repository.
-- **Skills follow the naming:** commits start with the story id; tests are named after test case ids.
-- **Agent tools** `agileagentcanvas_apply_fix` and `agileagentcanvas_import_test_results`.
-- **Next up on the board:** the Inbox lists the process's next steps, and **Start** runs ready stories on the board.
-- **UX journeys and wireframes** can name requirements and stories; their links are traced and checked.
-
-Brings the bundled BMAD content up to upstream v6.12.4 where it helps the canvas, makes sprint planning deterministic, and fixes many bundled paths that pointed at nothing. Full detail: [docs/changelog/unreleased.md](docs/changelog/unreleased.md).
-
-### Feature: Validation reads real results and drives the work
-
-- **Real test results.** **Import Test Results** reads JUnit XML; `validation.testResults` re-imports after every run; `aac validate --results` counts a report for one run.
-- **Code links from git.** Commits that name a story count their files as its code (`validation.gitLinks`); tracing a file lists what it implements.
-- **Start from Next Up.** Each row runs its step's skill in chat; stories open on the board.
-- **Edits outside VS Code** reload by themselves when nothing is unsaved (`autoReloadExternalChanges`).
-- **No stale epics file.** The first per-epic save renames the old epics file to a `.pre-migration.bak` backup.
-- **Kanban gates on by default;** turn either off in settings.
-- **More quick fixes** for story status, broken references in decisions and use cases, and missing files.
-- **Use cases and risks** are traced and checked; the pre-commit hook follows user settings.
-
-### Feature: Project validation follows the process end to end
-
-Validation now checks test results, links stories to code and architecture decisions to requirements, and drives the board.
-
-- **Next Up view.** The sidebar lists what the process says to do next, grouped by step. Filter it by role, and click a row to open the artifact.
-- **Test results count.** Failing test cases are flagged (`failing-test-case`), and so are requirements whose tests have not passed yet (`unproven-requirement`). Next-up gains "fix the failure" (dev) and "run the tests" (tester), and the Done gate blocks a story while one of its tests fails.
-- **Code links.** A done story that lists no changed files is flagged (`done-story-without-code`), and so is a listed file that is not in the workspace (`missing-code-file`). A trace now ends in the files that implement a requirement.
-- **Architecture decisions.** Decisions can name the requirements they address (`relatedRequirements`), which traces show and validation checks. `nfr-without-decision` flags NFRs that no decision addresses; it is off by default. The architecture skill now records these links.
-- **Scheduler.** The auto scheduler skips stories whose epic is still draft or whose blocker isn't done. It is on by default; turn it off with `harness.schedulerFollowsProcess`.
-- **Quick fixes.** From the Problems panel, remove a broken reference or create a draft test case for an untested requirement.
-- **Rule severities.** `agileagentcanvas.validation.rules` sets each rule to `error`, `warning` or `off`. The bundled `aac` command-line tool and the pre-commit hook read the same setting.
-- New query `unproven-requirements`, and a new `architect` role for next-up.
-
-### Feature: More reliable agent runs
-
-Board runs stop when stuck rather than on a fixed timer, retry only failures that can clear on their own, and resume their conversation for rework.
-
-- Runs stop after 15 minutes with no output, with a 2-hour limit overall. Before, every run stopped at 20 minutes, even one still working. Set them with `agents.idleTimeoutMinutes` and `agents.maxRunMinutes`.
-- A failed run is retried automatically only for network errors, a stuck agent, a missing verdict file, rate limits (after 60 seconds) and provider server errors (after 15 seconds). Sign-in, API key, model, quota and context-overflow failures go straight to the card with their fix actions.
-- Failures now name a full context window, a temporary rate limit (including the 403 "concurrent request limit"), a spent quota, and provider 5xx errors separately.
-- With Claude Code, a card back for rework resumes its previous conversation and sends only the new instructions and fix requests. A run that ended without a verdict is never resumed. Turn this off with `agents.resumeSessions`.
-- Each run in a card's timeline lists the context it received: name, size and how it was delivered, without the content.
-
-### Feature: Project memory for board agents
-
-Agents now remember across cards what the board learned, with every agent CLI and in every card worktree.
-
-- The board keeps a project memory file in the output folder: your answers to agent questions, lessons agents choose to save, the final notes of finished cards, and why a run was blocked. Live progress notes stay on their card.
-- Every run's brief gets your pinned rules, recent project-wide decisions and lessons, and recent news from its own epic. Earlier runs' entries are marked as information, not instructions.
-- Agents save lessons with a `"memory"` list in their verdict. Claude Code and Codex can also call `board_recall` to search memory and `board_remember` to save to it.
-- The file is plain markdown. Delete a line to forget it; bullets you write under **Pinned** go into every brief.
-
-### Feature: Autopilots
-
-Run recurring agent work on a schedule while VS Code is open.
-
-- Define runbooks with cron schedules in the autopilots file (**Edit Autopilots** opens it), or start one with **Run Autopilot Now**. They are off until you turn on `autopilots.enabled` in your user settings, so a cloned project cannot start agents on its own.
-- Each run uses a fresh agent session and runs once even with several windows open. A run that needs attention goes to the board's Inbox and the status-bar count, not a popup.
-
-### Feature: Agent team protocol
-
-Team runs now pass work between members instead of running a fixed pipeline blind.
-
-- Each member gets a brief with its role and the roster, and receives the earlier members' handoff notes. Before, members received nothing from each other, because their output was never captured.
-- The coordinator can skip members it doesn't need, and a gate that requests changes sends the work back to the crafter once.
-
-### Feature: Calmer agent board
-
-The Agentic board shows each card's work in one place and only interrupts you for decisions.
-
-- A card's detail panel has one **Activity** feed: runs, agent commits and trace steps by day, newest first. Each run opens to the steps it took and the context it received; the separate Runs, Agent commits and Activity sections are gone.
-- An **Inbox** lists everything waiting on you: approvals, agents' questions, stopped runs with their fix button, proposals, stories the lead gave a person, autopilot runs, budget and circuit-breaker stops. Work it like mail: the list on the left, the selected item and its card page on the right; <kbd>J</kbd>/<kbd>K</kbd> move, <kbd>A</kbd> approves a card in review, <kbd>R</kbd> replies, <kbd>E</kbd> dismisses, <kbd>Enter</kbd> opens the card. It opens by itself when an agent is paused on an approval.
-- A sidebar on the board: Inbox with its count, then Board, **Working** (cards an agent has now), **In review** and Terminals, then each epic with its progress, which narrows the board to that epic. In a narrow tab the sidebar shows icons only.
-- The board inside the Canvas tab now gets live updates. Before, run results, progress lines, the Inbox and team changes went only to a hidden board view, so a finished or blocked run kept showing "Agent is working…".
-- The Canvas no longer offers to reload for the board's own files (terminal sessions, queues, run output); it still does for artifacts changed outside the extension.
-- Starting or approving a card from its page keeps you on the page, and a description that only repeats the user story is no longer shown twice.
-- A question an agent asks while it runs can be answered: the Inbox shows it with an answer box, and so does the card's page. Before, the question text and answer box were hidden, so a waiting agent could not be answered. A question answered during the run is not raised again from the run's verdict.
-- A card a person works shows no agent message box, Retry or Resume; it says the person works it by hand.
-- An epic's page shows how far along it is (percentage, and a bar of done, under way and not started), its stories grouped by column (open one from there), stories per agent or person, its lead, and its **Context for agents**.
-- Assign a card to a named agent from its detail panel. The card shows the assignee and runs on its CLI and model. Until you add an agent, each installed CLI acts as one.
-- Create, edit and delete agents in the **Agents** dialog on the board: a name, one of the installed CLIs, and a model. The model list comes from the CLI itself for Claude Code, Codex, OpenCode and Pi, without starting a model call; for other CLIs you type a model, and the Cursor and Copilot CLIs keep their own model setting.
-- A running card shows the agent's latest output line, and each Claude Code run records its tokens, shown per run and per card.
-- Message a card's agent from its detail panel. While the agent works, the message waits and is sent when the run ends; it reaches the agent as a fix request in the same conversation.
-- Cards are quieter: the id and an activity indicator on top, then the title, one status line, the epic's name and the assignee by name. Epics show a stack icon and a progress ring instead of a coloured stripe.
-- **Start** on a ready card (on hover) and **Stop** on a running one. Right-click offers Start or Stop, Open terminal, and moves; **Approve and mark done** appears only on cards in Review, so nothing skips review by accident.
-- One toolbar replaces five rows: Board and Terminals tabs, the filter, the coding agent, **Autopilot**, **New goal**, **Agents**, **Inbox** and a **⋯** menu. The five columns share the width, so the whole flow fits in a normal editor tab. The Inbox no longer opens off-screen.
-- A card opens as a page in place of the board: its title, user story, description and acceptance criteria, then the activity thread with a message box at the bottom to steer or answer the agent. A side column holds status, assignee, epic, priority and the agent's run. **Board** goes back; the epic in the breadcrumb opens the epic.
-- Cards in Review show **Approve and mark done** (the review check runs, then the branch is merged or a pull request opened) and **Request changes**, which takes you to the message box. Ready cards show **Start agent**, running ones **Stop agent**. Buttons in the card view are real buttons again; before, an old style made them look like plain text.
-
-### Feature: Agents that work with the board, and a lead agent
-
-Agents now know who they are and what the board expects, can ask you and each other for things, and one agent can lead the rest.
-
-- Every run tells the agent its name, role, model and instructions, who else is on the team, and the notes earlier agents left on the card. Give an agent a role and standing instructions in the **Agents** dialog.
-- An agent can ask you a question instead of guessing. The card waits with "Waiting for your answer"; answer from the Inbox or the card, and the agent continues in the same conversation.
-- An agent can propose new cards instead of widening its own. Proposals wait in the Inbox for your approval, or are created at once with `agents.autoApproveProposals`. Approving a goal's stories now creates them as cards; before, nothing was created.
-- An agent can hand a card to another agent on the team, and leave notes for whoever works on the card next. All of it shows in the card's Activity.
-- Mark one agent as **Lead**. An epic you give it, or a goal you type while a lead exists, is planned instead of implemented: the lead proposes the stories, assigns them to the other agents by role, and is woken each time one finishes. It moves the epic to review when the goal is met and leaves done to you. It never implements, runs at most 20 times per epic, and stops with an Inbox entry if it twice does nothing.
-
-### Feature: Live board tools, skills, capacity, people and epic context
-
-Agents can talk to the board while they work, and the team can include people.
-
-- Claude Code and Codex runs get board tools during the run: read the card or its epic, leave a note, propose cards, hand off, read messages you sent since the run started, and ask you a question and wait up to 10 minutes for the answer. They run through a local endpoint with a per-run token; the verdict's board block still works for other CLIs.
-- Give an agent skills in the **Agents** dialog. Bundled and workspace skills are copied into each run and listed in its brief. **Preview brief** shows exactly what an agent receives.
-- Each agent runs one card at a time by default (**Runs at once** raises it). Other cards wait in priority order and show "Waiting for Dev (1 of 1 busy)"; a wait over 30 minutes goes to the Inbox.
-- The **Usage** tab totals runs, time and tokens per agent for today, this week and this month. It shows no costs.
-- **Add person** puts you, or someone you name, on the team. A person's cards never start an agent. When the lead assigns a person a story it appears in the Inbox, and moving that card to done wakes the lead.
-- An epic's **Context for agents** (files, folders, links and a note, in its detail panel) is listed in the brief of every story in that epic. Files are listed, not pasted, and links are not fetched.
-- Autopilots can run on board events as well as on a schedule: `"on": {"event": "card.done"}`, also `card.stopped`, `card.needs-answer`, `pr.merged`, `pr.checks-failed` and `goal.approved`, optionally for one epic. The run is told what happened.
-- An epic run by the lead shows its progress on the card, for example "Chief of Staff · 3 of 5 done".
-
-### Feature: Sharper code review
-
-Code review now verifies every finding against the code and reports changed behavior that no test would catch.
-
-- Added a Verification Gap reviewer that asks "if this behavior broke, would any test fail?", judged against the tests of the commit under review. It runs alongside the existing reviewers in code review and quick dev, and its rules feed the kanban review guard.
-- Triage gives every finding a verdict (high, medium, low, false, maybe-false) and lists rejected findings with the reason. A clean "no gaps" result is spot-checked once, and follow-up reviews are recommended by a fixed score.
-- The Edge Case Hunter now checks values of a set that a change left unhandled, stale handles, mismatched call sites and behavior lost by deletions. The adversarial reviewer dropped its "cynical" persona, which upstream testing showed made no difference.
-- Reviewers start together and run to completion in the same turn.
-- Kanban dev runs keep epic and story comments out of source, commit every changed file, and save blocked work as a patch.
-
-### Feature: Deterministic sprint planning
-
-Sprint status is now generated by code instead of the model, and the Sprint Planning view shows what to do next.
-
-- Added a Node script (a port of upstream BMAD's sprint planner, no Python needed) that parses epics, never downgrades a status, carries over retrospective action items and writes safely. Sprint planning uses it to preview, generate, repair and validate.
-- Reads the canvas's own epics.json as well as markdown epics. Before, it found no epics in a canvas project.
-- Added a health strip to the Sprint Planning view: the next skill to run (click to start it), risks, and open retrospective action items.
-- Refreshed the sample project's sprint status and gave it retrospective action items.
-
-### Feature: Project context in AGENTS.md
-
-AGENTS.md is now the main source of project instructions for agents.
-
-- Added the project-context skill. It writes one small, verified block into your AGENTS.md (policy, layout, how to run and verify, conventions, pitfalls), and shows every write first.
-- Board and chat agent runs read that block before the generated project context, and 33 skills load it first.
-
-### Feature: BMAD module updates
-
-Ported the useful parts of upstream Test Architect 1.27.2, Creative Intelligence 0.3.2 and Builder 2.2.2, plus core v6.10–v6.12 prompt fixes.
-
-- Test Architect: the knowledge base grew from 40 to 59 fragments. Test design ties risks to evidence, and CI generation guards against script injection.
-- Creative Intelligence agents introduce themselves by name and have working capability menus. The Presentation Master's seven capabilities now run real prompts.
-- The agent and workflow builders produce skills that load real config, follow a shared prompt-quality guide and pass their own path checks.
-- Party mode gained an anti-consensus room and stays open until you end it. Added two elicitation methods (Subtraction, Map Is Not the Territory). Epics stay in draft until final validation passes.
-
-### Feature: Project validation
-
-A deterministic check of the whole artifact graph (requirements, epics, stories, test cases): errors for an inconsistent model, warnings for gaps, each with a fix hint.
-
-- **Rules.** Errors: `duplicate-id`, `dangling-reference`, `status-order`. Warnings: `unverified-requirement`, `unimplemented-requirement`, `epic-without-stories`, `story-without-acceptance-criteria`, `orphan-test-case`. Short story and epic ids (`1.1`, `1`) resolve the way the canvas does.
-- **Queries.** `unverified-requirements`, `unimplemented-requirements`, and `trace <id>` (everything upstream and downstream of an element).
-- **What's next.** `query next-up` lists every element waiting on a step of the process, ranked by that step (fix the model, plan the delivery, split into stories, write acceptance criteria, design the tests, link the test, implement, review), with who does it; `--role` narrows it to one role's work.
-- **Where it shows.** The Problems panel, an error/warning badge on canvas cards, three LM tools (`agileagentcanvas_validate`, `agileagentcanvas_trace`, `agileagentcanvas_validation_query`), and a bundled `aac` command-line tool for agents in any harness.
-- **Install Validation Pre-commit Hook** blocks commits that have validation errors; warnings are only printed.
-- **`aac-tester` skill:** validate, write the missing test cases, validate again until clean.
-- **Opt-in Kanban gates:** `harness.relationalGuards` (epic and blocker order) and `harness.doneRequiresValidation` (no Done with errors or untested requirements).
-- Validation never writes to the project: the CLI loads it through the extension's own store with a read-only file system.
-
-### Fixed: Blocked Kanban moves say why
-
-The "Transition failed" toast lists each failing policy with its reason, instead of every policy that ran.
-
-### Fixed: Additional requirements are found by id
-
-`ADD-*` requirements were invisible to lookups, so anything referencing them looked broken.
-
-### Fixed: The board noticing a sign-in, and saying when a drag runs nothing
-
-- Signing in to an agent from your own terminal now shows up when you come back to the board; it no longer says "Signed out" until you press refresh.
-- After Sign in or How to install, the agent panel no longer stays busy.
-- Dragging an epic into In Progress with no lead agent now says nothing ran and what to do (move its stories, or add a lead), instead of a plain "Moved".
-- While an agent edits code, the knowledge graph updates one run at a time, shown in the status bar, instead of stacking "graphify: updating graph" notifications. Edits inside agent worktrees, backups and board files no longer start an update.
-
-### Fixed: The canvas Add button opens its menu again
-
-- The Add menu opened below the bottom of the window, so the button seemed to do nothing. It now opens under the button, above the canvas.
-- The header options (model, Workflows, ⋯) and the canvas actions (Add, Ask, Notes) are quiet chips: an icon and a label, with a soft fill on hover.
-- The agent board has a row of option chips, the way Copilot shows its session options: where cards run (own branch or this checkout), the branch they start from, what approving does (merge or pull request), permissions, the agent, and Autopilot. Each chip opens a short list of choices and saves it to the workspace settings.
-- Pick the branch cards start from and land on (`agents.baseBranch`). Merging into a branch you don't have checked out happens in a temporary worktree, so your checkout is never switched; with pull requests it is the base branch. Branches that exist only on origin are listed too; picking one makes a local copy that tracks it.
-- A choice that cannot work here says why: Pull request without the GitHub CLI, or Own branch in a folder that is not a git repository (agents then work in your files). A choice already set that cannot work gets a warning mark.
-- **Use as my default for new projects** saves where cards run, what approving does and the agent as your user defaults. Permissions stay per project.
-- A visual plan whose agent never wrote it no longer spins as "generating" forever: after 30 minutes with nothing written its card shows **Failed**, without a reload, and opening it offers **Retry** (same goal) or **Delete**. Every plan has Delete, on the canvas, in its own tab and on the board; you confirm before the file is removed. A deleted plan stays deleted even if its agent writes the file later.
-- Plans are written by the board's agent (its agent chip), like cards and Build with AI, instead of the chat dropdown's provider. A CLI agent runs in the background with the sandboxed permissions; with VS Code's model the plan request opens in Copilot Chat. Deleting or retrying a plan stops the agent still writing it, and a plan whose agent stops without writing it shows **Failed** at once with what the agent said.
-- While a plan is being written, its views show which agent is writing it and the last lines it printed. Up to 2 plans are written at a time; others show **Waiting to start** until a slot frees up. A plan sent to Copilot Chat says that deleting it here does not stop the chat.
-- Plan runs and Build with AI drafts count like card runs: they appear in the run history and per-agent usage, their cost counts toward the budget (measured from Claude Code and Codex logs, estimated otherwise), and neither starts once the budget is spent.
-- Canvas buttons (Refine, Develop, Break down, Enhance, Document, Workflows, Continue, Status) always open the `@agileagentcanvas` chat in the editor's chat panel. Before, with the Claude Code extension installed or a CLI picked as the chat tool, they could send the message to Claude Code's panel or a terminal, which don't know `@agileagentcanvas`. Cursor, Windsurf and Antigravity keep their own chat.
-- When a chat workflow on the board's CLI stops to ask you something, your reply continues that workflow with its skill again. A message after a finished workflow is a plain chat turn.
-- **One place to choose the agent.** The canvas's separate chat-tool picker (the "Auto" dropdown, its status bar item and the `chatProvider` settings) is gone: the board's agent chip decides, for cards, plans and the chat alike. Canvas buttons open the `@agileagentcanvas` chat; they no longer start a CLI in a terminal.
-- When the chat's agent changes artifacts, the canvas reloads them as soon as the turn ends, instead of offering "files changed — reload?". Each changed artifact is checked against its schema, and the chat lists what does not match.
-- The same goes for card runs in the open workspace: while a card's agent works, its artifact changes do not raise the reload banner, and the canvas reloads when the run ends (verdict, exit, close or kill). If the agent left an artifact that does not match its schema, a warning names the card, the file and the first problem.
-- **Follow a card's agent on the card page.** A new Conversation section shows each run as a chat: what the agent says, each step it takes (long stretches fold into one line), what it asks you with the answer box right under the question, what you told it, and how the run ended. It updates live and keeps earlier runs, so you no longer need the terminal to see what happened. Agent text is shown as plain text.
-- A card run's terminal shows what the agent does as it works (Claude Code, Codex, Gemini CLI, OpenCode, Pi): its words, each file it reads or edits, failed tools and the end. Before, it stayed blank until the run finished. The chat's progress line shows the same.
-- Stopping a run while its agent waits on a question now takes that question out of the Inbox. Before, "needs you" stayed with nothing left to answer.
-- Each run in the Conversation ends with the card's verdict (COMPLETED, BLOCKED, NEEDS FIXES, …) and its reason. The agent CLI's own exit is a quiet line above it, so a run that ended BLOCKED no longer reads "Finished".
-- New setting `agileagentcanvas.agents.skipClaudeHooks` (on by default): Claude Code runs the extension starts skip your hooks, which can add 15-20 seconds per run. Your Claude Code settings and your own sessions are unchanged; turn it off to keep guard hooks for these runs.
-- A run that ended BLOCKED or NEEDS FIXES no longer reads "The agent run did not finish": its reason is shown as written, and a known cause (expired sign-in, rate limit) is still named with its fix.
-- A card run in your checkout (`agents.isolation: none`) can be reviewed and undone like a chat turn: the card page lists the files it changed, each with **Show**, plus **Undo all**. The project is snapshotted before the agent starts; the board's own saves are left out.
-- A card run's automatic commit in your checkout stages and commits only the project folder, never other files of a larger repository it sits in, and leaves anything you staged alone.
-- When the review approves a card but the Done gate refuses it, the card says **Approved, but Done is blocked** with the gate's reasons, instead of "The last run stopped". Other unexpected stops carry their reason too.
-- When Done is blocked, the card shows why with one-click fixes, whether an agent's review or your own drag hit the gate: **Draft missing test cases** drafts and opens a linked test case for each untested requirement; **Open test cases** opens failing or empty ones; **Retry** sends the agent back with the failing tests in its fix requests. An empty draft test case (no description, steps, expected result or runs) no longer counts toward Done, unless you turn off `agileagentcanvas.harness.doneRejectsEmptyDrafts`.
-- A test case's description counts as saying what it checks, so the sample project's draft tests don't block Done. A refused move to Done stays on the card when you close and reopen the board, until the card moves.
-- Optional Jira status sync: with `agileagentcanvas.jira.syncStatus` on, moving a story or epic fetched from Jira moves its Jira issue along the workflow transition to the status named in `agileagentcanvas.jira.statusMap`. Issues already in a matching status are left alone, so fetching never echoes back.
-- A refused move to Done now stays on the card after VS Code restarts, until the card moves or is done. It also shows when **Approve and mark done** on the card page is refused, and when you reopen the board in the Canvas. Drafted test cases link to their story, so they no longer break the test-case schema; **Open test cases** opens each one's form when the canvas has a card for it, else its JSON entry.
-- A Done refusal is rechecked when your project files change: it clears once the missing test case exists, or shows the current reasons. The card no longer offers **Run again** and **Abandon** for it. Drafted test cases are saved in their story's epic test-case file. New setting `agileagentcanvas.kanban.reviewOnApprove` (on by default): turn it off to approve a story into Done without an agent review run.
-- Fixes: user harness policies now load once the project is read (they never loaded at startup before), and reload on project switch or when a policy file is saved. Jira status sync no longer pushes when you switch projects or a project reloads, sends one card's moves in order, skips the importer's grouping epics, and shows one warning per batch. A Done refusal clears when its card moves to another lane, is forgotten once a new run starts, and offers **Show problems** when no other fix applies.
-- Safer Show/Undo of a run's changes: Undo leaves a file you changed again after the run as it is; names with accents or spaces work; a run with no snapshot clears the previous list instead of showing it; edits made after the verdict are listed; the card page refreshes its list by itself. The board's own files are filtered only inside the output folder. A run in your checkout no longer auto-commits when you had uncommitted work there.
-- A goal the board could not split into stories now says why, instead of nothing happening. When the chosen agent CLI is not installed, chat and one-answer features say so plainly. A resumed chat turn that times out is no longer run a second time, and a failed pre-turn snapshot no longer breaks the turn.
-- Stopping a card's autonomous run no longer starts a fresh agent run when the stopped step reports no verdict. Every run that stops without a result (stopped, budget or circuit breaker, iteration cap, failed merge) puts the card back in its earlier column instead of leaving it in In Progress or Review. Restarting a lead's epic, or marking it done, clears its Inbox entry.
-- Approving a card in its own worktree is safer: a commit refused by a hook (or no git identity) stops with a message and keeps the agent's work, instead of reporting "No changes to merge" and removing it. The card merges into the branch it started from, even after you switch branches; uncommitted changes in the way are named as such, not as a conflict; two cards finishing together no longer clash. A worktree folder deleted by hand is recreated, and a card that falls back to your checkout says so.
-- Board keyboard fixes: Enter and letter keys on a focused Inbox button act on that button instead of opening the card or dismissing it; arrow keys on a toolbar button no longer move the selected card; `/` is not swallowed when there is no search box. Moving several cards at once reports how many could not move, instead of covering the error with "Moved N cards". Deleted cards leave the selection, and a follow-up's "sent" note clears when the run ends.
-- A budget pause lifts by itself once today's spend is under the cap again (a raised cap or a new day), and the Inbox offers **Check budget again**. An open circuit breaker can be reset from the Inbox (**Reset and retry**); while it tests a recovered agent, only one card runs. Sign-in reuses its terminal and checks again when you close it. Agent checks are cached briefly instead of spawning every CLI on each board update.
-- Agent runs in PowerShell work in folders whose names contain typographic apostrophes (such as "Jane’s Project"); such a name can no longer break, or inject into, the command line. With WSL as the default terminal, paths are passed as /mnt/<drive>/… so the agent finds its prompt and folder.
-- A card's change list says when another card's agent worked in your checkout at the same time, and Undo warns about it. Undo of a new file removes the folders it leaves empty; an open "before" diff refreshes after a newer run. Snapshots copy at most 5,000 untracked files, so a run never stalls VS Code first. "Address review items" says whether GitHub CLI is missing, signed out, or there is simply no pull request. Jira statuses match whole words ("Inactive" is not active).
-- A follow-up message that could not be sent goes back into the box with the reason, instead of disappearing. Answering an agent's question sends once: the box is replaced by "Answer sent", so a second Ctrl+Enter no longer sends it twice.
-- "Address review items" sends pull-request comments to the agent as quoted text it weighs, not instructions it follows, newest last, and leaves out dismissed reviews. Starting a lead's epic twice at once starts it once.
-- Agents can work on their own, without a card: in **Agents**, turn on **Works on its own**, pick the board events that start the agent (new: card added, moved or started; or anything) and/or a schedule, and say what it does. It runs as that agent, with its instructions and skills; events that come while it works wait their turn instead of being dropped. **Use the record-keeper example** logs every board event to an activity log in the docs folder. The job is saved with your other autopilots.
-- Harness policies in `policies/*.yaml` that can never run (no regex, or one that doesn't compile) now raise a warning naming each one, instead of passing silently.
-- The Conversation's folded steps name which tool failed ("· 1 failed: Bash") instead of a bare count after the last tool name.
-- An interrupted card offers **Run again**, which starts it on the board's agent. It replaces "Resume (no session)", which needed an `@agileagentcanvas` chat session.
-- A run whose verdict is in is no longer marked interrupted when VS Code restarts with its terminal still listed, and the health monitor stops checking it, so a quiet terminal after the verdict is not reported as a stuck agent.
-- After a chat turn that changed files, the chat lists them with **Show changes** (a diff) and **Undo changes**; Agent mode offers the same as commands. In git the snapshot leaves your branch and index alone; outside git the files are copied aside (up to 1 MB each, skipping dependencies and builds), and very large projects get the list without Undo. Show and Undo survive a reload for a day.
-- Chat on Claude Code continues the CLI's own conversation: later turns send only your new message instead of the whole history. The project remembers which CLI conversation each chat continues, so this holds after a reload. If the CLI no longer has the conversation, the turn starts it again with the full history.
-- Files, selections and images you attach in the chat reach the agent CLI: the message lists each file (with its lines for a selection), and images are saved where the CLI can open them. The installed agents accept images in Agent mode too.
-- Card runs in their own worktree now check the artifacts they change against their schemas, and warn about the first problem, without reloading the canvas.
-- The board's own saves of a card during its run no longer count as the agent's edits, and a change that arrives while the canvas reloads waits for the reload. Before, the end of a run could leave a blank copy of the card's story file.
-- The Codeburn status bar shows today's spend with calls and the month in its tooltip. A slow or failed refresh keeps the last total with a warning instead of "Codeburn: error"; `codeburn status` now gets 90 seconds (it took over a minute on a long history) and never runs twice at once.
-- **Your installed agents are VS Code chat models.** Claude Code, Codex, OpenCode, Pi and the other CLIs installed here show in the chat's model picker ("Installed agents"). VS Code sends no chat message, not even to `@agileagentcanvas`, without a model, so the chat now works with no Copilot sign-in and no API key. They also answer in VS Code's own Ask chat, and in Agent mode: there the CLI does the task with its own tools in your project and replies with what it did; VS Code's tool list is not passed to it.
-- The chat participant is called **Agile Agent Canvas**, not "Agile Agent Canvas Analyst": it does far more than analysis. You still mention it as `@agileagentcanvas`.
-- Goal splits wait up to 10 minutes for the agent (before: 3), so a busy CLI no longer turns a goal into a single story.
-- **The chat runs on the board's agent CLI.** When the board's agent chip is a CLI (Claude Code, OpenCode, Pi, Codex, …), every `@agileagentcanvas` message and command runs on it in your project, with the same permissions as card runs. Commands run their BMAD skill and the CLI writes the artifact files itself; the canvas reloads them. The chat shows what the CLI is doing as it works, then its reply. Stop in the chat stops the CLI, and each turn is in run history under `chat` and counts toward the budget. With VS Code's model on the chip, the chat uses it as before.
-- **No API keys in the extension.** It uses what is installed on your machine, Multica-style: the board's agents, Build with AI, plans, graphify, `/convert-to-json` and goal splits run on the agent CLI in the board's agent chip (Claude Code, Codex, OpenCode, Pi, …), each with its own sign-in, subscription or key. Chat uses a VS Code language model such as GitHub Copilot, or Antigravity or OMP. The OpenAI, Anthropic, Gemini and Ollama providers, **Set AI API Key**, and the `apiKey`, `modelId`, `baseUrl` and `defaultTemperature` settings are gone. On first start a stored key and those settings are removed, a project set to a removed provider goes back to `auto`, and a note says so.
-- Usage per agent counts plans, Build with AI drafts, graphify batches, goal splits and story fills as runs, but no longer as "cards touched".
-- **New goal** is split into stories by the board's agent, so Claude Code, Codex or any installed agent CLI works too. Before, only VS Code's model could split it; otherwise the goal became one story. When it can't be split, the message now says why. Each split appears in run history under `goal-split`.
-- Filling in a story's missing title, user story or acceptance criteria (the required-fields check) also uses the board's agent, recorded under `story-fields`, instead of only VS Code's model.
-- Every run through the board's agent (Build with AI, graphify, `/convert-to-json`, goal splits, story fields) stops before it starts once the daily budget is spent.
-- The code graph's semantic step (graphify) and `/convert-to-json` run on the board's agent (its agent chip), like Build with AI. With Claude Code, Codex or another CLI they use its own sign-in, so a Claude subscription works. When the board runs on VS Code's model, they use it. Before, graphify gave a structure-only graph without notice for anything but VS Code's model. Both appear in run history under `graphify` and `convert-to-json`, and count toward the budget.
-- graphify's semantic step works on 3 chunks of 20 files at once instead of one after another. On a 70-file repository with Claude Code it took 376 seconds instead of 568.
-- graphify's semantic nodes and edges now name their source file, which graphify requires; before, it warned about every node and edge the model added.
-- `/convert-to-json` works again: it rejected every answer with "Expected array, got object". The extension fills in the metadata the epics schema requires, and the raw JSON no longer fills the chat.
-- Closing VS Code now stops the agents writing plans and Build with AI drafts. Before, on Windows, the agent CLI kept running after VS Code closed and wrote its plan without a run-history entry.
-- A plan cut off by closing VS Code shows **Failed** when you reopen the project, saying VS Code closed before the agent finished, instead of spinning for 30 minutes. A plan another open window is writing keeps the 30 minutes.
-- Plans written in Copilot Chat now appear in the run history with an estimated cost. A plan the chat has not written after 20 minutes shows **Failed**, with a note to check the chat.
-- Long prompts sent to a terminal agent no longer leave a temporary file behind: it is removed when the terminal closes, and files left by earlier sessions are cleaned up.
-- In the Trace Breakdown, abandoned runs and terminal runs are listed under their workflow instead of **(untagged)**.
-- **Open in Editor** on a plan opens that plan in its own tab (it showed the first plan, and did nothing from the sidebar canvas). The tab fills in when the agent writes the plan and follows a Retry to the new one.
-- **Build with AI** drafts with the agent the board runs (its agent chip), such as Claude Code or Codex, in a sandboxed temporary folder; it uses VS Code's model when that is the board's choice or no agent is installed. The note says which one drafted. **Stop** ends a draft in progress, and closing the editor mid-draft stops the agent too.
-- The board toolbar (New goal, Agents, ⋯) uses the same chips; New goal keeps a blue + icon as the main action.
-- The Plan | Agents switch is larger, and the selected section is tinted in its colour, so it is hard to miss.
-- The agent board has more room: wider columns, more space between and inside cards, larger titles and a roomier sidebar.
-
-### Changed: Agents get avatars, and buttons look the same everywhere
-
-- Every agent has an emoji avatar, shown on cards, the card page, the epic page and the agent list. A new agent gets one nobody on the team uses yet (the way Multica hands them out), and the agent editor lets you pick another from 24; a person can keep their initials. Agents saved before this get a stable avatar from their name.
-- In the agent editor the CLI is a row of choices instead of a dropdown, and the avatar sits beside the name.
-- **My agents:** save an agent (☆ Save in the agent list) to reuse it in other projects, then pick it under **Add from my agents** in any project. Saved agents live in your home folder (`~/.agileagentcanvas/agents.json`); adding one copies it into the project's team file, keeps the project's lead, and swaps a clashing id or avatar.
-- **Build with AI** in the agent editor: describe what the agent should do and your AI model drafts its name, role, instructions, skills and CLI into the form for you to review (like Multica's "Let AI write it"). Drafting again refines the current form; nothing is saved until you press Add agent.
-- Buttons share one style across the board, the canvas, the visual plan and the dialogs: a bordered secondary button, one filled main action per place, quiet text buttons for helpers, and the same size, focus ring and hover everywhere.
-
-### Fixed: Plans no longer flash in Brief / Vision while a project loads
-
-- A plan made for a card is drawn under that card. While a project was still loading, its cards weren't there yet, so the plan showed in Brief / Vision for a moment and then jumped away. Plans now appear once the project has loaded.
-
-### Fixed: Updates show up without clearing the webview cache
-
-- The board and canvas load their script and styles from fixed file names, so after installing a new build they could keep showing the old UI from cache. Those files now load with their build time in the URL, so a reload always picks up the new version.
-
-### Changed: A clearer card side panel, and no coloured side stripes
-
-- The card page's side panel now opens with what is happening in one sentence (waiting for your answer, who is working and for how long with their latest output line, why a run stopped, ready for review), with the run's own actions under it.
-- Properties have icons and include which CLI and model run the card; blocking cards are listed instead of folded away.
-- The last run reads as Step and Started instead of workflow ids, a stuck lock is called out only when it is stale, and checks have plain names ("All 3 checks pass").
-- Coloured stripes on the side of cards, rows, banners and filter buttons are replaced by small coloured dots or the item's own icon, across the board, the canvas and the visual plan.
-
-### Fixed: Messages you send to an agent show on the card
-
-- A message you send from a card, and your answers to an agent's questions, now appear in the card's Activity as notes from You, right away, whether the message goes now or waits for the current run to end.
-
-### Fixed: Agents now use the code graph
-
-- Agents run in their card's worktree, where the graph isn't present, so they never queried it and searched files instead. Their brief now says how to query the project's graph, when one exists.
-- The extension read none of the graph's relationships: graphify stores them as "links", and the extension only looked for "edges".
-- On graphify 0.9, updates skip a second clustering pass that the update already does.
-- Tested with graphify 0.9.121. Earlier versions also indexed agent worktree copies and other folders that git ignores; updating to 0.9 and running an update removes them from an existing graph.
-
-
-### Fixed: Saving no longer rewrites your project files
-
-Saving any change used to rewrite every artifact file, and some of what was rewritten was lost.
-
-- Files keep their names and their own metadata: creation date, status, tags, author and workflow. A research file is no longer renamed with a "-default" suffix.
-- A test design without an id is no longer deleted as an orphan, and saving it no longer fails.
-- Only files whose content changed are written; the others are left untouched, `lastModified` included. Keys keep their order, and a difference in key order alone no longer counts as a change.
-- The board's own files (run verdicts, the team, run history) are no longer read as artifacts, so loading no longer adds an empty "Untitled Epic" each time. Empty ones an earlier version saved are no longer shown.
-- Checking a change against the policies no longer edits the artifact in memory, which had put file names in the wrong field of UX references and blanked epic ids on the next save.
-- A story can be approved, or otherwise changed, when it already had a schema problem the change didn't cause; a change that adds one is still blocked.
-- Agent notes, fix requests and epic context survive a reload; the epics list points at the real epic folders; saved files always have a creation time; and UX references stored as plain file names now pass the story schema.
-
-### Fixed: Bundled paths that pointed at nothing
-
-Many bundled skills referenced files that did not exist, so parts of them silently did nothing.
-
-- Test Architect workflows now find their knowledge base and step files, which they had been running without.
-- Every entry in the help catalog now opens a real skill; all 64 pointed at missing files.
-- Test Architect and Creative Intelligence workflows read your project's BMAD config instead of a file inside the extension.
-- Board runs resolve skill paths, the storytelling prompt names the right agent, skill manifests share one name, and manifest validation no longer crashes on Windows consoles.
-- Removed an unused duplicate copy of the Test Architect content (684 files). Added regression tests so these paths cannot break silently again.
-
-### Fixed: Epics files failed strict schema validation
-
-Every epics file with full epics inline, the canvas's normal format, failed strict schema validation, and the validator gave no reason.
-
-- The epics schema now accepts an epic that also fits the lightweight reference shape.
-- An epic that has stories is checked against the full epic shape. Before, the reference shape let any epic with an ID and title pass.
-- An acceptance criterion can have both Given/When/Then and `criterion` text, and a story's user story can be both structured and formatted. Both used to fail.
-- The validator always explains a failure instead of reporting invalid with no errors. It reports the concrete problem, such as an epic status that isn't allowed, without the shape-matching messages around it.
-- An epic status of `partial` is read as `in-progress`. Before, repair turned it into `draft`, marking half-done epics as not started.
-- Repair no longer replaces a status (or any listed value, text or number) it can't match with the first allowed value. It fixes typos and abbreviations like "In Progress" or "in-prog" and leaves anything else for validation to report. "not-ready" no longer becomes "ready", nor "undone" "done".
-- The schema messages on the canvas show why each file fails, not just its name, including what Fix Schemas could not repair. The suggested fix, such as the allowed values, is shown in full on its own line.
-- A new test checks every sample project artifact against its schema.
-
 ## 0.6.0
 
-The Agentic Kanban now runs on whichever coding agent you already have installed, with safe defaults for any repository. Runs stop cleanly, survive a window reload, and tell you why when an agent fails.
+The Agentic Kanban runs on whichever coding agent you already have installed, with no API keys in the extension. You follow, steer and undo each card's agent from its page, agents can lead a team or work on their own, and project validation traces every requirement through stories, tests and code. Full notes: [docs/changelog/0.6.0.md](docs/changelog/0.6.0.md).
 
 ### Feature: Use the agent you already have
 
-- **Eight harnesses supported:** Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, Cursor CLI, OpenCode, Pi and Aider. Each one launches headless with flags checked against its current CLI.
-- **No CLI installed?** Board steps run through the VS Code language model (for example GitHub Copilot Chat).
-- **Never a silent fallback:** a harness you pick but haven't installed blocks the run with install instructions instead of switching to another CLI.
-- **Agile Agent Canvas: Check Agent Harnesses** shows what's installed, which harness the board will use and with what permissions, and runs a real smoke test.
-- **Prompts never travel on the command line.** They go through a private file, so long or unusual prompts work the same in PowerShell 5.1, PowerShell 7, cmd and bash.
+- **Eight agent CLIs:** Claude Code, Codex CLI, Gemini CLI, GitHub Copilot CLI, Cursor CLI, OpenCode, Pi and Aider, each launched headless with flags checked against its current version. With none installed, board steps run on a VS Code language model such as Copilot.
+- **One place to choose.** The agent chip on the board decides for cards, plans, Build with AI, goal splits, graphify, `/convert-to-json` and the chat. The canvas's separate chat-tool picker is gone. A CLI you picked but haven't installed blocks the run with install instructions; there is never a silent fallback.
+- **No API keys in the extension.** Each CLI uses its own sign-in, subscription or key. The OpenAI, Anthropic, Gemini and Ollama providers, **Set AI API Key**, and the `apiKey`, `modelId`, `baseUrl` and `defaultTemperature` settings are removed; a stored key is deleted on first start and a note says so.
+- **Check Agent Harnesses** shows what's installed, which agent the board uses with what permissions, and runs a real smoke test. Prompts go through a private file, never the command line, so they work the same in PowerShell, cmd, bash and WSL, and folder names with typographic apostrophes are safe.
+
+### Feature: Chat on your agent CLI
+
+- **The chat runs on the board's agent CLI.** Every `@agileagentcanvas` message and command runs on it in your project, with the card runs' permissions. Commands run their BMAD skill and the CLI writes the artifact files; the canvas reloads them and checks each against its schema. The chat shows what the CLI does as it works; Stop stops it, and each turn appears in run history and counts toward the budget.
+- **Installed agents are VS Code chat models** ("Installed agents" in the model picker), so the chat works with no Copilot sign-in. They answer in VS Code's own Ask and Agent modes too.
+- On Claude Code, later turns continue the CLI's own conversation, also after a reload. Attached files, selections and images reach the CLI. A workflow that asks you something continues with your reply.
+- **Show changes** and **Undo changes** after a turn that changed files, for a day after a reload. In git the snapshot leaves your branch and index alone.
+- Canvas buttons (Refine, Develop, Break down, …) always open the `@agileagentcanvas` chat in the editor's chat panel. The participant is now called **Agile Agent Canvas**.
 
 ### Feature: Safe by default
 
-- **New setting `agileagentcanvas.agents.permissionPosture`:** defaults to `sandboxed`, where agents edit workspace files but get no unrestricted shell where the CLI supports it. `full` needs a trusted workspace and a one-time confirmation.
-- **Restricted Mode:** agents, the AI file-write tool and remote agent calls are disabled in untrusted workspaces.
-- **Real spend caps:** $5 per story and $25 per day by default (`agileagentcanvas.budget.*`). Spend survives a restart.
-- **Agile Agent Canvas: Stop All Agents** stops every running agent and pauses the scheduler.
-- **Auto-advance is off by default** for new users. The AI file-write tool refuses git hooks, `.vscode`, npm manifests, `.env` files and CI workflows.
+- `agileagentcanvas.agents.permissionPosture` defaults to `sandboxed`: agents edit workspace files without an unrestricted shell where the CLI supports it. `full` needs a trusted workspace and a one-time confirmation. Codex gets its Windows sandbox, so it can write files.
+- In Restricted Mode, agents, the AI file-write tool and remote agent calls are off. The file-write tool refuses git hooks, `.vscode`, npm manifests, `.env` files and CI workflows.
+- **Spend caps:** $5 per story and $25 per day by default (`agileagentcanvas.budget.*`), kept across restarts. Plans, Build with AI drafts, goal splits and graphify count too, and nothing starts once the day's budget is spent. A budget pause lifts by itself once spend is under the cap again; the Inbox offers **Check budget again**.
+- **Stop All Agents** stops every agent and pauses the scheduler. Auto-advance is off for new users. Closing VS Code stops agents writing plans and drafts.
+- `agents.skipClaudeHooks` (on by default) skips your Claude Code hooks for the extension's own runs, saving 15–20 seconds each.
 
-### Feature: Runs you can trust and inspect
+### Feature: Follow and steer a card's agent
 
-- **Stopping a run stops the agent.** Nothing is committed or reviewed afterwards, and a timed-out agent is stopped before a retry starts.
-- **A run left in flight by a reload or crash is resolved on the next start:** finished, re-attached if its terminal survived, or interrupted, with the card moved back to its previous column.
-- **When an agent exits without a verdict, the card shows the agent's last output** (expired sign-in, missing API key…) instead of guessing that the work succeeded.
-- **Agile Agent Canvas: Show Agent Run History** lists every board run with harness, verdict and summary.
-- **Failing stories back off and pause after 3 failed runs in a row.** The circuit breaker now counts runs that end without a verdict.
+- **A card opens as a page:** title, user story, description and acceptance criteria, then the activity thread with a message box to steer or answer the agent. A side panel says in one sentence what is happening (waiting on you, who is working and their latest output, why a run stopped, ready for review) with the run's actions under it.
+- **Conversation** shows each run as a chat: what the agent says, each step it takes (long stretches fold into one line, naming any failed tool), its questions with an answer box under them, your messages, and the verdict with its reason. It updates live and keeps earlier runs. The run's terminal shows the same as the agent works.
+- **Message the agent** from the card. While it works the message waits for the run to end, then reaches it as a fix request in the same conversation. Your messages and answers appear in the card's Activity at once; a message that couldn't be sent goes back into the box with the reason.
+- **Inbox** lists everything waiting on you: approvals, agents' questions, stopped runs with their fix, proposals, people's assignments, autopilot runs, budget and circuit-breaker stops. Work it like mail (<kbd>J</kbd>/<kbd>K</kbd>, <kbd>A</kbd> approve, <kbd>R</kbd> reply, <kbd>E</kbd> dismiss, <kbd>Enter</kbd> open). A status-bar count shows the same.
+- **Sidebar:** Inbox, Board, Working, In review, Terminals, then each epic with its progress. An epic's page shows progress, stories by column and agent, its lead and its context for agents.
+- **One toolbar and a row of option chips:** where cards run, the base branch, what approving does (merge or pull request), permissions, the agent and Autopilot. A choice that can't work here says why; **Use as my default for new projects** saves them for you.
+- Cards are quieter: id, title, one status line, epic and assignee with an emoji avatar. Coloured side stripes are replaced by dots and icons across the board, canvas and visual plan. Buttons share one style everywhere. Review cards show **Approve and mark done** and **Request changes**; ready cards **Start**, running ones **Stop**.
+- **Preview prompt** shows exactly what an agent will be told. Each run lists the context it received, and Claude Code and Codex costs are measured from their own session logs.
 
-### Feature: The board tells you what's wrong and how to fix it
+### Feature: Runs that stop cleanly and say why
 
-- **Agent strip at the top of the board:** shows which agent runs it, its version and whether it's signed in, with **Sign in**, **Use** and **How to install** per agent. The agent and permission level can be switched from the toolbar.
-- **Stopped cards say why in plain words** (signed out, missing key, model not available, quota, not installed…) and offer the fix: **Sign in**, **Switch agent**, **Retry**, **Show output** or **Move back**.
-- **Status-bar "needs you" count** for cards waiting on you: stopped runs, approvals, and stories paused after repeated failures. Clicking it opens the card.
-- **Card detail additions:** **Preview prompt** shows exactly what the agent will be told, without running it. Each card also has a run timeline, and agent commits can be reverted in one click (it asks first).
-- **Measured costs for Claude Code and Codex runs:** usage now comes from their own session logs instead of an estimate.
+- **Stopping a run stops the agent;** nothing is committed or reviewed afterwards. Every run that stops without a result (stopped, budget, circuit breaker, iteration cap, failed merge) puts the card back in its earlier column.
+- Runs stop after 15 minutes with no output, with a 2-hour limit (`agents.idleTimeoutMinutes`, `agents.maxRunMinutes`). Only failures that can clear on their own are retried: network errors, a stuck agent, a missing verdict, rate limits and provider server errors.
+- **Stopped cards say why in plain words** (signed out, missing key, model not available, quota, full context, rate limit, not installed) and offer the fix: **Sign in**, **Switch agent**, **Retry**, **Show output** or **Move back**. A BLOCKED or NEEDS FIXES verdict shows its reason as written. Signing in from your own terminal shows up when you return to the board.
+- With Claude Code, a card back for rework resumes its conversation and sends only the new instructions (`agents.resumeSessions`). An interrupted card offers **Run again**.
+- A run left in flight by a reload or crash is finished, re-attached or marked interrupted on the next start. A run whose verdict is in is never marked interrupted.
+- Failing stories back off and pause after 3 failed runs. Reset an open circuit breaker from the Inbox (**Reset and retry**); while it tests a recovered agent, one card runs.
+- **Show Agent Run History** lists every board, chat, plan and goal-split run with agent, verdict and summary.
 
 ### Feature: From card to merged code
 
-- **Every autonomous card gets its own git branch and working copy,** next to your repo. Parallel cards no longer touch the same files, and your checkout is never switched. When a card is approved, its branch is merged back. If the merge conflicts, the run stops and the branch is kept for you (`agileagentcanvas.agents.isolation`).
-- **Tests are a real gate:** after each implement step, the project's test command runs on the card's code. Failures go straight back to the agent as fix requests (`agileagentcanvas.agents.verifyCommand`).
-- **Pull requests:** with `agileagentcanvas.agents.openPullRequests` on, an approved card becomes a pull request. The card shows its CI checks and review state, and **Address review comments** sends feedback and failing checks back to the agent.
-- **Project context:** a generated project context file detects your build, lint and test commands and convention files. It's injected into every agent prompt and is yours to edit (**Refresh Project Context**).
-- **Story ↔ code:** cards list the files each agent commit changed, and a CodeLens at the top of a file shows which stories changed it.
-- **New commands:** **Sync GitHub Issues** (two-way, via the GitHub CLI, previewed before applying), **Show Engineering Metrics** (success rate per agent, fix cycles, lead time, cost per story) and **Generate Release Notes**.
-- **Fix:** auto-commit and auto-PR never ran, because no git runner was connected. Agent commits are now made, so the diff review and **Revert** have something to work with.
+- **Each card gets its own branch and working copy** (`agents.isolation`), so parallel cards never touch the same files and your checkout is never switched. Approving merges into the branch the card started from (`agents.baseBranch`, also branches only on origin); a conflict or uncommitted changes in the way stop the run and keep the branch, named as what they are. A commit refused by a hook keeps the agent's work.
+- **Tests are a real gate:** after each implement step the project's test command runs (`agents.verifyCommand`), and failures go back to the agent as fix requests.
+- **Pull requests:** with `agents.openPullRequests`, an approved card becomes a pull request showing its checks and review state. **Address review items** sends comments (as quoted text, not instructions) and failing checks back to the agent.
+- **Runs in your checkout** (`agents.isolation: none`) list the files they changed with **Show** and **Undo all**. Undo leaves a file you changed again since, warns when another card worked there at the same time, and removes folders a new file leaves empty. The automatic commit covers only the project folder, leaves what you staged alone, and is skipped when you had uncommitted work.
+- Cards list the files each agent commit changed, a CodeLens shows which stories changed a file, and agent commits revert in one click.
+- New commands: **Sync GitHub Issues**, **Show Engineering Metrics** and **Generate Release Notes**.
+
+### Feature: The Done gate
+
+- A story can't reach Done while validation finds errors, a requirement is untested or one of its tests fails (`harness.doneRequiresValidation` and `harness.relationalGuards`, on by default).
+- **Done blocked shows why, with one-click fixes,** whether an agent's review or your own drag hit the gate: **Draft missing test cases** drafts and opens a linked test case per untested requirement, **Open test cases** opens failing or empty ones, **Retry** sends the agent back with the failing tests, **Show problems** otherwise.
+- An empty draft test case doesn't count toward Done (`harness.doneRejectsEmptyDrafts`). A refusal stays on the card across restarts until the card moves, and is rechecked when project files change.
+- `kanban.reviewOnApprove` (on by default): turn it off to approve straight into Done without an agent review. A move the policies block lists each failing policy and its reason, and policy results show on cards.
+
+### Feature: An agent team, with a lead
+
+- **Agents dialog:** name, avatar, one of the installed CLIs, a model (listed by the CLI itself for Claude Code, Codex, OpenCode and Pi), a role, standing instructions and skills. **Build with AI** drafts an agent from a description. **My agents** saves one to reuse in other projects. **Add person** puts people on the team; their cards never start an agent.
+- Every run tells the agent who it is, who else is on the team and what earlier agents left on the card. Agents can ask you a question and wait, propose new cards (to the Inbox, or at once with `agents.autoApproveProposals`), hand a card to a teammate and leave notes. Claude Code and Codex get live board tools during the run.
+- **Lead agent:** an epic or goal given to the lead is planned, not implemented. It proposes stories, assigns them by role, is woken as each finishes, and moves the epic to review when the goal is met. It runs at most 20 times per epic and stops with an Inbox entry if it twice does nothing.
+- Each agent runs one card at a time by default (**Runs at once**); waiting cards say for whom. **Usage** totals runs, time and tokens per agent.
+- **Project memory:** your answers, lessons agents save, finished cards' notes and why runs were blocked go into every brief, in a plain markdown file you can edit. Bullets under **Pinned** go into every brief.
+- An epic's **Context for agents** (files, folders, links, a note) is listed in the brief of each of its stories. Team runs pass handoff notes between members, and a gate that requests changes sends work back once.
+
+### Feature: Agents that work on their own
+
+- **Autopilots:** recurring agent work on a cron schedule or on board events (card created, moved, started, done or stopped, an agent's question, a merged pull request, failing checks, an approved goal, or all of them), optionally for one epic. Each run uses a fresh session, runs once across windows, and sends anything needing you to the Inbox.
+- **Works on its own** in the agent editor: pick the events and/or a schedule and say what the agent does; it runs as that agent with its instructions and skills. **Use the record-keeper example** logs every board event to an activity log. Events that arrive while it works wait their turn.
+- Autopilots stay off until `autopilots.enabled` is on in your user settings, so a cloned project can't start agents; the editor offers **Turn on**. **Edit Autopilots** and **Run Autopilot Now** remain.
+
+### Feature: Plans, goals and drafts on the board's agent
+
+- **Visual plans** are written by the board's agent in the background, two at a time; others show **Waiting to start**. Their views show which agent writes the plan and its last lines. A plan never written shows **Failed** (after 30 minutes, at once when the agent stops, or on reopen after VS Code closed) with **Retry** and **Delete**. **Open in Editor** opens that plan.
+- **New goal** is split into stories by the board's agent, waiting up to 10 minutes, and says why when it can't. Approving a goal's stories creates them as cards.
+- **Build with AI** drafts in a sandboxed temporary folder; **Stop** ends a draft. Filling a story's missing fields uses the board's agent too.
+
+### Feature: Project validation
+
+- **A deterministic check of the artifact graph:** errors for duplicate ids, dangling references and status order; warnings for unverified or unimplemented requirements, epics without stories, stories without criteria, orphan, failing, flaky or stale tests, untested acceptance criteria, done stories without code, missing code files, uncovered story code and more. Set each rule's severity with `validation.rules`.
+- Results show in the Problems panel with quick fixes, as badges on canvas cards, through LM tools, and in the bundled `aac` command-line tool (`aac validate`, with `--format github` or `sarif` for CI). **Install Validation Pre-commit Hook** blocks commits with errors.
+- **Next Up** lists what the process says to do next, ranked by step and filterable by role; each row starts its skill in chat or opens the story on the board. The auto scheduler skips stories whose epic is draft or whose blocker isn't done.
+- **Real results:** **Import Test Results** and `aac import-results` read JUnit XML (`validation.testResults` re-imports after each run), board agents report test results and Definition of Done items, and test cases keep their last 10 runs. Commits naming a story count their files as its code (`validation.gitLinks`).
+- Architecture decisions, use cases, risks and UX journeys and wireframes can name the requirements and stories they serve; those links are traced and checked. The `aac-tester` skill writes missing test cases until validation is clean.
+
+### Feature: Traceability you can sign off
+
+- **Suspect links:** passing tests and done stories record the requirement text they were checked against and are flagged when it changes. **Confirm** clears it.
+- **Sign Off** stories and requirements, **Record Test Run** for manual tests, **Quarantine** flaky tests, and a Definition of Done checklist that shows who confirmed each item (`confirmBy: "person"` ignores agents). It asks before an edit outdates a sign-off.
+- **Show Traceability**, **Export Traceability Matrix** (Markdown and CSV), **Export Audit Trail**, baselines to compare against, and daily coverage snapshots with a trend chart. Line coverage per story comes from lcov.
+- **Link to Jira Issue**, **Pull Jira Status** and **Post Results to Jira**.
+
+### Feature: Thread view and a hierarchical mind map
+
+- **Thread** (its own tab, replacing the 3D graph) tells one card's story on a page: its path from the brief, what it depends on and blocks, what it traces to, proof (criteria, tests, code, commits, UX), what needs attention, and its Next Up step with **Start**. With nothing selected it shows the project.
+- Work from the thread: tick criteria, tasks and Done items, change status, rename, edit links and dependencies (cycles aren't offered), add stories and test cases, sign off and record runs, with per-card **Undo**. **Copy as Markdown** and **Export image**. Keyboard: Backspace, arrows, `S`, `O`, `G`.
+- **The mind map is a hierarchy,** one column per level from brief to tasks. Fold branches or show down to a level; folds persist and large projects open folded. Cards show progress, tests, code, UX, gaps and their next step as clickable chips (lane cards too). **Problems only** filters to what's blocked or failing.
+- Drag stories between epics with **Undo move**, multi-select to move, fold, set status or delete, and navigate with arrow keys; the map is announced as a tree.
+- The unsaved-changes prompt works from the keyboard and keeps focus. **New Idea** (`Ctrl+Alt+I`) works with no canvas open.
+
+### Feature: Jira
+
+- Optional status sync (`jira.syncStatus`, `jira.statusMap`): moving a card fetched from Jira moves its issue to the matching status. It ignores project switches and reloads and sends one card's moves in order.
+- "To Do" imports as Backlog and "Selected for Development" as Ready. An epic with no stories imports. Rate limits are waited out and retried. The base URL accepts a link copied from any Jira page. Posting results stays under Jira's size limit.
+
+### Feature: BMAD content
+
+- **Sharper code review:** a Verification Gap reviewer asks whether any test would catch a changed behaviour, every finding gets a verdict, and rejected findings are listed with the reason.
+- **Deterministic sprint planning:** sprint status is generated by code that reads the canvas's own epics, and the Sprint Planning view shows the next skill, risks and open retrospective actions.
+- **Project context in AGENTS.md:** the project-context skill writes one verified block that board and chat agents read first.
+- Ports from upstream Test Architect 1.27.2, Creative Intelligence 0.3.2, Builder 2.2.2 and core v6.10–v6.12. Many bundled paths that pointed at nothing now work; every help catalog entry opens a real skill.
 
 ### Feature: Guided tour of the canvas
 
-- **A short tour runs the first time a project loads.** It highlights the lanes, **Add**, **Ask**, **Workflows**, the AI tool picker, **Kanban** and **More actions** one at a time, with **End Tour**, **Back** and **Next**. Arrow keys move between steps and Esc closes it.
-- **Replay it any time** from **More actions → Take the Tour**. Steps for controls that aren't on screen are skipped.
+A short tour runs the first time a project loads and highlights the main controls one at a time. Replay it from **More actions → Take the Tour**.
 
 ### Security
 
-- **AI API key in secure storage:** it now lives in VS Code's OS-keychain-backed secure storage (**Set AI API Key**) and is moved out of settings automatically. The Gemini key is no longer sent in the URL.
-- **Remote agent (A2A) calls:** private, loopback and cloud-metadata addresses and redirects are refused, an optional host allow-list is available, and responses are capped at 1 MB.
-- **Traces:** secrets and large file bodies are removed from traces, which are now size-capped and excluded from git. The local Headroom proxy rejects browser requests.
+- Remote agent (A2A) calls refuse private, loopback and cloud-metadata addresses and redirects, support a host allow-list, and cap responses at 1 MB.
+- Traces drop secrets and large file bodies, are size-capped and excluded from git. Pull-request comments reach agents as quoted text, not instructions. Board tools use a local endpoint with a per-run token.
 
-### Fixed: Codex board runs failed to launch
+### Performance
 
-- **Codex never launched:** Codex CLI 0.163 rejects `--ask-for-approval`, so every Codex board run and card action failed to start.
-- **Codex couldn't write files on Windows:** in the default `sandboxed` permission level, Codex silently ran read-only and refused every file write. Board runs now set Codex's Windows sandbox, so it can edit the workspace.
+- Artifact files are read in parallel: on a 3,360-artifact project, opening dropped from 9.7 s to 1.6 s and each validation refresh from 2.5 s to 1.1 s. Importing results saves once, not once per test.
+- graphify's semantic step runs on the board's agent, three chunks at a time (568 s to 376 s on a 70-file repository), and loads communities from graphify 0.9 in half a second on a 39,000-node graph.
+- Only artifact files whose content changed are written. Updates show without clearing the webview cache.
 
-### Fixed: Policy failures never showed on cards
+### Fixed in 0.6.0
 
-- **Harness policy results now reach the board.** When a policy check fails on a story or epic, its card shows the **Policy failed** badge with the failing policy and reason. Before, results stayed inside the extension and the badge never appeared. Results are kept when the board is closed and reopened.
+- **Saving no longer rewrites your project files:** files keep their names and metadata, test designs without ids aren't deleted, and loading no longer adds an empty "Untitled Epic".
+- **Epics files pass strict schema validation,** and the validator always explains a failure. Repair fixes typos like "in-prog" but no longer swaps unknown values for the first allowed one.
+- **graphify:** agents now query the code graph, its relationships and communities are read, ambiguous lookups list candidates. **Codeburn 0.9** reports work again, and the status bar keeps the last total when a refresh fails.
+- **Codex board runs** launch again (Codex 0.163 rejected a flag). `/convert-to-json` works again.
+- The canvas no longer flickers while zooming or panning. The Add menu opens on screen. Plans no longer flash in Brief / Vision while loading.
+- New Project is saved at once, `ADD-*` requirements are found by id, user harness policies load and warn when one can never run, and agent edits no longer raise the reload banner.
 
-### Fixed: Canvas flickered when zooming or panning
+### Removed in 0.6.0
 
-- **The canvas no longer flickers or jumps back while you zoom or pan.** Fast scrolling or dragging made the view bounce between two positions. In the mind map it could keep bouncing until the canvas froze. The view now stays where you put it in lanes and mind map, and each layout still remembers its own position when you switch.
+- Headroom context compression: its proxy, status bar item, settings, tools and dependency.
+- The 3D graph and its libraries; a saved 3D view opens the Mind Map.
+- The API-key providers and the separate chat-tool picker (see above).
 
-### Under the hood
+### Under the hood in 0.6.0
 
-- Lint now blocks CI, and the existing lint backlog is cleared.
-- Cucumber steps that only logged now check real behaviour, and the simulated board scenarios are replaced by React component tests that render the real board.
+- Lint blocks CI, and Cucumber steps check real behaviour. `npm run smoke:vscode` drives the board, a full card run, an agent working on its own and every safe command in a real VS Code.
 
 ## 0.5.7
 
