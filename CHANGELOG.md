@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: Smoother everyday use
+
+Editing a requirement no longer reloads the whole project (the store now knows its own requirements.json save), so validation and exports never see it half-loaded. Imported and manual test results pass the schema check. No toast on every start, no "migrate" nag (the next save migrates), and "Not now" on the graphify prompt is remembered. A palette command that failed with "command not found" is gone, re-clustering graphify without a graph says what to do, and the Thread tab shows a clean empty state without a project. `npm run smoke:vscode` drives the main commands in a real VS Code.
+
 ### Feature: Traces you can act on
 
 - **On cards:** suspect, quarantine, sign-off and line-coverage chips; Sign off and Confirm buttons on the card page.
