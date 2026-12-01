@@ -1431,10 +1431,20 @@ export class TerminalExecutor implements vscode.Disposable {
     if (!workspaceDir || path.resolve(outputFolder) !== path.resolve(getOutputFolder())) return;
     const ignore = (file: string) => {
       const full = path.join(workspaceDir, file);
+      // The board's own state lives in the output folder: match names only there,
+      // so a project under a "plans" folder, or your docs/plans, still counts.
+      const inOutput = path.relative(outputFolder, full);
+      const boardState = !inOutput.startsWith('..') && !path.isAbsolute(inOutput) && isBoardStateFile(inOutput);
       let mtime: number | undefined;
       try { mtime = fs.statSync(full).mtimeMs; } catch { /* deleted */ }
-      return isBoardStateFile(full) || isOwnWrite(full, mtime);
+      return boardState || isOwnWrite(full, mtime);
     };
+    // Relaunched before the last run ended: record that run's changes first, so they are not lost.
+    const previous = this.cardChangeTracking.get(artifactId);
+    if (previous) {
+      this.cardChangeTracking.delete(artifactId);
+      try { await previous(); } catch { /* listed what it could */ }
+    }
     try {
       this.cardChangeTracking.set(artifactId, await trackChanges(cardKey(artifactId), workspaceDir, ignore));
     } catch (err) {
@@ -1465,9 +1475,11 @@ export class TerminalExecutor implements vscode.Disposable {
       logger.warn(`[TerminalExecutor] could not check ${artifactId}'s edits: ${errMsg(err)}`);
     }
     // What the run changed in your checkout, for the card page's Show/Undo.
+    // Agents often keep working after the verdict: while the terminal is open, list now
+    // (the card page shows it) and keep the snapshot to list again when it exits.
     const tracking = this.cardChangeTracking.get(artifactId);
     if (tracking) {
-      this.cardChangeTracking.delete(artifactId);
+      if (!this.activeTerminals.has(artifactId)) this.cardChangeTracking.delete(artifactId);
       try { await tracking(); } catch (err) { logger.warn(`[TerminalExecutor] could not list ${artifactId}'s changes: ${errMsg(err)}`); }
     }
   }

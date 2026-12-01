@@ -16,6 +16,16 @@ const CHAT = 'chat';
 
 type Tracked = { snap: TurnSnapshot; changes: readonly TurnChange[]; at: number };
 
+/** A run's changes were recorded or cleared for a key (the card page refreshes its list). */
+let keptEmitter: vscode.EventEmitter<string> | undefined;
+export function onChangesKept(listener: (key: string) => void): vscode.Disposable {
+  keptEmitter ??= new vscode.EventEmitter<string>();
+  return keptEmitter.event(listener);
+}
+
+/** A recorded path must stay inside its project (the record is a file anyone could edit). */
+const insideProject = (file: string) => !!file && !path.isAbsolute(file) && !file.split(/[\\/]/).includes('..');
+
 /** Changes by key, until undone or replaced by the next turn or run; kept on disk so a reload keeps them. */
 const tracked = new Map<string, Tracked>();
 let trackedFile = path.join(COPIES_ROOT, 'tracked.json');
@@ -36,6 +46,7 @@ function load(now = Date.now()): void {
     const data = JSON.parse(fs.readFileSync(trackedFile, 'utf-8')) as Record<string, { workspaceDir: string; commit?: string; copied: [string, string | null][]; listOnly?: boolean; changes: TurnChange[]; at: number }>;
     for (const [key, r] of Object.entries(data)) {
       if (tracked.has(key) || !r || now - r.at > COPIES_MAX_AGE_MS) continue;
+      if (!Array.isArray(r.changes) || !r.changes.every(c => insideProject(c?.file)) || !r.copied.every(([rel]) => insideProject(rel))) continue;
       const copied = new Map(r.copied.map(([rel, copy]) => [rel, copy ?? undefined] as [string, string | undefined]));
       tracked.set(key, { snap: { workspaceDir: r.workspaceDir, ...(r.commit ? { commit: r.commit } : {}), copied, ...(r.listOnly ? { listOnly: true } : {}) }, changes: r.changes, at: r.at });
     }
@@ -51,7 +62,10 @@ function save(): void {
   }]));
   try {
     fs.mkdirSync(path.dirname(trackedFile), { recursive: true });
-    fs.writeFileSync(trackedFile, JSON.stringify(data), 'utf-8');
+    // Written aside, then renamed: a crash mid-write never leaves a broken record.
+    const tmp = `${trackedFile}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data), 'utf-8');
+    fs.renameSync(tmp, trackedFile);
   } catch { /* Show and Undo still work until VS Code closes */ }
 }
 
@@ -60,6 +74,7 @@ function keep(key: string, value: Tracked | undefined): void {
   if (value) tracked.set(key, value);
   else tracked.delete(key);
   save();
+  keptEmitter?.fire(key);
 }
 
 function get(key: string): Tracked | undefined {
@@ -85,9 +100,13 @@ export async function trackChanges(
 ): Promise<() => Promise<{ changes: readonly TurnChange[]; snapshotted: boolean; listOnly: boolean }>> {
   const snap = await takeSnapshot(workspaceDir);
   return async () => {
-    if (!snap) return { changes: [], snapshotted: false, listOnly: false };
+    // No snapshot or no listing: drop the previous run's record, so its changes are not shown (or undone) as this run's.
+    if (!snap) { keep(key, undefined); return { changes: [], snapshotted: false, listOnly: false }; }
     let changes: TurnChange[] = [];
-    try { changes = (await changesSince(snap)).filter((c) => !ignore(c.file)); } catch { return { changes: [], snapshotted: true, listOnly: false }; }
+    try { changes = (await changesSince(snap)).filter((c) => !ignore(c.file)); } catch {
+      keep(key, undefined);
+      return { changes: [], snapshotted: true, listOnly: false };
+    }
     keep(key, changes.length ? { snap, changes, at: Date.now() } : undefined);
     return { changes, snapshotted: true, listOnly: !!snap.listOnly };
   };
@@ -158,15 +177,25 @@ export async function undoTracked(key = CHAT): Promise<boolean> {
   if (!t) { void vscode.window.showInformationMessage('No agent changes to undo.'); return false; }
   const { snap, changes } = t;
   const answer = await vscode.window.showWarningMessage(
-    `Put back ${changes.length} file${changes.length === 1 ? '' : 's'} as they were before the agent changed them? Edits made to them since are lost too.`,
+    `Put back ${changes.length} file${changes.length === 1 ? '' : 's'} as they were before the agent changed them? Files changed again since the run are left as they are.`,
     { modal: true },
     'Undo changes',
   );
   if (answer !== 'Undo changes') return false;
-  const failed = await undoChanges(snap, changes);
+  // A run that ended while you were asked replaced these changes: undo nothing rather than the wrong set.
+  if (get(key) !== t) {
+    void vscode.window.showInformationMessage('Those changes were replaced by a newer run; look at its list before undoing.');
+    return false;
+  }
+  const { failed, changedSince } = await undoChanges(snap, changes);
   keep(key, undefined);
-  if (failed.length) void vscode.window.showWarningMessage(`Could not put back: ${failed.join(', ')}`);
-  else void vscode.window.showInformationMessage(`Put back ${changes.length} file${changes.length === 1 ? '' : 's'}.`);
+  const putBack = changes.length - failed.length - changedSince.length;
+  const notes = [
+    ...(changedSince.length ? [`left ${changedSince.join(', ')} as ${changedSince.length === 1 ? 'it was' : 'they were'}: changed again since the run`] : []),
+    ...(failed.length ? [`could not put back ${failed.join(', ')}`] : []),
+  ];
+  if (notes.length) void vscode.window.showWarningMessage(`Put back ${putBack} file${putBack === 1 ? '' : 's'}; ${notes.join('; ')}.`);
+  else void vscode.window.showInformationMessage(`Put back ${putBack} file${putBack === 1 ? '' : 's'}.`);
   return true;
 }
 

@@ -338,6 +338,10 @@ export class KanbanOrchestrator {
       if (worktree) this.runWorktree.set(id, worktree);
       else await autonomousGit.maybeBranch(id, workspaceCwd);
       const cwd = worktree?.path ?? workspaceCwd;
+      // In your checkout, work you had not committed would go into the agent's commit:
+      // then leave committing to you (the card page lists what the run changed).
+      const keepsYourWork = !worktree && await autonomousGit.hasUncommitted(cwd);
+      if (keepsYourWork) logger.info(`[Orchestrator] ${id}: your checkout has uncommitted changes, so the run's changes are not auto-committed`);
 
       for (let iter = 1; iter <= maxIter; iter++) {
         // #26: Check abort signal before each iteration.
@@ -388,7 +392,7 @@ export class KanbanOrchestrator {
         }
 
         // ── Auto-git: commit after successful dev ────────────────────
-        await autonomousGit.maybeCommit(id, DEV_WORKFLOW, cwd);
+        if (!keepsYourWork) await autonomousGit.maybeCommit(id, DEV_WORKFLOW, cwd);
 
         // ── Guard: re-check circuit before review ────────────────────
         if (!circuitBreaker.canRun(REVIEW_WORKFLOW)) {

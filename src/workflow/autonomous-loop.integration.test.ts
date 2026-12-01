@@ -66,6 +66,7 @@ vi.mock('./autonomous-git', () => ({
     setHooks: vi.fn(),
     maybeBranch: vi.fn(async () => null),
     maybeCommit: vi.fn(async () => null),
+    hasUncommitted: vi.fn(async () => false),
     maybePR: vi.fn(async () => null),
   },
 }));

@@ -117,6 +117,7 @@ function buildOrchestrator(world: BmadWorld): OrchCtx {
       autonomousGit: {
         maybeBranch: async () => {},
         maybeCommit: async () => {},
+        hasUncommitted: async () => false,
         maybePR: async () => {},
       },
     },

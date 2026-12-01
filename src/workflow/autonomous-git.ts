@@ -96,6 +96,16 @@ export class AutonomousGit {
     return name;
   }
 
+  /** Whether the project folder has uncommitted changes (false when git is not there or fails). */
+  async hasUncommitted(cwd: string): Promise<boolean> {
+    if (!(await this.ensureGit())) return false;
+    try {
+      return (await this.runner!.run(['status', '--porcelain', '--', '.'], cwd)).trim().length > 0;
+    } catch {
+      return false;
+    }
+  }
+
   /** Commit all current changes with a structured message. */
   async maybeCommit(storyId: string, workflowId: string, cwd: string): Promise<string | null> {
     if (!this.config.autoCommit) return null;

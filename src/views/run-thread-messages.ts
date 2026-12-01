@@ -7,7 +7,8 @@
 import type * as vscode from 'vscode';
 import { getOutputFolder } from '../workflow/kanban-verdict';
 import { readThread, threadPath } from '../workflow/run-thread';
-import { cardChanges, cardKey, showChange, undoTracked } from '../chat/agent-changes';
+import { cardChanges, cardKey, onChangesKept, showChange, undoTracked } from '../chat/agent-changes';
+import { postToBoardHosts } from './board-hosts';
 
 /** How often an open thread is checked for new lines. */
 const POLL_MS = 700;
@@ -31,8 +32,22 @@ function postCardChanges(cardId: string, webview: vscode.Webview | undefined): v
   try { void webview?.postMessage({ type: 'kanban:cardChanges', artifactId: cardId, changes, undoable }); } catch { /* page closed */ }
 }
 
+let followingChanges = false;
+/** A run's changes are recorded after the run (asynchronously): send every board the new list then. */
+function followChanges(): void {
+  if (followingChanges) return;
+  followingChanges = true;
+  onChangesKept((key) => {
+    if (!key.startsWith('card:')) return;
+    const cardId = key.slice('card:'.length);
+    const { changes, undoable } = cardChanges(cardId);
+    postToBoardHosts({ type: 'kanban:cardChanges', artifactId: cardId, changes, undoable });
+  });
+}
+
 /** Returns true when the message was ours. */
 export function handleRunThreadMessage(message: { type: string; [key: string]: unknown }, webview?: vscode.Webview): boolean {
+  followChanges();
   const id = typeof message.artifactId === 'string' ? message.artifactId : undefined;
   switch (message.type) {
     case 'kanban:getCardChanges':

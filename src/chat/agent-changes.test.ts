@@ -24,8 +24,8 @@ describe("a card run's changes", () => {
     fs.mkdirSync(path.join(ws, '.agileagentcanvas-context'));
     fs.writeFileSync(path.join(ws, '.agileagentcanvas-context', 'S-1.json'), '{}');
     const result = await end();
-    expect(result.changes).toEqual([{ file: 'src/tasks.js', kind: 'modified' }]);
-    expect(cardChanges('S-1')).toEqual({ changes: [{ file: 'src/tasks.js', kind: 'modified' }], undoable: true });
+    expect(result.changes).toEqual([{ file: 'src/tasks.js', kind: 'modified', after: expect.any(String) }]);
+    expect(cardChanges('S-1')).toEqual({ changes: [{ file: 'src/tasks.js', kind: 'modified', after: expect.any(String) }], undoable: true });
     expect(cardChanges('S-2')).toEqual({ changes: [], undoable: false });
   });
 
@@ -35,7 +35,7 @@ describe("a card run's changes", () => {
     fs.writeFileSync(path.join(ws, 'src', 'tasks.js'), 'four');
     await end();
     setTrackedFile(saved); // a reload: memory is empty, the saved record is read back
-    expect(cardChanges('S-4', ws)).toEqual({ changes: [{ file: 'src/tasks.js', kind: 'modified' }], undoable: true });
+    expect(cardChanges('S-4', ws)).toEqual({ changes: [{ file: 'src/tasks.js', kind: 'modified', after: expect.any(String) }], undoable: true });
     expect(cardChanges('S-4', path.join(ws, 'other-project'))).toEqual({ changes: [], undoable: false });
   });
 

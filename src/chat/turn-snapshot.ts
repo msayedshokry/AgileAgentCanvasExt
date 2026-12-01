@@ -7,6 +7,7 @@
 // the changed files can be compared with the snapshot or put back.
 
 import * as cp from 'child_process';
+import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -44,6 +45,8 @@ export interface TurnChange {
   /** Relative to the workspace, with forward slashes. */
   readonly file: string;
   readonly kind: 'added' | 'modified' | 'deleted';
+  /** The file's content hash right after the run ('' when it was deleted): Undo leaves a file alone that changed since. */
+  readonly after?: string;
 }
 
 function git(cwd: string, args: string[]): Promise<string> {
@@ -54,7 +57,13 @@ function git(cwd: string, args: string[]): Promise<string> {
   });
 }
 
-const lines = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+/** Git's -z output: NUL-separated, names unquoted (accents, spaces and tabs kept as they are). */
+const zsplit = (text: string) => text.split('\0').filter(Boolean);
+
+/** A file's content hash now, '' when it does not exist. */
+export function contentHash(full: string): string {
+  try { return crypto.createHash('sha1').update(fs.readFileSync(full)).digest('hex'); } catch { return ''; }
+}
 const slash = (p: string) => p.replace(/\\/g, '/');
 
 /**
@@ -127,7 +136,7 @@ export async function takeSnapshot(
     const stash = (await git(workspaceDir, ['stash', 'create'])).trim();
     const commit = stash || (await git(workspaceDir, ['rev-parse', 'HEAD'])).trim();
     if (commit) {
-      const untracked = lines(await git(workspaceDir, ['ls-files', '--others', '--exclude-standard']));
+      const untracked = zsplit(await git(workspaceDir, ['ls-files', '-z', '--others', '--exclude-standard']));
       return { workspaceDir, commit, copied: copyAside(workspaceDir, untracked, MAX_COPY_FILE, MAX_COPY_TOTAL) };
     }
   } catch {
@@ -169,12 +178,13 @@ function plainChanges(snap: TurnSnapshot): Map<string, TurnChange['kind']> {
 async function gitChanges(snap: TurnSnapshot): Promise<Map<string, TurnChange['kind']>> {
   const out = new Map<string, TurnChange['kind']>();
   // --relative: paths from the project folder, which may be a subfolder of the repository.
-  for (const line of lines(await git(snap.workspaceDir, ['diff', '--name-status', '--no-renames', '--relative', snap.commit!]))) {
-    const [status, ...rest] = line.split(/\t/);
-    const file = rest.join('\t');
-    if (file) out.set(file, status === 'A' ? 'added' : status === 'D' ? 'deleted' : 'modified');
+  // -z: "status NUL path NUL" pairs, paths unquoted.
+  const fields = zsplit(await git(snap.workspaceDir, ['diff', '-z', '--name-status', '--no-renames', '--relative', snap.commit!]));
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const status = fields[i], file = fields[i + 1];
+    out.set(file, status === 'A' ? 'added' : status === 'D' ? 'deleted' : 'modified');
   }
-  const nowUntracked = new Set(lines(await git(snap.workspaceDir, ['ls-files', '--others', '--exclude-standard'])));
+  const nowUntracked = new Set(zsplit(await git(snap.workspaceDir, ['ls-files', '-z', '--others', '--exclude-standard'])));
   for (const rel of nowUntracked) {
     if (!snap.copied.has(rel)) { out.set(rel, 'added'); continue; }
     const before = snap.copied.get(rel);
@@ -187,7 +197,9 @@ async function gitChanges(snap: TurnSnapshot): Promise<Map<string, TurnChange['k
 /** What changed since the snapshot. */
 export async function changesSince(snap: TurnSnapshot): Promise<TurnChange[]> {
   const out = snap.commit ? await gitChanges(snap) : plainChanges(snap);
-  return [...out].map(([file, kind]) => ({ file: slash(file), kind })).sort((a, b) => a.file.localeCompare(b.file));
+  return [...out]
+    .map(([file, kind]) => ({ file: slash(file), kind, after: contentHash(path.join(snap.workspaceDir, file)) }))
+    .sort((a, b) => a.file.localeCompare(b.file));
 }
 
 /** A file's content in the snapshot ('' when it did not exist or was too large to keep). */
@@ -199,11 +211,17 @@ export async function snapshotContent(snap: TurnSnapshot, file: string): Promise
   try { return await git(snap.workspaceDir, ['show', `${snap.commit}:./${file}`]); } catch { return ''; }
 }
 
-/** Put the changed files back as they were; returns the files that could not be restored. */
-export async function undoChanges(snap: TurnSnapshot, changes: readonly TurnChange[]): Promise<string[]> {
+/**
+ * Put the changed files back as they were. A file that changed again after
+ * the run (your edits, another run, a branch switch) is left alone: it is in
+ * `changedSince`. `failed` lists files that could not be restored.
+ */
+export async function undoChanges(snap: TurnSnapshot, changes: readonly TurnChange[]): Promise<{ failed: string[]; changedSince: string[] }> {
   const failed: string[] = [];
-  for (const { file, kind } of changes) {
+  const changedSince: string[] = [];
+  for (const { file, kind, after } of changes) {
     const full = path.join(snap.workspaceDir, file);
+    if (after !== undefined && contentHash(full) !== after) { changedSince.push(file); continue; }
     try {
       if (snap.copied.has(file)) {
         const copy = snap.copied.get(file);
@@ -225,7 +243,7 @@ export async function undoChanges(snap: TurnSnapshot, changes: readonly TurnChan
       failed.push(file);
     }
   }
-  return failed;
+  return { failed, changedSince };
 }
 
 /** Changes in a chat reply: one line per file, newest turn only. */
