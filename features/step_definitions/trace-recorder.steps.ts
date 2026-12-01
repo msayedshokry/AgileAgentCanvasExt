@@ -391,8 +391,19 @@ When('I flush the trace for session {string}', async function (this: BmadWorld, 
 });
 
 When('I wait for the flush timer', async function (this: BmadWorld) {
-  // Flush timers auto-fire after 2000ms — we manually trigger
-  await new Promise(resolve => setTimeout(resolve, 2100));
+  // The flush timer fires after 2000 ms and then writes the file
+  // asynchronously. A fixed 2100 ms sleep lost that race on a busy machine
+  // (an intermittent CI failure), so wait until every recorded entry is
+  // written, up to a generous deadline.
+  const ctx = getCtx(this);
+  const folder = ctx.recorder.getOutputFolder();
+  const written = () => (fs.existsSync(folder) ? fs.readdirSync(folder) : [])
+    .filter(f => f.endsWith('.jsonl'))
+    .reduce((n, f) => n + fs.readFileSync(path.join(folder, f), 'utf-8').split(/\r?\n/).filter(Boolean).length, 0);
+  const deadline = Date.now() + 10_000;
+  while (written() < ctx.recordCount && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
 });
 
 When('I get the session trace for {string}', async function (this: BmadWorld, sessionId: string) {
