@@ -11,7 +11,8 @@
 // either piped to stdin or referenced by a short ASCII pointer argument, so
 // the only values quoted here are flags and file paths.
 
-export type ShellKind = 'posix' | 'powershell' | 'cmd';
+/** 'wsl': a Linux shell inside WSL, quoted like posix, with Windows paths mapped to /mnt/<drive>/. */
+export type ShellKind = 'posix' | 'powershell' | 'cmd' | 'wsl';
 
 /** A fully-resolved harness invocation. */
 export interface LaunchSpec {
@@ -27,6 +28,21 @@ export interface LaunchSpec {
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+/**
+ * Text for inside a PowerShell single-quoted string. PowerShell also ends such
+ * a string at the typographic single quotes (U+2018-U+201B, as in a folder
+ * named "Jane’s Project"), so each of those is doubled like ' is.
+ */
+function psSingleQuoted(text: string): string {
+  return text.replace(/['\u2018\u2019\u201A\u201B]/g, (q) => q + q);
+}
+
+/** A Windows path as WSL sees it (C:\x or C:/x → /mnt/c/x); other text unchanged. */
+export function toWslPath(text: string): string {
+  const m = /^([A-Za-z]):[\\/](.*)$/s.exec(text);
+  return m ? `/mnt/${m[1].toLowerCase()}/${m[2].replace(/\\/g, '/')}` : text;
+}
+
 /** Shell statement(s) that set `env` for the command that follows. */
 function envPrefix(env: Readonly<Record<string, string>> | undefined, kind: ShellKind): string {
   const entries = Object.entries(env ?? {});
@@ -36,7 +52,7 @@ function envPrefix(env: Readonly<Record<string, string>> | undefined, kind: Shel
   return entries.map(([name, value]) => {
     switch (kind) {
       case 'powershell':
-        return `$env:${name}=${"'" + value.replace(/'/g, "''") + "'"}; `;
+        return `$env:${name}=${"'" + psSingleQuoted(value) + "'"}; `;
       case 'cmd':
         // set "N=V" protects the value; cmd still expands %VAR% and !VAR!.
         if (/[%!&|<>^\r\n]/.test(value)) {
@@ -63,6 +79,8 @@ export function detectShellKind(shellPath: string | undefined, platform: NodeJS.
   const base = shell.split('/').pop() ?? '';
   if (base.includes('pwsh') || base.includes('powershell')) return 'powershell';
   if (base === 'cmd' || base === 'cmd.exe') return 'cmd';
+  // WSL's shell runs Linux tools on /mnt/<drive>/ paths (Git Bash takes C:/ paths, so it stays posix).
+  if (base === 'wsl' || base === 'wsl.exe' || (base === 'bash.exe' && shell.includes('/system32/'))) return 'wsl';
   if (base.length > 0) return 'posix';
   return platform === 'win32' ? 'powershell' : 'posix';
 }
@@ -73,8 +91,8 @@ export function quoteArg(arg: string, kind: ShellKind): string {
   if (SAFE_ARG.test(arg)) return arg;
   switch (kind) {
     case 'powershell':
-      // Single-quoted strings are fully literal in PowerShell; only ' needs doubling.
-      return "'" + arg.replace(/'/g, "''") + "'";
+      // Single-quoted strings are fully literal in PowerShell; only quote marks need doubling.
+      return "'" + psSingleQuoted(arg) + "'";
     case 'cmd':
       // cmd has no literal quoting; double quotes group, %VAR% still expands.
       // Escape % by doubling is not honoured interactively, so reject it.
@@ -103,6 +121,15 @@ function normalizePath(p: string): string {
  */
 export function buildCommandLine(spec: LaunchSpec, kind: ShellKind): string {
   if (spec.args.length === 0) throw new Error('LaunchSpec.args must not be empty');
+  if (kind === 'wsl') {
+    // Inside WSL, C:\… paths do not exist: map them (prompt file, --dir, configs, the CLI itself).
+    spec = {
+      ...spec,
+      args: spec.args.map(toWslPath),
+      ...(spec.stdinFile ? { stdinFile: toWslPath(spec.stdinFile) } : {}),
+      ...(spec.pipeTo ? { pipeTo: { ...spec.pipeTo, args: spec.pipeTo.args.map(toWslPath) } } : {}),
+    };
+  }
   const [exe, ...rest] = spec.args;
   const invoke = kind === 'powershell' && !SAFE_ARG.test(exe)
     ? `& ${quoteArg(exe, kind)}`
@@ -131,6 +158,6 @@ function pipeSegment(pipeTo: LaunchSpec['pipeTo'], kind: ShellKind): { segment: 
   if (!pipeTo || pipeTo.args.length === 0) return { segment: '', lineEnv: {} };
   const [exe, ...rest] = pipeTo.args;
   const call = [kind === 'powershell' ? `& ${quoteArg(exe, kind)}` : quoteArg(exe, kind), ...rest.map((a) => quoteArg(a, kind))].join(' ');
-  if (kind === 'posix') return { segment: ` | ${envPrefix(pipeTo.env, kind)}${call}`, lineEnv: {} };
+  if (kind === 'posix' || kind === 'wsl') return { segment: ` | ${envPrefix(pipeTo.env, kind)}${call}`, lineEnv: {} };
   return { segment: ` | ${call}`, lineEnv: { ...pipeTo.env } };
 }

@@ -27,7 +27,7 @@ import { createTerminalHealthChecks } from './terminal-health-checks';
 import { BOARD_MCP_SERVER, buildHarnessLaunch, type BoardMcpLaunch, type HarnessAdapter, type HarnessId, type StreamViewLaunch } from './harness/harness-adapters';
 import { type HarnessResolution } from './harness/harness-resolver';
 import { agentRunBlockReason, resolveBoardHarness, resolveEffectivePosture } from './harness/board-harness';
-import { buildCommandLine, detectShellKind, type ShellKind } from './harness/shell-command';
+import { buildCommandLine, detectShellKind, quoteArg, toWslPath, type ShellKind } from './harness/shell-command';
 import { promptDir, stagePromptFile, disposePromptFile as disposeStagedPrompt } from './harness/prompt-staging';
 import { RunJournal } from './harness/run-journal';
 import { checkWatchdog, resolveWatchdogPolicy } from './harness/run-watchdog';
@@ -343,10 +343,11 @@ export function runOutputFolder(cwd?: string): string {
 /** Prefix a pty command line with a change of directory (VS Code terminals take cwd directly). */
 function withCwd(cmdLine: string, cwd: string | undefined, kind: ShellKind): string {
   if (!cwd) return cmdLine;
-  const dir = cwd.replace(/\\/g, '/');
-  if (kind === 'powershell') return `Set-Location -LiteralPath '${dir.replace(/'/g, "''")}'; ${cmdLine}`;
+  const dir = kind === 'wsl' ? toWslPath(cwd) : cwd.replace(/\\/g, '/');
+  // The shared quoting: PowerShell also ends a string at typographic quotes (Jane’s Project).
+  if (kind === 'powershell') return `Set-Location -LiteralPath ${quoteArg(dir, kind)}; ${cmdLine}`;
   if (kind === 'cmd') return `cd /d "${dir}" && ${cmdLine}`;
-  return `cd '${dir.replace(/'/g, "'\\''")}' && ${cmdLine}`;
+  return `cd ${quoteArg(dir, kind)} && ${cmdLine}`;
 }
 
 /** Launch outcome for a single harness run. */

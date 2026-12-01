@@ -118,3 +118,18 @@ describe('buildCommandLine — per-run environment', () => {
     expect(() => buildCommandLine({ args: ['x'], env: { 'A;rm': '1' } }, 'posix')).toThrow(/Invalid environment variable name/);
   });
 });
+
+describe('typographic quotes and WSL', () => {
+  it('doubles typographic single quotes in PowerShell, which ends a string at them too', () => {
+    expect(quoteArg('C:/Users/Jane/Jane\u2019s Project/p.md', 'powershell')).toBe("'C:/Users/Jane/Jane\u2019\u2019s Project/p.md'");
+    expect(quoteArg("x\u2019; calc; \u2019", 'powershell')).toBe("'x\u2019\u2019; calc; \u2019\u2019'");
+  });
+
+  it('treats a WSL shell as its own kind and maps Windows paths to /mnt', () => {
+    expect(detectShellKind('C:\\Windows\\System32\\wsl.exe', 'win32')).toBe('wsl');
+    expect(detectShellKind('C:\\Windows\\System32\\bash.exe', 'win32')).toBe('wsl');
+    expect(detectShellKind('C:\\Program Files\\Git\\bin\\bash.exe', 'win32')).toBe('posix');
+    expect(buildCommandLine({ args: ['claude', '-p'], stdinFile: 'C:\\work\\my app\\prompt.md' }, 'wsl'))
+      .toBe("claude -p < '/mnt/c/work/my app/prompt.md'");
+  });
+});
