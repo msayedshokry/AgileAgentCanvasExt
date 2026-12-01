@@ -101,10 +101,11 @@ function Checklists({ t, artifact, onUpdate, onRecordUndo }: Pick<ThreadCardProp
   // Unticking puts back the status an item had before it was ticked here (e.g.
   // "implemented", "in-progress"), not a blanket draft / todo.
   const before = useRef(new Map<string, string | undefined>());
-  const toggled = <T extends { status?: string }>(list: T[], key: string, checked: boolean, done: string, undone: string, kind: string): T[] =>
+  const toggled = <T extends { status?: string; id?: string }>(list: T[], key: string, checked: boolean, done: string, undone: string, kind: string): T[] =>
     list.map((item, i) => {
       if (String(i) !== key) return item;
-      const memo = `${kind}:${i}`;
+      // By the item's id when it has one: positions shift if the list changes underneath.
+      const memo = `${kind}:${item.id ?? i}`;
       if (checked) before.current.set(memo, item.status);
       const status = checked ? done : (before.current.get(memo) ?? undone);
       return { ...item, status } as T;

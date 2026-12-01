@@ -71,8 +71,11 @@ function useHistory(selectedId: string | null, onSelect: (id: string | null) => 
   }, [selectedId]);
   const back = () => {
     if (stack.length === 0) return;
-    backTo.current = stack[stack.length - 1];
-    onSelect(backTo.current);
+    const to = stack[stack.length - 1];
+    backTo.current = to;
+    onSelect(to);
+    // Refused (unsaved card page): forget the target, so reaching that card later by a link records history.
+    setTimeout(() => { if (previous.current !== to) backTo.current = undefined; }, 0);
   };
   return { canGoBack: stack.length > 0, back };
 }
@@ -111,13 +114,14 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
   const lastUndo = cardUndos[cardUndos.length - 1];
   const undo = () => {
     if (!lastUndo) return;
-    setUndos(u => u.filter(x => x !== lastUndo));
     // The edit's own card: the open card, or another one it changed (a requirement's links live on stories).
     const target = artifacts.find(a => a.id === (lastUndo.targetId ?? lastUndo.cardId));
     if (lastUndo.after && (!target || !stillAsEdited(target, lastUndo.after))) {
+      // Refused, not discarded: the entry stays, so one refusal never empties the stack.
       setUndoNotice(`Can't undo ${lastUndo.label}: it changed since.`);
       return;
     }
+    setUndos(u => u.filter(x => x !== lastUndo));
     setUndoNotice(null);
     lastUndo.undo();
   };
@@ -128,7 +132,7 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
     const target = e.target as HTMLElement;
     // Text you type into (or a select's own arrow keys) keeps its keys; a checkbox doesn't.
     const field = target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
-      || (target.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes((target as HTMLInputElement).type));
+      || (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'checkbox');
     if (!field && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && lastUndo) {
       e.preventDefault();
       e.stopPropagation();

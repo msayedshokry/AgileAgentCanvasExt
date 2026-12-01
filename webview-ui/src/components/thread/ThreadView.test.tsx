@@ -426,6 +426,8 @@ describe('ThreadView — review fixes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo status of S-2' }));
     expect(screen.getByRole('status')).toHaveTextContent("Can't undo status of S-2: it changed since.");
     expect(onUpdate).toHaveBeenCalledTimes(1);
+    // Refused, not discarded: the entry is still offered.
+    expect(screen.getByRole('button', { name: 'Undo status of S-2' })).toBeInTheDocument();
   });
 
   it('undoes with Ctrl+Z while a checkbox has focus', () => {
