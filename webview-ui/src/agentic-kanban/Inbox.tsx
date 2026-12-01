@@ -48,11 +48,15 @@ interface InboxViewProps {
 /** An agent's questions with a box to answer them; the answer goes back to the agent. */
 function AnswerBox({ entry }: { entry: InboxEntry }) {
   const [answer, setAnswer] = useState('');
+  // Sent once: a second Ctrl+Enter must not send the same answer again.
+  const [sent, setSent] = useState(false);
   const send = () => {
-    if (!answer.trim()) return;
+    if (!answer.trim() || sent) return;
     vscode.postMessage({ type: 'kanban:answerQuestions', artifactId: entry.artifactId, answer: answer.trim() });
     setAnswer('');
+    setSent(true);
   };
+  if (sent) return <p className="inbox-reason" role="status">Answer sent. The agent continues with it.</p>;
   return (
     <form className="inbox-answer" onSubmit={e => { e.preventDefault(); send(); }}>
       <textarea

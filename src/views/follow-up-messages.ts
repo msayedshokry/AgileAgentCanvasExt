@@ -145,6 +145,8 @@ export async function handleFollowUpMessage(
     await followUpSender(store).submit(message.artifactId, message.text, (m) => { void webview?.postMessage(m); });
   } catch (err) {
     logger.warn(`kanban:followUp failed: ${errMsg(err)}`);
+    // The page cleared its box: give the text back so nothing you typed is lost.
+    void webview?.postMessage({ type: 'kanban:followUpFailed', artifactId: message.artifactId, text: message.text, error: errMsg(err) });
     void vscode.window.showErrorMessage(`Agile Agent Canvas: could not send the follow-up — ${errMsg(err)}`);
   }
   return true;

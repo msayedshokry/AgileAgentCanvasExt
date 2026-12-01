@@ -7,7 +7,7 @@ import { vscode } from '../vscodeApi';
 
 const MAX_CHARS = 2000;
 
-type Status = { kind: 'idle' } | { kind: 'queued'; pending: number } | { kind: 'sent'; count: number };
+type Status = { kind: 'idle' } | { kind: 'queued'; pending: number } | { kind: 'sent'; count: number } | { kind: 'failed'; error: string };
 
 export function FollowUpComposer({ artifactId, isRunning }: { artifactId: string; isRunning: boolean }) {
   const [text, setText] = useState('');
@@ -20,6 +20,11 @@ export function FollowUpComposer({ artifactId, isRunning }: { artifactId: string
       if (msg?.artifactId !== artifactId) return;
       if (msg.type === 'kanban:followUpQueued') setStatus({ kind: 'queued', pending: Number(msg.pending) || 1 });
       if (msg.type === 'kanban:followUpSent') setStatus({ kind: 'sent', count: Number(msg.count) || 1 });
+      if (msg.type === 'kanban:followUpFailed') {
+        // Not sent: put the message back (unless you already typed a new one).
+        setText((now) => (now.trim() ? now : String(msg.text ?? '')));
+        setStatus({ kind: 'failed', error: String(msg.error ?? 'unknown error') });
+      }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -39,7 +44,9 @@ export function FollowUpComposer({ artifactId, isRunning }: { artifactId: string
     setText('');
   };
 
-  const hint = status.kind === 'queued'
+  const hint = status.kind === 'failed'
+    ? `Not sent: ${status.error}. Your message is back in the box.`
+    : status.kind === 'queued'
     ? `${status.pending} message${status.pending === 1 ? '' : 's'} waiting — sent when this run ends`
     : status.kind === 'sent'
       ? 'Sent. The agent picks it up in a new run of the same conversation.'

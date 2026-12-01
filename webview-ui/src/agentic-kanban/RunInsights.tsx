@@ -75,11 +75,15 @@ function duration(ms: number): string {
 /** The agent stopped to ask the user: answer right here (same as from the Inbox). */
 export function AnswerQuestions({ artifactId }: { artifactId: string }) {
   const [answer, setAnswer] = useState('');
+  // Sent once: a second Ctrl+Enter must not send the same answer again.
+  const [sent, setSent] = useState(false);
   const send = () => {
-    if (!answer.trim()) return;
+    if (!answer.trim() || sent) return;
     vscode.postMessage({ type: 'kanban:answerQuestions', artifactId, answer: answer.trim() });
     setAnswer('');
+    setSent(true);
   };
+  if (sent) return <p className="agent-fixit-answer-sent" role="status">Answer sent. The agent continues with it.</p>;
   return (
     <form className="agent-fixit-answer" onSubmit={e => { e.preventDefault(); send(); }}>
       <textarea
