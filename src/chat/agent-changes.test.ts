@@ -29,6 +29,14 @@ describe("a card run's changes", () => {
     expect(cardChanges('S-2')).toEqual({ changes: [], undoable: false });
   });
 
+  it('say when another agent worked in the same folder at the same time', async () => {
+    const end = await trackChanges(cardKey('S-5'), ws);
+    await new Promise((r) => setTimeout(r, 20));
+    fs.writeFileSync(path.join(ws, 'src', 'tasks.js'), 'mixed');
+    await end({ overlapped: true });
+    expect(cardChanges('S-5', ws)).toMatchObject({ undoable: true, overlapped: true });
+  });
+
   it('are still there after VS Code reloads, for this project only', async () => {
     const end = await trackChanges(cardKey('S-4'), ws);
     await new Promise((r) => setTimeout(r, 20));

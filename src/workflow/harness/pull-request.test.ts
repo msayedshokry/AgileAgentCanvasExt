@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getCardPullRequest, parsePullRequest, prFixRequests } from './pull-request';
+import { getCardPullRequest, parsePullRequest, prFixRequests, whyNoPullRequest } from './pull-request';
 
 const VIEW = JSON.stringify({
   url: 'https://github.com/o/r/pull/7', number: 7, state: 'OPEN', reviewDecision: 'CHANGES_REQUESTED',
@@ -36,5 +36,14 @@ describe('pull request status', () => {
     expect(none).toBeUndefined();
     expect(calls[0].slice(0, 3)).toEqual(['pr', 'view', 'aac/story-S-1']);
     expect(parsePullRequest('not json')).toBeUndefined();
+  });
+});
+
+describe('whyNoPullRequest', () => {
+  const gh = (codes: Record<string, number>) => async (args: readonly string[]) => ({ stdout: '', stderr: '', code: codes[args[0]] ?? 0 });
+  it('tells a missing or signed-out GitHub CLI apart from no pull request', async () => {
+    expect(await whyNoPullRequest('S-1', '.', gh({ '--version': 1 }))).toMatch(/not installed/);
+    expect(await whyNoPullRequest('S-1', '.', gh({ auth: 1 }))).toMatch(/gh auth login/);
+    expect(await whyNoPullRequest('S-1', '.', gh({}))).toMatch(/No pull request is open for S-1/);
   });
 });

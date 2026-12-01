@@ -121,7 +121,7 @@ export function AgenticDetailPanel({
     vscode.postMessage({ type: 'kanban:fixAction', artifactId: item.id, action: 'retry' });
     clearTimeout(resumeTimeoutRef.current);
     resumeTimeoutRef.current = setTimeout(
-      () => onResumeStateChange?.(null),
+      () => { resumeTimeoutRef.current = undefined; onResumeStateChange?.(null); },
       RESUME_TIMEOUT_MS,
     );
   });
@@ -142,10 +142,14 @@ export function AgenticDetailPanel({
     );
   });
 
-  // Clear undo/resume timeouts on unmount.
+  // Clear undo/resume timeouts on unmount; a resume still waiting is cleared too,
+  // since its timeout (the only other reset) is cancelled here.
+  const resumeStateRef = useRef(onResumeStateChange);
+  resumeStateRef.current = onResumeStateChange;
   useEffect(() => {
     return () => {
       clearTimeout(undoTimeoutRef.current);
+      if (resumeTimeoutRef.current) resumeStateRef.current?.(null);
       clearTimeout(resumeTimeoutRef.current);
     };
   }, []);

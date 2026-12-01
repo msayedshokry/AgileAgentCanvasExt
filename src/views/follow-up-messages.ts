@@ -139,8 +139,9 @@ export async function handleFollowUpMessage(
 ): Promise<boolean> {
   if (message.type !== 'kanban:followUp' || typeof message.artifactId !== 'string') return false;
   try {
-    // The card page's conversation shows what you told the agent.
-    if (typeof message.text === 'string') recordYouSafely(message.artifactId, message.text);
+    // The card page's conversation shows what you told the agent: only a message that will be sent, to a card that exists.
+    const clean = cleanFollowUp(message.text);
+    if (clean && store.findArtifactById(message.artifactId)) recordYouSafely(message.artifactId, clean);
     await followUpSender(store).submit(message.artifactId, message.text, (m) => { void webview?.postMessage(m); });
   } catch (err) {
     logger.warn(`kanban:followUp failed: ${errMsg(err)}`);

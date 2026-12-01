@@ -14,7 +14,8 @@ export const UNDO_AGENT_CHANGES = 'agileagentcanvas.undoAgentChanges';
 const SCHEME = 'aac-before';
 const CHAT = 'chat';
 
-type Tracked = { snap: TurnSnapshot; changes: readonly TurnChange[]; at: number };
+/** `overlapped`: another agent run worked in the same folder meanwhile, so the list may hold its edits too. */
+type Tracked = { snap: TurnSnapshot; changes: readonly TurnChange[]; at: number; overlapped?: boolean };
 
 /** A run's changes were recorded or cleared for a key (the card page refreshes its list). */
 let keptEmitter: vscode.EventEmitter<string> | undefined;
@@ -43,12 +44,12 @@ function load(now = Date.now()): void {
   if (loaded) return;
   loaded = true;
   try {
-    const data = JSON.parse(fs.readFileSync(trackedFile, 'utf-8')) as Record<string, { workspaceDir: string; commit?: string; copied: [string, string | null][]; listOnly?: boolean; changes: TurnChange[]; at: number }>;
+    const data = JSON.parse(fs.readFileSync(trackedFile, 'utf-8')) as Record<string, { workspaceDir: string; commit?: string; copied: [string, string | null][]; listOnly?: boolean; changes: TurnChange[]; at: number; overlapped?: boolean }>;
     for (const [key, r] of Object.entries(data)) {
       if (tracked.has(key) || !r || now - r.at > COPIES_MAX_AGE_MS) continue;
       if (!Array.isArray(r.changes) || !r.changes.every(c => insideProject(c?.file)) || !r.copied.every(([rel]) => insideProject(rel))) continue;
       const copied = new Map(r.copied.map(([rel, copy]) => [rel, copy ?? undefined] as [string, string | undefined]));
-      tracked.set(key, { snap: { workspaceDir: r.workspaceDir, ...(r.commit ? { commit: r.commit } : {}), copied, ...(r.listOnly ? { listOnly: true } : {}) }, changes: r.changes, at: r.at });
+      tracked.set(key, { snap: { workspaceDir: r.workspaceDir, ...(r.commit ? { commit: r.commit } : {}), copied, ...(r.listOnly ? { listOnly: true } : {}) }, changes: r.changes, at: r.at, ...(r.overlapped ? { overlapped: true } : {}) });
     }
   } catch { /* nothing kept yet */ }
 }
@@ -58,7 +59,7 @@ function save(): void {
   const data = Object.fromEntries([...tracked].map(([key, t]) => [key, {
     workspaceDir: t.snap.workspaceDir, ...(t.snap.commit ? { commit: t.snap.commit } : {}),
     copied: [...t.snap.copied].map(([rel, copy]) => [rel, copy ?? null]),
-    ...(t.snap.listOnly ? { listOnly: true } : {}), changes: t.changes, at: t.at,
+    ...(t.snap.listOnly ? { listOnly: true } : {}), changes: t.changes, at: t.at, ...(t.overlapped ? { overlapped: true } : {}),
   }]));
   try {
     fs.mkdirSync(path.dirname(trackedFile), { recursive: true });
@@ -97,9 +98,9 @@ export async function trackChanges(
   key: string,
   workspaceDir: string,
   ignore: (file: string) => boolean = () => false,
-): Promise<() => Promise<{ changes: readonly TurnChange[]; snapshotted: boolean; listOnly: boolean }>> {
+): Promise<(opts?: { overlapped?: boolean }) => Promise<{ changes: readonly TurnChange[]; snapshotted: boolean; listOnly: boolean }>> {
   const snap = await takeSnapshot(workspaceDir);
-  return async () => {
+  return async (opts = {}) => {
     // No snapshot or no listing: drop the previous run's record, so its changes are not shown (or undone) as this run's.
     if (!snap) { keep(key, undefined); return { changes: [], snapshotted: false, listOnly: false }; }
     let changes: TurnChange[] = [];
@@ -107,7 +108,7 @@ export async function trackChanges(
       keep(key, undefined);
       return { changes: [], snapshotted: true, listOnly: false };
     }
-    keep(key, changes.length ? { snap, changes, at: Date.now() } : undefined);
+    keep(key, changes.length ? { snap, changes, at: Date.now(), ...(opts.overlapped ? { overlapped: true } : {}) } : undefined);
     return { changes, snapshotted: true, listOnly: !!snap.listOnly };
   };
 }
@@ -130,11 +131,11 @@ export async function trackTurnChanges(
 }
 
 /** What a card's last run in your checkout changed (empty when nothing is kept). */
-export function cardChanges(cardId: string, workspaceDir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath): { changes: readonly TurnChange[]; undoable: boolean } {
+export function cardChanges(cardId: string, workspaceDir = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath): { changes: readonly TurnChange[]; undoable: boolean; overlapped?: boolean } {
   const t = get(cardKey(cardId));
   // Card ids repeat across projects: only this project's record counts.
   const here = t && (!workspaceDir || path.resolve(t.snap.workspaceDir) === path.resolve(workspaceDir));
-  return t && here ? { changes: t.changes, undoable: !t.snap.listOnly } : { changes: [], undoable: false };
+  return t && here ? { changes: t.changes, undoable: !t.snap.listOnly, ...(t.overlapped ? { overlapped: true } : {}) } : { changes: [], undoable: false };
 }
 
 /** Buttons for the changes (the chat), or the command names where buttons cannot show (Agent mode). */
@@ -176,8 +177,9 @@ export async function undoTracked(key = CHAT): Promise<boolean> {
   const t = get(key);
   if (!t) { void vscode.window.showInformationMessage('No agent changes to undo.'); return false; }
   const { snap, changes } = t;
+  const overlap = t.overlapped ? ' Another agent worked in this folder at the same time, so some of these may be its changes.' : '';
   const answer = await vscode.window.showWarningMessage(
-    `Put back ${changes.length} file${changes.length === 1 ? '' : 's'} as they were before the agent changed them? Files changed again since the run are left as they are.`,
+    `Put back ${changes.length} file${changes.length === 1 ? '' : 's'} as they were before the agent changed them? Files changed again since the run are left as they are.${overlap}`,
     { modal: true },
     'Undo changes',
   );
@@ -202,6 +204,12 @@ export async function undoTracked(key = CHAT): Promise<boolean> {
 export function registerAgentChanges(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(SCHEME, {
+      // A newer run for the same key replaces the record: an open "before" side shows its snapshot.
+      onDidChange: (listener) => onChangesKept((key) => {
+        for (const doc of vscode.workspace.textDocuments) {
+          if (doc.uri.scheme === SCHEME && doc.uri.query === key) listener(doc.uri);
+        }
+      }),
       provideTextDocumentContent: (uri) => {
         const t = get(uri.query);
         return t ? snapshotContent(t.snap, uri.path.slice(1)) : '';

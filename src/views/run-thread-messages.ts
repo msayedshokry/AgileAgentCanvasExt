@@ -28,8 +28,8 @@ export function closeAllRunThreads(): void {
 
 /** What a card's last run in your checkout changed, for the card page (see chat/agent-changes.ts). */
 function postCardChanges(cardId: string, webview: vscode.Webview | undefined): void {
-  const { changes, undoable } = cardChanges(cardId);
-  try { void webview?.postMessage({ type: 'kanban:cardChanges', artifactId: cardId, changes, undoable }); } catch { /* page closed */ }
+  const { changes, undoable, overlapped } = cardChanges(cardId);
+  try { void webview?.postMessage({ type: 'kanban:cardChanges', artifactId: cardId, changes, undoable, overlapped: !!overlapped }); } catch { /* page closed */ }
 }
 
 let followingChanges = false;
@@ -40,8 +40,8 @@ function followChanges(): void {
   onChangesKept((key) => {
     if (!key.startsWith('card:')) return;
     const cardId = key.slice('card:'.length);
-    const { changes, undoable } = cardChanges(cardId);
-    postToBoardHosts({ type: 'kanban:cardChanges', artifactId: cardId, changes, undoable });
+    const { changes, undoable, overlapped } = cardChanges(cardId);
+    postToBoardHosts({ type: 'kanban:cardChanges', artifactId: cardId, changes, undoable, overlapped: !!overlapped });
   });
 }
 

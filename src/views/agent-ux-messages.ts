@@ -24,7 +24,7 @@ import { getOutputFolder, resultFilePath } from '../workflow/kanban-verdict';
 import { laneTransitionEngine } from '../workflow/lane-transitions';
 import { kanbanOrchestrator } from '../workflow/kanban-orchestrator';
 import { execTool } from '../workflow/harness/git-cli';
-import { getCardPullRequest, prFixRequests } from '../workflow/harness/pull-request';
+import { getCardPullRequest, prFixRequests, whyNoPullRequest } from '../workflow/harness/pull-request';
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 import { dismissNeedsYou, needsYouList } from './needs-you';
@@ -436,7 +436,8 @@ async function addressReview(artifactId: string, store: ArtifactStore, post: Pos
   const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   const pr = cwd ? await getCardPullRequest(artifactId, cwd) : undefined;
   if (!pr) {
-    void vscode.window.showWarningMessage(`No pull request found for ${artifactId} (needs GitHub CLI and a PR on its branch).`);
+    // Say which: no gh, gh not signed in, or simply no PR yet.
+    void vscode.window.showWarningMessage(cwd ? await whyNoPullRequest(artifactId, cwd) : 'Open a folder to find the card\'s pull request.');
     return;
   }
   const fixes = prFixRequests(pr);

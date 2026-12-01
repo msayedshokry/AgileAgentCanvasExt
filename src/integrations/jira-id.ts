@@ -29,11 +29,13 @@ export function knownJiraStatus(jiraStatus: string): string | undefined {
 export function mapStatus(jiraStatus: string): Epic['status'] {
     const s = jiraStatus.toLowerCase();
     if (s === 'done' || s === 'closed' || s === 'resolved') { return 'done'; }
-    if (s.includes('progress') || s.includes('active') || s.includes('started')) { return 'in-progress'; }
-    if (s.includes('review') || s.includes('testing') || s.includes('qa')) { return 'in-review'; }
-    if (s.includes('blocked') || s.includes('impediment')) { return 'blocked'; }
-    if (s.includes('ready') || s === 'selected for development') { return 'ready'; }
-    if (s.includes('backlog') || s.includes('open') || s.includes('new') || /\bto ?do\b/.test(s)) { return 'backlog'; }
+    // Whole words: "Inactive" is not active, "Renewal" is not new, "Reopened" still is open.
+    const has = (re: RegExp) => re.test(s);
+    if (has(/\bin progress\b|\bprogress\b|\bactive\b|\bstarted\b|\bdoing\b/)) { return 'in-progress'; }
+    if (has(/\breview\b|\btesting\b|\bqa\b|\bin test\b/)) { return 'in-review'; }
+    if (has(/\bblocked\b|\bimpediment\b|\bon hold\b/)) { return 'blocked'; }
+    if (has(/\bready\b/) || s === 'selected for development') { return 'ready'; }
+    if (has(/\bbacklog\b|\b(re)?open(ed)?\b|\bnew\b|\bto ?do\b/)) { return 'backlog'; }
     return 'draft';
 }
 

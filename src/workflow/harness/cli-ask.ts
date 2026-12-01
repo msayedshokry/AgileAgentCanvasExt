@@ -54,7 +54,7 @@ function killTree(child: cp.ChildProcess, platform: NodeJS.Platform): void {
   if (child.pid === undefined) return;
   if (platform === 'win32') {
     // Synchronous, so the tree is gone before the caller moves on.
-    cp.spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    cp.spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 10_000 });
   } else {
     try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
   }

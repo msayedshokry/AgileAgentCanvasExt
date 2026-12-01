@@ -43,6 +43,14 @@ describe("a chat turn's changes", () => {
     expect(read('README.md')).toBe('TaskFlow\n');
   });
 
+  it('removes the folders a new file leaves empty when it is undone', async () => {
+    const snap = (await takeSnapshot(ws))!;
+    write('src/board/new/widget.js', 'agent');
+    expect((await undoChanges(snap, await changesWithHashes(snap))).failed).toEqual([]);
+    expect(fs.existsSync(path.join(ws, 'src', 'board'))).toBe(false);
+    expect(fs.existsSync(path.join(ws, 'src', 'tasks.js'))).toBe(true);
+  });
+
   it('lists and puts back files whose names have accents or spaces', async () => {
     write('docs/café notes.md', 'v1\n');
     git('add', '.');

@@ -15,6 +15,8 @@ import * as path from 'path';
 /** Files larger than this are not copied (they cannot be put back). */
 const MAX_COPY_FILE = 50 * 1024 * 1024;
 const MAX_COPY_TOTAL = 200 * 1024 * 1024;
+/** Untracked files copied at most (copying is synchronous: thousands would stall VS Code before the run starts). */
+const MAX_COPY_FILES = 5_000;
 /** Outside git every file is copied, so smaller limits keep a turn quick. */
 const MAX_PLAIN_FILE = 1024 * 1024;
 const MAX_PLAIN_TOTAL = 100 * 1024 * 1024;
@@ -82,11 +84,15 @@ function newCopiesDir(now = Date.now()): string {
 }
 
 /** Copy files aside (within the limits); returns relative path → copy, undefined for files too large. */
-function copyAside(workspaceDir: string, files: readonly string[], maxFile: number, maxTotal: number): Map<string, string | undefined> {
+function copyAside(workspaceDir: string, files: readonly string[], maxFile: number, maxTotal: number, maxFiles = Number.MAX_SAFE_INTEGER): Map<string, string | undefined> {
   const copies = newCopiesDir();
   const out = new Map<string, string | undefined>();
   let total = 0;
+  let count = 0;
   for (const rel of files) {
+    // Past the count limit: listed (so changes show) but not kept (so they cannot be undone).
+    if (count >= maxFiles) { out.set(rel, undefined); continue; }
+    count++;
     const full = path.join(workspaceDir, rel);
     let size = Infinity;
     try { size = fs.statSync(full).size; } catch { /* gone meanwhile */ }
@@ -137,7 +143,7 @@ export async function takeSnapshot(
     const commit = stash || (await git(workspaceDir, ['rev-parse', 'HEAD'])).trim();
     if (commit) {
       const untracked = zsplit(await git(workspaceDir, ['ls-files', '-z', '--others', '--exclude-standard']));
-      return { workspaceDir, commit, copied: copyAside(workspaceDir, untracked, MAX_COPY_FILE, MAX_COPY_TOTAL) };
+      return { workspaceDir, commit, copied: copyAside(workspaceDir, untracked, MAX_COPY_FILE, MAX_COPY_TOTAL, MAX_COPY_FILES) };
     }
   } catch {
     // Not a git repository, or one git cannot snapshot (no commit yet): copy the files instead.
@@ -232,18 +238,31 @@ export async function undoChanges(snap: TurnSnapshot, changes: readonly TurnChan
       }
       if (!snap.commit) {
         // Outside git, a file with no copy is one the agent added: remove it.
-        if (kind === 'added') fs.rmSync(full, { force: true });
+        if (kind === 'added') { fs.rmSync(full, { force: true }); removeEmptyParents(snap.workspaceDir, full); }
         else failed.push(file);
         continue;
       }
       const existed = await git(snap.workspaceDir, ['cat-file', '-e', `${snap.commit}:./${file}`]).then(() => true, () => false);
       if (existed) await git(snap.workspaceDir, ['restore', `--source=${snap.commit}`, '--worktree', '--', file]);
-      else fs.rmSync(full, { force: true });
+      else { fs.rmSync(full, { force: true }); removeEmptyParents(snap.workspaceDir, full); }
     } catch {
       failed.push(file);
     }
   }
   return { failed, changedSince };
+}
+
+/** Remove the folders an undone new file leaves empty, up to (not including) the project folder. */
+function removeEmptyParents(workspaceDir: string, file: string): void {
+  const root = path.resolve(workspaceDir);
+  let dir = path.dirname(path.resolve(file));
+  while (dir.startsWith(root + path.sep)) {
+    try {
+      if (fs.readdirSync(dir).length) return;
+      fs.rmdirSync(dir);
+    } catch { return; }
+    dir = path.dirname(dir);
+  }
 }
 
 /** Changes in a chat reply: one line per file, newest turn only. */

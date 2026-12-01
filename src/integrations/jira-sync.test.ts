@@ -26,6 +26,11 @@ describe('jira sync', () => {
     expect(mapStatus('In Review')).toBe('in-review');
     // Jira's default workflow names.
     expect(mapStatus('To Do')).toBe('backlog');
+    // Whole words only: these are not "active" or "new".
+    expect(mapStatus('Inactive')).toBe('draft');
+    expect(mapStatus('Renewal')).toBe('draft');
+    expect(mapStatus('Reopened')).toBe('backlog');
+    expect(mapStatus('On Hold')).toBe('blocked');
     expect(mapStatus('Selected for Development')).toBe('ready');
     expect(knownJiraStatus('Selected for Development')).toBe('ready');
   });

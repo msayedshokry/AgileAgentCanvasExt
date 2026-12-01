@@ -14,13 +14,13 @@ interface Change {
 }
 
 /** The card's changes, asked for again whenever a run ends. */
-function useCardChanges(artifactId: string, running: boolean): { changes: readonly Change[]; undoable: boolean } {
-  const [state, setState] = useState<{ changes: readonly Change[]; undoable: boolean }>({ changes: [], undoable: false });
+function useCardChanges(artifactId: string, running: boolean): { changes: readonly Change[]; undoable: boolean; overlapped: boolean } {
+  const [state, setState] = useState<{ changes: readonly Change[]; undoable: boolean; overlapped: boolean }>({ changes: [], undoable: false, overlapped: false });
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       const m = e.data;
       if (m?.type === 'kanban:cardChanges' && m.artifactId === artifactId && Array.isArray(m.changes)) {
-        setState({ changes: m.changes, undoable: m.undoable === true });
+        setState({ changes: m.changes, undoable: m.undoable === true, overlapped: m.overlapped === true });
       }
     };
     window.addEventListener('message', onMessage);
@@ -33,7 +33,7 @@ function useCardChanges(artifactId: string, running: boolean): { changes: readon
 }
 
 export function CardChanges({ artifactId, running }: { artifactId: string; running: boolean }) {
-  const { changes, undoable } = useCardChanges(artifactId, running);
+  const { changes, undoable, overlapped } = useCardChanges(artifactId, running);
   if (running || changes.length === 0) return null;
   return (
     <section className="card-changes" aria-label="Files the last run changed">
@@ -55,6 +55,9 @@ export function CardChanges({ artifactId, running }: { artifactId: string; runni
           </li>
         ))}
       </ul>
+      {overlapped && (
+        <p className="card-changes-note">Another card's agent worked in your checkout at the same time, so this list may include its changes.</p>
+      )}
       {undoable ? (
         <button type="button" className="agentic-btn agentic-btn--ghost card-changes-undo" onClick={() => vscode.postMessage({ type: 'kanban:undoCardChanges', artifactId })}>
           Undo all

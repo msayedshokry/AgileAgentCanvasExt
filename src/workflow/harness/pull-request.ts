@@ -74,6 +74,13 @@ export async function getCardPullRequest(artifactId: string, cwd: string, gh: Gh
   return r.code === 0 ? parsePullRequest(r.stdout) : undefined;
 }
 
+/** Why no pull request was found: GitHub CLI missing, not signed in, or there is none for the card's branch. */
+export async function whyNoPullRequest(artifactId: string, cwd: string, gh: Gh = defaultGh): Promise<string> {
+  if ((await gh(['--version'], cwd)).code !== 0) return 'GitHub CLI (gh) is not installed, so pull requests cannot be read. Install it from https://cli.github.com.';
+  if ((await gh(['auth', 'status'], cwd)).code !== 0) return 'GitHub CLI is not signed in. Run `gh auth login` in a terminal, then try again.';
+  return `No pull request is open for ${artifactId}'s branch (${branchFor(artifactId)}).`;
+}
+
 /** Review feedback + failing checks as fix requests for the next implement run. */
 export function prFixRequests(pr: CardPullRequest): Array<{ failing_criterion: string; reproduction?: string }> {
   const fixes = pr.feedback.slice(-20).map((f) => ({ failing_criterion: `Review comment from @${f.author}`, reproduction: f.body.slice(0, 2000) }));

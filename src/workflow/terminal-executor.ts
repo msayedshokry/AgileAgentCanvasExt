@@ -1444,7 +1444,14 @@ export class TerminalExecutor implements vscode.Disposable {
     const previous = this.cardChangeTracking.get(artifactId);
     if (previous) {
       this.cardChangeTracking.delete(artifactId);
-      try { await previous(); } catch { /* listed what it could */ }
+      try { await previous({ overlapped: this.overlappedRuns.has(artifactId) }); } catch { /* listed what it could */ }
+      this.overlappedRuns.delete(artifactId);
+    }
+    // Another card already working in this checkout: neither list can tell their edits apart.
+    const others = [...this.cardChangeTracking.keys()].filter((id) => id !== artifactId);
+    if (others.length) {
+      for (const id of others) this.overlappedRuns.add(id);
+      this.overlappedRuns.add(artifactId);
     }
     try {
       this.cardChangeTracking.set(artifactId, await trackChanges(cardKey(artifactId), workspaceDir, ignore));
@@ -1454,7 +1461,9 @@ export class TerminalExecutor implements vscode.Disposable {
   }
 
   /** Snapshots of card runs in your checkout, until the run ends (see snapshotCheckout). */
-  private readonly cardChangeTracking = new Map<string, () => Promise<unknown>>();
+  private readonly cardChangeTracking = new Map<string, (opts?: { overlapped?: boolean }) => Promise<unknown>>();
+  /** Card runs whose change lists may hold another card's edits (they ran in your checkout at the same time). */
+  private readonly overlappedRuns = new Set<string>();
 
   /** The card's run ended: reload the canvas and say if an artifact it changed does not match its schema. */
   async finishCardEdits(artifactId: string): Promise<void> {
@@ -1481,7 +1490,8 @@ export class TerminalExecutor implements vscode.Disposable {
     const tracking = this.cardChangeTracking.get(artifactId);
     if (tracking) {
       if (!this.activeTerminals.has(artifactId)) this.cardChangeTracking.delete(artifactId);
-      try { await tracking(); } catch (err) { logger.warn(`[TerminalExecutor] could not list ${artifactId}'s changes: ${errMsg(err)}`); }
+      try { await tracking({ overlapped: this.overlappedRuns.has(artifactId) }); } catch (err) { logger.warn(`[TerminalExecutor] could not list ${artifactId}'s changes: ${errMsg(err)}`); }
+      if (!this.cardChangeTracking.has(artifactId)) this.overlappedRuns.delete(artifactId);
     }
   }
 
