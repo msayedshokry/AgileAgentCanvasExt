@@ -12,6 +12,9 @@ interface DiscardDialogProps {
 /** Marks an open discard dialog, so window-level key handlers elsewhere can stand aside. */
 export const DISCARD_DIALOG_ATTR = 'data-discard-dialog';
 
+/** Open dialogs, oldest first: only the top one answers keys (App's guard can open over the card page's). */
+const openDialogs: object[] = [];
+
 /** True while any unsaved-changes dialog is open. */
 export function isDiscardDialogOpen(): boolean {
   return document.querySelector(`[${DISCARD_DIALOG_ATTR}]`) !== null;
@@ -31,11 +34,13 @@ export function DiscardDialog({ onKeep, onDiscard, zIndex }: DiscardDialogProps)
 
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const token = {};
+    openDialogs.push(token);
     keepRef.current?.focus();
 
     const onKey = (e: KeyboardEvent) => {
       const dialog = dialogRef.current;
-      if (!dialog) return;
+      if (!dialog || openDialogs[openDialogs.length - 1] !== token) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -60,6 +65,7 @@ export function DiscardDialog({ onKeep, onDiscard, zIndex }: DiscardDialogProps)
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      openDialogs.splice(openDialogs.indexOf(token), 1);
       if (previous?.isConnected && document.activeElement !== previous) previous.focus();
     };
   }, []);

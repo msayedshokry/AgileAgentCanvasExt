@@ -356,9 +356,7 @@ export function DetailPanel({ artifact, onClose, onUpdate, onDelete, onRefineWit
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        if (showDiscardConfirm) {
-          setShowDiscardConfirm(false);
-        } else if (showDeleteConfirm) {
+        if (showDeleteConfirm) {
           setShowDeleteConfirm(false);
         } else if (editMode) {
           if (hasChanges) {
@@ -374,7 +372,7 @@ export function DetailPanel({ artifact, onClose, onUpdate, onDelete, onRefineWit
     };
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [editMode, hasChanges, handleSave, handleCancel, handleClose, showDiscardConfirm, showDeleteConfirm, setEditMode]);
+  }, [editMode, hasChanges, handleSave, handleCancel, handleClose, showDeleteConfirm, setEditMode]);
 
   // Cleanup save timer on unmount
   useEffect(() => {

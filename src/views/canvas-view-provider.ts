@@ -126,7 +126,8 @@ export class AgileAgentCanvasViewProvider implements vscode.WebviewViewProvider 
                         logger.debug(`[CanvasProvider] Sending ${this.pendingArtifacts.length} pending artifacts`);
                         this._view?.webview.postMessage({
                             type: 'updateArtifacts',
-                            artifacts: this.pendingArtifacts
+                            artifacts: this.pendingArtifacts,
+                            loading: typeof this.store.isLoading === 'function' && this.store.isLoading()
                         });
                         this.pendingArtifacts = null;
                     }

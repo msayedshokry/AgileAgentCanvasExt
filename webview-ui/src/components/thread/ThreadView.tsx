@@ -101,6 +101,7 @@ export function ThreadView({ artifacts, loading = false, selectedId, onSelect, o
   const artifact = thread ? artifacts.find(a => a.id === thread.card.id) : undefined;
   const { canGoBack, back, forgetPendingBack } = useHistory(selectedId, onSelect);
   const root = useRef<HTMLDivElement>(null);
+  const mounted = useRef(false);
   // Undo for edits made here (newest last), per card: Ctrl+Z on one card never
   // reaches another. Undoing an edit is not itself recorded.
   const [undos, setUndos] = useState<UndoEntry[]>([]);
@@ -143,7 +144,13 @@ export function ThreadView({ artifacts, loading = false, selectedId, onSelect, o
     lastUndo.undo();
   };
   // Take keyboard focus when the view opens, so ↑/↓, S and O work at once.
-  useEffect(() => { root.current?.focus({ preventScroll: true }); }, []);
+  // Take focus on mount, and again after a move that left it nowhere (e.g. Discard in the
+  // unsaved-changes prompt, or a clicked link that unmounted), so the keys keep working.
+  useEffect(() => {
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (lost || !mounted.current) root.current?.focus({ preventScroll: true });
+    mounted.current = true;
+  }, [selectedId]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const target = e.target as HTMLElement;

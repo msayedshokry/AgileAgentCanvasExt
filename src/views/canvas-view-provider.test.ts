@@ -640,3 +640,34 @@ describe('AgileAgentCanvasViewProvider — catalogue message dispatch (detail ta
         expect(callArgs[3]).toBe('[DetailTab:my-epic-42]');
     });
 });
+
+describe('AgileAgentCanvasViewProvider — updateArtifacts carries the store loading flag', () => {
+    function sentUpdate(isLoading: boolean) {
+        handleCatalogueWebviewMessageMock.mockReset().mockResolvedValue(false);
+        handleAgenticKanbanMessageMock.mockReset().mockResolvedValue(false);
+        handleCommonWebviewMessageMock.mockReset().mockResolvedValue(false);
+        const fakeStore = {
+            onDidChangeArtifacts: () => ({ dispose: () => undefined }),
+            setSelectedArtifact: () => undefined,
+            clearSelection: () => undefined,
+            getState: () => ({ epics: [] }),
+            isLoading: () => isLoading,
+        };
+        const provider = new AgileAgentCanvasViewProvider(vscode.Uri.file('/mock/uri'), fakeStore as never);
+        const fakeView = makeFakeWebviewView();
+        (provider as unknown as { resolveWebviewView: (wv: unknown, ctx: unknown, token: unknown) => void })
+            .resolveWebviewView(fakeView, {}, {});
+        fakeView.webview.postMessage.mockClear();
+        (provider as unknown as { sendArtifacts: () => void }).sendArtifacts();
+        const calls = fakeView.webview.postMessage.mock.calls.map(c => c[0] as { type: string; loading?: boolean });
+        return Promise.resolve(calls.find(m => m.type === 'updateArtifacts'));
+    }
+
+    it('sends loading: true while the store is reading the project from disk', async () => {
+        expect((await sentUpdate(true))?.loading).toBe(true);
+    });
+
+    it('sends loading: false once the store is done', async () => {
+        expect((await sentUpdate(false))?.loading).toBe(false);
+    });
+});

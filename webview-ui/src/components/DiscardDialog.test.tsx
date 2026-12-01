@@ -65,4 +65,21 @@ describe('DiscardDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(onDiscard).toHaveBeenCalledTimes(1);
   });
+
+  it('lets only the top dialog answer keys when two are open', () => {
+    const lowerKeep = vi.fn();
+    const topKeep = vi.fn();
+    render(<>
+      <DiscardDialog onKeep={lowerKeep} onDiscard={() => {}} />
+      <DiscardDialog onKeep={topKeep} onDiscard={() => {}} />
+    </>);
+    const [, topKeepBtn] = screen.getAllByRole('button', { name: 'Keep Editing' });
+    const [, topDiscardBtn] = screen.getAllByRole('button', { name: 'Discard' });
+    expect(document.activeElement).toBe(topKeepBtn);
+    fireEvent.keyDown(topKeepBtn, { key: 'Tab' });
+    expect(document.activeElement).toBe(topDiscardBtn);
+    fireEvent.keyDown(topDiscardBtn, { key: 'Escape' });
+    expect(topKeep).toHaveBeenCalledTimes(1);
+    expect(lowerKeep).not.toHaveBeenCalled();
+  });
 });

@@ -496,6 +496,19 @@ describe('ThreadView — review fixes', () => {
     expect(onUpdate).not.toHaveBeenCalled();
   });
 
+  it('takes focus back after a move that left it nowhere, but not from a field', () => {
+    const props = { onSelect: vi.fn(), onOpenDetail: vi.fn() };
+    const { rerender, container } = render(<><input aria-label="outside" /><ThreadView artifacts={items} selectedId="S-2" {...props} /></>);
+    const view = container.querySelector('.thread-view') as HTMLElement;
+    (document.activeElement as HTMLElement).blur();
+    rerender(<><input aria-label="outside" /><ThreadView artifacts={items} selectedId="S-1" {...props} /></>);
+    expect(document.activeElement).toBe(view);
+    const outside = screen.getByLabelText('outside');
+    outside.focus();
+    rerender(<><input aria-label="outside" /><ThreadView artifacts={items} selectedId="S-2" {...props} /></>);
+    expect(document.activeElement).toBe(outside);
+  });
+
   it('keeps the way back when a move is refused', () => {
     const onSelect = vi.fn();
     const { rerender } = render(<ThreadView artifacts={items} selectedId="S-2" onSelect={onSelect} onOpenDetail={vi.fn()} />);
