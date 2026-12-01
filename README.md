@@ -61,7 +61,7 @@ The **Thread** tab (next to Plan and Agents) tells one card's story on a single 
 - **Share:** **Copy as Markdown** for a pull request or ticket, or **Export image**.
 - **With no card selected** it shows the project: next steps, what needs attention, recent activity and epics with progress, narrowed to one epic or role if you like.
 
-Open it from the tab, with **Show Thread** in the sidebar tree, Next Up and a card's page (it uses the sidebar canvas when that is open), from any card's hover actions, or press `G` with a card selected.
+Open it from the tab, with **Show Thread** in the sidebar tree, Next Up, a card's page and the palette (pick a card by id or title), from any card's hover actions, or press `G` with a card selected.
 
 ![The Thread tab on a story: its path from the brief, the user story, acceptance, tests and Definition of Done tiles, checklists to tick, and the stories and requirements it depends on, blocks and traces to](images/thread.png)
 

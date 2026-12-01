@@ -605,3 +605,12 @@ body.vscode-high-contrast-light .thread-status.is-blocked { color: #b91c1c; }
 .thread-signoff.is-outdated { color: var(--vscode-editorWarning-foreground, var(--ink-2)); }
 @media (prefers-color-scheme: light) { .thread-signoff.is-outdated { color: #92400e; } }
 body.vscode-light .thread-signoff.is-outdated { color: #92400e; }
+.thread-undo-notice { margin-left: auto; color: var(--ink-2); font-family: var(--font-ui); }
+
+.thread-missing {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius);
+  color: var(--ink-2);
+}

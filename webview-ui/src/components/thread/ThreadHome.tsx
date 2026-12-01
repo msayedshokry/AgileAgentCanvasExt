@@ -70,12 +70,19 @@ function Filters({ artifacts, filter, onFilter }: { artifacts: Artifact[]; filte
   );
 }
 
-export function ThreadHome({ h, onSelect, artifacts = [], agentStatuses, filter = {}, onFilter }: {
+export function ThreadHome({ h, onSelect, artifacts = [], agentStatuses, filter = {}, onFilter, missing }: {
   h: ProjectHome; onSelect: (id: string) => void; artifacts?: Artifact[]; agentStatuses?: ReadonlyMap<string, string>;
   filter?: HomeFilter; onFilter?: (f: HomeFilter) => void;
+  /** A card that was asked for but isn't in the project (deleted, renamed, or a typo). */
+  missing?: string;
 }) {
   return (
     <article className="thread-page" aria-label="Project overview">
+      {missing && (
+        <p className="thread-missing" role="status">
+          There's no card “{missing}” in this project: it may have been deleted or renamed. Here is the project instead.
+        </p>
+      )}
       <header className="thread-head">
         <div>
           <p className="thread-kicker">Project</p>

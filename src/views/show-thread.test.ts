@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { threadTargetOf } from './show-thread';
+import { threadPickItems, threadTargetOf } from './show-thread';
+
+describe('threadPickItems', () => {
+  it('lists each card once with its title and type, skipping cards without an id', () => {
+    expect(threadPickItems([
+      { id: 'S-1.2', title: 'Board', type: 'story' }, { id: 'S-1.2', title: 'dup' }, { title: 'no id' }, { id: 'EPIC-1', type: 'epic' },
+    ])).toEqual([
+      { label: 'S-1.2', description: 'Board', detail: 'story', id: 'S-1.2' },
+      { label: 'EPIC-1', description: '', detail: 'epic', id: 'EPIC-1' },
+    ]);
+  });
+});
 
 describe('threadTargetOf', () => {
   it('takes a plain id (card page, other commands)', () => {

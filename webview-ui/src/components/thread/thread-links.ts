@@ -47,18 +47,27 @@ function storedDependencies(a: Artifact): string[] {
 
 /** `from` depends on `target`, directly or through other cards. */
 export function dependsOn(all: readonly Artifact[], from: string, target: string): boolean {
-  const byId = new Map(all.map(a => [a.id, a]));
-  const seen = new Set<string>();
-  const stack = [from];
-  while (stack.length) {
-    const id = stack.pop()!;
-    if (id === target) return true;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const card = byId.get(id);
-    if (card) stack.push(...storedDependencies(card));
+  return dependentsOf(all, target).has(from);
+}
+
+/**
+ * Every card that depends on `target`, directly or through others: one walk
+ * over reversed edges, so checking all candidates of a picker is linear in
+ * the project, not quadratic.
+ */
+export function dependentsOf(all: readonly Artifact[], target: string): Set<string> {
+  const dependents = new Map<string, string[]>();
+  for (const a of all) {
+    for (const dep of storedDependencies(a)) dependents.set(dep, [...(dependents.get(dep) ?? []), a.id]);
   }
-  return false;
+  const out = new Set<string>();
+  const stack = [target];
+  while (stack.length) {
+    for (const d of dependents.get(stack.pop()!) ?? []) {
+      if (!out.has(d)) { out.add(d); stack.push(d); }
+    }
+  }
+  return out;
 }
 
 /** Position of each epic in the plan (card order). */
@@ -69,8 +78,9 @@ function epicOrder(all: readonly Artifact[]): Map<string, number> {
 /** Cycle (blocked) or a later epic (a warning), for a dependency `card` → `candidate`. */
 function dependencyNote(card: Artifact, all: readonly Artifact[], epicOf: (a: Artifact) => string | undefined) {
   const order = epicOrder(all);
+  const cycle = dependentsOf(all, card.id);
   return (candidate: Artifact): CandidateNote | undefined => {
-    if (dependsOn(all, candidate.id, card.id)) return { text: 'would make a cycle', blocked: true };
+    if (cycle.has(candidate.id)) return { text: 'would make a cycle', blocked: true };
     const mine = order.get(epicOf(card) ?? '');
     const theirs = order.get(epicOf(candidate) ?? '');
     if (mine !== undefined && theirs !== undefined && theirs > mine) return { text: 'in a later epic' };
@@ -78,9 +88,20 @@ function dependencyNote(card: Artifact, all: readonly Artifact[], epicOf: (a: Ar
   };
 }
 
+/**
+ * A story's dependencies may be stored as a plain list of story ids or as
+ * { blockedBy, blocks, relatedStories } (both allowed by the schema); the
+ * blockedBy entries in either case.
+ */
+function blockedByRaw(a: Artifact): unknown[] {
+  const deps = meta(a).dependencies;
+  if (Array.isArray(deps)) return deps;
+  const blockedBy = (deps as { blockedBy?: unknown } | undefined)?.blockedBy;
+  return Array.isArray(blockedBy) ? blockedBy : [];
+}
+
 function storyBlockedBy(a: Artifact): string[] {
-  const deps = meta(a).dependencies as { blockedBy?: unknown } | undefined;
-  return (Array.isArray(deps?.blockedBy) ? deps!.blockedBy as unknown[] : [])
+  return blockedByRaw(a)
     .map(d => (typeof d === 'string' ? d : (d as { storyId?: unknown } | null)?.storyId))
     .filter((d): d is string => typeof d === 'string' && d.length > 0);
 }
@@ -91,15 +112,17 @@ function storyBlockedBy(a: Artifact): string[] {
  * { storyId, title }.
  */
 function blockedByEntries(card: Artifact, all: Artifact[], next: string[]): unknown[] {
-  const deps = meta(card).dependencies as { blockedBy?: unknown } | undefined;
-  const existing = Array.isArray(deps?.blockedBy) ? deps!.blockedBy as unknown[] : [];
+  // A plain id list becomes objects, as the object form requires.
+  const existing = blockedByRaw(card).map(d => (typeof d === 'string' ? { storyId: d } : d));
   const idOf = (d: unknown) => (typeof d === 'string' ? d : (d as { storyId?: unknown } | null)?.storyId);
   return next.map(id => existing.find(d => idOf(d) === id)
     ?? { storyId: id, ...(all.find(a => a.id === id)?.title ? { title: all.find(a => a.id === id)!.title } : {}) });
 }
 
 function storyEditors(card: Artifact, all: Artifact[]): LinkEditors {
-  const deps = (meta(card).dependencies ?? {}) as Record<string, unknown>;
+  // Keep blocks / relatedStories; a plain id list (or anything odd) has none to keep.
+  const raw = meta(card).dependencies;
+  const deps = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
   return {
     dependsOn: {
       ids: storyBlockedBy(card), addLabel: 'Add a story it depends on',

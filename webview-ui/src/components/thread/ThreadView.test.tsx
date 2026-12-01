@@ -66,9 +66,10 @@ describe('ThreadView — project home', () => {
     expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'next-up' });
   });
 
-  it('shows the home for an unknown selection', () => {
+  it('shows the home for an unknown selection, and says the card is missing', () => {
     render(<ThreadView artifacts={items} selectedId="gone" onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
     expect(screen.getByRole('article', { name: 'Project overview' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('no card “gone” in this project');
   });
 });
 
@@ -121,7 +122,15 @@ function Live({ start = 'S-2', onUpdate = vi.fn(), statuses, attention, cards = 
   attention?: Map<string, { kind: string; reason: string; details: string[] }>; cards?: Artifact[];
 }) {
   const [sel, setSel] = useState<string | null>(start);
-  return <ThreadView artifacts={cards} selectedId={sel} onSelect={setSel} onOpenDetail={vi.fn()} onUpdate={onUpdate} agentStatuses={statuses} attention={attention} />;
+  // Edits land in the cards, as App's optimistic update does (metadata merged).
+  const [live, setLive] = useState(cards);
+  const update = (id: string, u: Partial<Artifact>) => {
+    onUpdate(id, u);
+    setLive(prev => prev.map(a => (a.id === id
+      ? { ...a, ...u, ...(u.metadata ? { metadata: { ...(a.metadata ?? {}), ...u.metadata } as Artifact['metadata'] } : {}) }
+      : a)));
+  };
+  return <ThreadView artifacts={live} selectedId={sel} onSelect={setSel} onOpenDetail={vi.fn()} onUpdate={update} agentStatuses={statuses} attention={attention} />;
 }
 
 describe('ThreadView — working from the thread', () => {
@@ -383,5 +392,59 @@ describe('ThreadView — sign-off, suspect links, quarantine and manual runs', (
     expect(screen.getByRole('button', { name: /^Tests/ })).toHaveTextContent('1 quarantined');
     fireEvent.click(within(tests).getByRole('button', { name: 'Record run' }));
     expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'TC-7', signal: 'run' });
+  });
+});
+
+describe('ThreadView — review fixes', () => {
+  it('keeps undo per card: another card offers nothing, coming back offers it again', () => {
+    render(<Live />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'done' } });
+    expect(screen.getByRole('button', { name: 'Undo status of S-2' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^S-1\s*Title S-1/ }));
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+    expect(screen.getByRole('button', { name: 'Undo status of S-2' })).toBeInTheDocument();
+  });
+
+  it('refuses to undo an edit that changed since, and says so', () => {
+    const onUpdate = vi.fn();
+    const { rerender } = render(<ThreadView artifacts={items} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} onUpdate={onUpdate} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'done' } });
+    // Someone else moved it on before the undo.
+    const moved = items.map(a => (a.id === 'S-2' ? { ...a, status: 'in-review' as const } : a));
+    rerender(<ThreadView artifacts={moved} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} onUpdate={onUpdate} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo status of S-2' }));
+    expect(screen.getByRole('status')).toHaveTextContent("Can't undo status of S-2: it changed since.");
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('undoes with Ctrl+Z while a checkbox has focus', () => {
+    const onUpdate = vi.fn();
+    render(<Live onUpdate={onUpdate} />);
+    const box = screen.getByRole('checkbox', { name: /T-1/ });
+    fireEvent.click(box);
+    fireEvent.keyDown(box, { key: 'z', ctrlKey: true });
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: { tasks: [{ id: 'T-1', description: 'Wire drag', status: 'todo' }] } });
+  });
+
+  it('puts back the status a task had before it was ticked', () => {
+    const onUpdate = vi.fn();
+    const cards = items.map(a => (a.id === 'S-2'
+      ? { ...a, metadata: { ...a.metadata, tasks: [{ id: 'T-1', description: 'Wire drag', status: 'in-progress' }] } as Artifact['metadata'] }
+      : a));
+    render(<Live onUpdate={onUpdate} cards={cards} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /T-1/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /T-1/ }));
+    expect(onUpdate).toHaveBeenLastCalledWith('S-2', { metadata: { tasks: [{ id: 'T-1', description: 'Wire drag', status: 'in-progress' }] } });
+  });
+
+  it('keeps the way back when a move is refused', () => {
+    const onSelect = vi.fn();
+    const { rerender } = render(<ThreadView artifacts={items} selectedId="S-2" onSelect={onSelect} onOpenDetail={vi.fn()} />);
+    rerender(<ThreadView artifacts={items} selectedId="S-1" onSelect={onSelect} onOpenDetail={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+    expect(onSelect).toHaveBeenLastCalledWith('S-2');
+    // The card page had unsaved changes: the move didn't happen, Back is still there.
+    expect(screen.getByRole('button', { name: /Back/ })).toBeInTheDocument();
   });
 });

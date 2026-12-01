@@ -280,11 +280,6 @@ export class AgileAgentCanvasViewProvider implements vscode.WebviewViewProvider 
         this._view?.webview.postMessage(message);
     }
 
-    /** The sidebar canvas is open and showing (not collapsed or hidden). */
-    public isVisible(): boolean {
-        return !!this._view?.visible;
-    }
-
     public revealArtifact(id: string): void {
         this._view?.webview.postMessage({ type: 'revealArtifact', id });
     }

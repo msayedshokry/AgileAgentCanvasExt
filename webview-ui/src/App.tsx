@@ -194,7 +194,7 @@ function App() {
   // Unsaved changes protection: track whether the detail panel has dirty edits
   const [detailPanelDirty, setDetailPanelDirty] = useState<boolean>(false);
   // When user tries to navigate away from a dirty panel, store the pending action
-  const [pendingNavigation, setPendingNavigation] = useState<{ type: 'select' | 'open' | 'selectAndEdit'; id: string } | null>(null);
+  const [pendingNavigation, setPendingNavigation] = useState<{ type: 'select' | 'open' | 'selectAndEdit'; id: string; thread?: boolean } | null>(null);
 
   // Theme override: null = follow VS Code, 'light' or 'dark' = forced
   const [themeOverride, setThemeOverride] = useState<'light' | 'dark' | null>(() => {
@@ -400,8 +400,6 @@ function App() {
     
     // If artifact IDs changed, this is a new project - reset and re-expand
     if (currentIds !== previousArtifactIds) {
-      console.log('New project detected, re-initializing expanded state');
-      console.log('Total artifacts:', artifacts.length);
       setPreviousArtifactIds(currentIds);
       
       // Find ALL items that have children (are referenced as parentId by another artifact)
@@ -422,7 +420,6 @@ function App() {
         }
       });
       
-      console.log('Expanding parents:', Array.from(parentIds));
       setExpandedIds(parentIds);
 
       // Initialize expandedCategories: all badge labels for each parent start expanded
@@ -917,7 +914,7 @@ function App() {
   // Show thread: the Thread tab on one card.
   const showThread = useEvent((id: string) => {
     if (detailPanelOpen && detailPanelDirty) {
-      setPendingNavigation({ type: 'select', id });
+      setPendingNavigation({ type: 'select', id, thread: true });
       return;
     }
     setDetailPanelOpen(false);
@@ -936,6 +933,11 @@ function App() {
       setSelectedId(nav.id || null);
       setForceEditMode(false);
       vscode.postMessage({ type: 'selectArtifact', id: nav.id });
+      if (nav.thread) {
+        // Show Thread was waiting on the unsaved card page.
+        setDetailPanelOpen(false);
+        handleViewChange('thread');
+      }
     } else if (nav.type === 'open') {
       setSelectedId(nav.id);
       setDetailPanelOpen(true);

@@ -7,8 +7,14 @@
 import type { Artifact } from '../../types';
 
 export interface UndoEntry {
+  /** The card the edit was made on: undo only offers the open card's edits. */
+  cardId: string;
   /** What the edit was, e.g. "status of S-1.2". */
   label: string;
+  /** The card the edit changed (a requirement's links live on its stories); defaults to cardId. */
+  targetId?: string;
+  /** The edit itself: undo is refused once that card no longer shows it (changed since). */
+  after?: Partial<Artifact>;
   undo: () => void;
 }
 
@@ -23,10 +29,28 @@ export function inverseOf(card: Artifact, updates: Partial<Artifact>): Partial<A
   }
   if (updates.metadata) {
     const before = (card.metadata ?? {}) as Record<string, unknown>;
-    // A field that wasn't there goes back to undefined (the store drops it).
-    inverse.metadata = Object.fromEntries(Object.keys(updates.metadata).map(k => [k, before[k]]));
+    const next = updates.metadata as Record<string, unknown>;
+    // A field that wasn't there goes back to empty, not undefined: undefined is
+    // dropped when the message is serialized, so the undo would do nothing.
+    inverse.metadata = Object.fromEntries(Object.keys(next).map(k => [k, before[k] === undefined ? emptyLike(next[k]) : before[k]]));
   }
   return inverse as Partial<Artifact>;
+}
+
+function emptyLike(v: unknown): unknown {
+  if (Array.isArray(v)) return [];
+  if (v && typeof v === 'object') return {};
+  return typeof v === 'string' ? '' : null;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The card still shows the edit `after` (nobody changed those fields since). */
+export function stillAsEdited(card: Artifact, after: Partial<Artifact>): boolean {
+  const meta = (card.metadata ?? {}) as Record<string, unknown>;
+  return Object.entries(after).every(([key, value]) => (key === 'metadata'
+    ? Object.entries(value as Record<string, unknown>).every(([k, v]) => same(meta[k], v))
+    : same(card[key as keyof Artifact], value)));
 }
 
 /** A short description of what `updates` change on `card`. */

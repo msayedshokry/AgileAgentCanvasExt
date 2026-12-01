@@ -11,7 +11,7 @@ describe('inverseOf', () => {
   it('restores the top-level fields and only the metadata fields an edit changed', () => {
     expect(inverseOf(card, { status: 'done', title: 'New' })).toEqual({ status: 'draft', title: 'Old' });
     expect(inverseOf(card, { metadata: { requirementRefs: ['FR-1', 'FR-2'], tasks: [] } as Artifact['metadata'] }))
-      .toEqual({ metadata: { requirementRefs: ['FR-1'], tasks: undefined } });
+      .toEqual({ metadata: { requirementRefs: ['FR-1'], tasks: [] } });
   });
 });
 

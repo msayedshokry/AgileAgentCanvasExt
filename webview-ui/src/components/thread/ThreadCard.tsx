@@ -4,7 +4,7 @@
  * a live agent run and the next step.
  */
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Artifact, ArtifactStatus, StoryMetadata } from '../../types';
 import { ARTIFACT_STATUS_OPTIONS } from '../../types';
 import { Icon, ARTIFACT_TYPE_ICON } from '../Icon';
@@ -38,6 +38,8 @@ export interface ThreadCardProps {
   /** The latest edit that can be undone. */
   lastUndo?: UndoEntry;
   onUndo?: () => void;
+  /** Why the last undo was refused. */
+  undoNotice?: string | null;
 }
 
 const RUN_LABEL: Record<string, string> = {
@@ -96,19 +98,30 @@ function Checklists({ t, artifact, onUpdate, onRecordUndo }: Pick<ThreadCardProp
   const meta = (artifact.metadata ?? {}) as StoryMetadata;
   // Only the changed field: the card's metadata also carries computed fields (test cases, epic title) the story must not store.
   const saveMeta = (patch: Partial<StoryMetadata>) => onUpdate?.(artifact.id, { metadata: patch as Artifact['metadata'] });
+  // Unticking puts back the status an item had before it was ticked here (e.g.
+  // "implemented", "in-progress"), not a blanket draft / todo.
+  const before = useRef(new Map<string, string | undefined>());
+  const toggled = <T extends { status?: string }>(list: T[], key: string, checked: boolean, done: string, undone: string, kind: string): T[] =>
+    list.map((item, i) => {
+      if (String(i) !== key) return item;
+      const memo = `${kind}:${i}`;
+      if (checked) before.current.set(memo, item.status);
+      const status = checked ? done : (before.current.get(memo) ?? undone);
+      return { ...item, status } as T;
+    });
   const setCriterion = (key: string, checked: boolean) => saveMeta({
-    acceptanceCriteria: (meta.acceptanceCriteria ?? []).map((ac, i) => (String(i) === key ? { ...ac, status: checked ? 'verified' : 'draft' } : ac)),
-  });
+    acceptanceCriteria: toggled(meta.acceptanceCriteria ?? [], key, checked, 'verified', 'draft', 'ac'),
+  } as Partial<StoryMetadata>);
   const setTask = (key: string, checked: boolean) => saveMeta({
-    tasks: (meta.tasks ?? []).map((task, i) => (String(i) === key ? { ...task, status: checked ? 'done' : 'todo' } : task)),
-  });
+    tasks: toggled(meta.tasks ?? [], key, checked, 'done', 'todo', 'task'),
+  } as Partial<StoryMetadata>);
   // Shown ticked at once; the extension's copy replaces it when it arrives (or reverts it if the save failed).
   const [pendingDod, setPendingDod] = useState<ReadonlyMap<string, boolean>>(new Map());
   useEffect(() => setPendingDod(new Map()), [t.dod]);
   const setDod = (key: string, checked: boolean, record = true) => {
     setPendingDod(prev => new Map(prev).set(key, checked));
     vscode.postMessage({ type: 'kanban:setDodConfirmed', artifactId: artifact.id, id: key, checked });
-    if (record) onRecordUndo?.({ label: `Definition of Done item of ${artifact.id}`, undo: () => setDod(key, !checked, false) });
+    if (record) onRecordUndo?.({ cardId: artifact.id, label: `Definition of Done item of ${artifact.id}`, undo: () => setDod(key, !checked, false) });
   };
   const untested = t.criteria.filter(c => c.untested).length;
   return (
@@ -322,7 +335,7 @@ function RunBanner({ id, status, attention, lastNote }: { id: string; status?: s
   );
 }
 
-function Path({ t, canGoBack, onBack, onSelect, lastUndo, onUndo }: Pick<ThreadCardProps, 't' | 'canGoBack' | 'onBack' | 'onSelect' | 'lastUndo' | 'onUndo'>) {
+function Path({ t, canGoBack, onBack, onSelect, lastUndo, onUndo, undoNotice }: Pick<ThreadCardProps, 't' | 'canGoBack' | 'onBack' | 'onSelect' | 'lastUndo' | 'onUndo' | 'undoNotice'>) {
   return (
     <nav className="thread-path" aria-label="Where this card sits">
       {canGoBack && (
@@ -342,20 +355,21 @@ function Path({ t, canGoBack, onBack, onSelect, lastUndo, onUndo }: Pick<ThreadC
           Undo {lastUndo.label}
         </button>
       )}
+      {undoNotice && <span className="thread-undo-notice" role="status">{undoNotice}</span>}
     </nav>
   );
 }
 
-export function ThreadCard({ t, artifact, artifacts, agentStatus, attention, canGoBack, onBack, onSelect, onOpenDetail, onUpdate, onRecordUndo, lastUndo, onUndo }: ThreadCardProps) {
+export function ThreadCard({ t, artifact, artifacts, agentStatus, attention, canGoBack, onBack, onSelect, onOpenDetail, onUpdate, onRecordUndo, lastUndo, onUndo, undoNotice }: ThreadCardProps) {
   const select = (id: string) => onSelect(id);
   return (
     <article className="thread-page" aria-label={`Thread for ${t.card.id}`}>
-      <Path t={t} canGoBack={canGoBack} onBack={onBack} onSelect={onSelect} lastUndo={lastUndo} onUndo={onUndo} />
+      <Path t={t} canGoBack={canGoBack} onBack={onBack} onSelect={onSelect} lastUndo={lastUndo} onUndo={onUndo} undoNotice={undoNotice} />
       <Header t={t} artifact={artifact} onUpdate={onUpdate} />
       <RunBanner id={t.card.id} status={agentStatus} attention={attention} lastNote={t.notes[0]} />
       <ProofTiles t={t} />
       <div className="thread-columns">
-        <Checklists t={t} artifact={artifact} onUpdate={onUpdate} onRecordUndo={onRecordUndo} />
+        <Checklists key={artifact.id} t={t} artifact={artifact} onUpdate={onUpdate} onRecordUndo={onRecordUndo} />
       </div>
       <div className="thread-columns">
         <Relations t={t} artifact={artifact} artifacts={artifacts} onSelect={select} onUpdate={onUpdate} />

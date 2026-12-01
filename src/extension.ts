@@ -16,7 +16,7 @@ import { WorkspaceResolver } from './state/workspace-resolver';
 import { registerValidation } from './validation/register';
 import { boardNextUp, onNextUpRows } from './validation/next-up-view';
 import { dodItemsForBoard } from './validation/dod';
-import { SHOW_THREAD_COMMAND, threadTargetOf } from './views/show-thread';
+import { SHOW_THREAD_COMMAND, threadPickItems, threadTargetOf } from './views/show-thread';
 import { ExternalReloader } from './state/external-reload';
 import { changeOrigin } from './state/own-write-check';
 import { getWorkflowExecutor } from './workflow/workflow-executor';
@@ -102,8 +102,10 @@ let workspaceResolver: WorkspaceResolver;
 let fileWatcher: vscode.FileSystemWatcher | undefined;
 let folderDeleteCheckTimer: ReturnType<typeof setTimeout> | undefined;
 const openCanvasPanels: vscode.WebviewPanel[] = [];
-/** A card to show in the thread view once a just-opened canvas panel is ready. */
+/** A card to show in the thread view once a just-opened canvas panel is ready (dropped after a minute). */
 let pendingThreadId: string | undefined;
+let pendingThreadTimer: ReturnType<typeof setTimeout> | undefined;
+const PENDING_THREAD_MS = 60_000;
 const detailTabs = new Map<string, vscode.WebviewPanel>();
 const sidebarCanvasProvider = { current: undefined as unknown as AgileAgentCanvasViewProvider | undefined };
 
@@ -354,18 +356,20 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand(SHOW_THREAD_COMMAND, async (arg: unknown) => {
             let id = threadTargetOf(arg);
             if (!id) {
-                id = (await vscode.window.showInputBox({ prompt: 'Show the thread of which card?', placeHolder: 'S-1.2, EPIC-1, FR-3…' }))?.trim() || null;
+                // From the palette: pick a card (search by id or title) rather than type an id.
+                const cards = buildArtifacts(artifactStore, vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath, visualPlanStore.list());
+                const picked = await vscode.window.showQuickPick(threadPickItems(cards), {
+                    placeHolder: 'Show the thread of which card? (type an id or a title)', matchOnDescription: true,
+                });
+                id = picked?.id ?? null;
             }
             if (!id) return;
-            // Working in the sidebar canvas: show it there rather than open a second canvas.
-            const sidebar = sidebarCanvasProvider.current;
-            if (sidebar?.isVisible()) {
-                sidebar.postMessage({ type: 'showThread', id });
-                if (openCanvasPanels.length === 0) return;
-            }
             if (openCanvasPanels.length === 0) {
                 // Shown when the new panel's React app says it is ready.
                 pendingThreadId = id;
+                // A panel that never reports ready must not show this card in some later panel.
+                if (pendingThreadTimer) clearTimeout(pendingThreadTimer);
+                pendingThreadTimer = setTimeout(() => { pendingThreadId = undefined; }, PENDING_THREAD_MS);
                 await openCanvasPanel(context, artifactStore);
                 return;
             }

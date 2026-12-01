@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dependsOn, linkEditors } from './thread-links';
+import { dependentsOf, dependsOn, linkEditors } from './thread-links';
 import type { Artifact } from '../../types';
 
 const art = (id: string, type: Artifact['type'], metadata: Record<string, unknown> = {}, parentId?: string, arrows: string[] = []): Artifact => ({
@@ -83,5 +83,19 @@ describe('dependency warnings and epic requirement fields', () => {
       nonFunctionalRequirements: ['NFR-1'], additionalRequirements: ['ADD-1'],
     } } }]);
     expect(e.save([])).toEqual([{ id: 'E-1', updates: { metadata: { functionalRequirements: [] } } }]);
+  });
+});
+
+describe('stories whose dependencies are a plain id list', () => {
+  const plain = art('S-9', 'story', { dependencies: ['S-1', 'S-2'] });
+
+  it('shows them, and saves an edit in the object form without numeric keys', () => {
+    const e = linkEditors(plain, [...all, plain]).dependsOn!;
+    expect(e.ids).toEqual(['S-1', 'S-2']);
+    expect(e.save(['S-1'])).toEqual([{ id: 'S-9', updates: { metadata: { dependencies: { blockedBy: [{ storyId: 'S-1' }] } } } }]);
+  });
+
+  it('counts them when looking for cycles', () => {
+    expect(dependentsOf([...all, plain], 'S-2').has('S-9')).toBe(true);
   });
 });

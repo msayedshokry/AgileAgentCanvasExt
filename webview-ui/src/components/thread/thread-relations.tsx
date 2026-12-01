@@ -3,6 +3,7 @@
  * "Traces to" (requirementRefs) entries can be removed and added in place;
  * epics and stories can get a new child (story, test case).
  */
+import { useMemo } from 'react';
 import type { Artifact } from '../../types';
 import { linkEditors, type LinkEditor } from './thread-links';
 import { Icon } from '../Icon';
@@ -74,7 +75,8 @@ export function Relations({ t, artifact, artifacts, onSelect, onUpdate }: {
   t: CardThread; artifact: Artifact; artifacts: Artifact[];
   onSelect: (id: string) => void; onUpdate?: (id: string, updates: Partial<Artifact>) => void;
 }) {
-  const editors = onUpdate ? linkEditors(artifact, artifacts) : {};
+  const editable = !!onUpdate;
+  const editors = useMemo(() => (editable ? linkEditors(artifact, artifacts) : {}), [editable, artifact, artifacts]);
   const apply = (editor?: LinkEditor) => editor && ((next: string[]) => editor.save(next).forEach(u => onUpdate!(u.id, u.updates)));
   const list = (title: string, refs: ThreadRef[], editor?: LinkEditor) => (
     <EditableRefList title={title} refs={refs} removable={editor?.ids ?? []} candidates={editor?.candidates ?? []}

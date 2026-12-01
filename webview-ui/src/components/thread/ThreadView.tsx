@@ -18,7 +18,7 @@ import { ThreadCard } from './ThreadCard';
 import { ThreadHome } from './ThreadHome';
 import type { ThreadAttention } from './thread-attention';
 import { act } from './thread-parts';
-import { editLabel, inverseOf, MAX_UNDO, type UndoEntry } from './thread-undo';
+import { editLabel, inverseOf, MAX_UNDO, stillAsEdited, type UndoEntry } from './thread-undo';
 import { vscode } from '../../vscodeApi';
 import './thread.css';
 
@@ -54,23 +54,26 @@ function useHistory(selectedId: string | null, onSelect: (id: string | null) => 
     vscode.setState({ ...current, [HISTORY_KEY]: stack });
   }, [stack]);
   const previous = useRef(selectedId);
-  const goingBack = useRef(false);
+  // Where Back is heading. The history is only popped once we get there: a
+  // move can be refused (unsaved changes on the card page) and then the
+  // history must stay as it was.
+  const backTo = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     const from = previous.current;
     previous.current = selectedId;
     if (from === selectedId) return;
-    if (goingBack.current) {
-      goingBack.current = false;
+    if (backTo.current !== undefined && backTo.current === selectedId) {
+      backTo.current = undefined;
+      setStack(s => s.slice(0, -1));
       return;
     }
+    backTo.current = undefined;
     setStack(s => [...s, from].slice(-MAX_HISTORY));
   }, [selectedId]);
   const back = () => {
     if (stack.length === 0) return;
-    goingBack.current = true;
-    const to = stack[stack.length - 1];
-    setStack(s => s.slice(0, -1));
-    onSelect(to);
+    backTo.current = stack[stack.length - 1];
+    onSelect(backTo.current);
   };
   return { canGoBack: stack.length > 0, back };
 }
@@ -90,30 +93,44 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
   const artifact = thread ? artifacts.find(a => a.id === thread.card.id) : undefined;
   const { canGoBack, back } = useHistory(selectedId, onSelect);
   const root = useRef<HTMLDivElement>(null);
-  // Undo for edits made here (newest last). Undoing an edit is not itself recorded.
+  // Undo for edits made here (newest last), per card: Ctrl+Z on one card never
+  // reaches another. Undoing an edit is not itself recorded.
   const [undos, setUndos] = useState<UndoEntry[]>([]);
+  const [undoNotice, setUndoNotice] = useState<string | null>(null);
+  useEffect(() => setUndoNotice(null), [selectedId]);
   const recordUndo = (entry: UndoEntry) => setUndos(u => [...u, entry].slice(-MAX_UNDO));
   const edit = onUpdate && ((id: string, updates: Partial<Artifact>) => {
     const card = artifacts.find(a => a.id === id);
     if (card) {
       const inverse = inverseOf(card, updates);
-      recordUndo({ label: editLabel(card, updates), undo: () => onUpdate(id, inverse) });
+      recordUndo({ cardId: selectedId ?? id, targetId: id, label: editLabel(card, updates), after: { ...updates }, undo: () => onUpdate(id, inverse) });
     }
+    setUndoNotice(null);
     onUpdate(id, updates);
   });
+  const cardUndos = undos.filter(u => u.cardId === selectedId);
+  const lastUndo = cardUndos[cardUndos.length - 1];
   const undo = () => {
-    const last = undos[undos.length - 1];
-    if (!last) return;
-    setUndos(u => u.slice(0, -1));
-    last.undo();
+    if (!lastUndo) return;
+    setUndos(u => u.filter(x => x !== lastUndo));
+    // The edit's own card: the open card, or another one it changed (a requirement's links live on stories).
+    const target = artifacts.find(a => a.id === (lastUndo.targetId ?? lastUndo.cardId));
+    if (lastUndo.after && (!target || !stillAsEdited(target, lastUndo.after))) {
+      setUndoNotice(`Can't undo ${lastUndo.label}: it changed since.`);
+      return;
+    }
+    setUndoNotice(null);
+    lastUndo.undo();
   };
   // Take keyboard focus when the view opens, so ↑/↓, S and O work at once.
   useEffect(() => { root.current?.focus({ preventScroll: true }); }, []);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    const tag = (e.target as HTMLElement).tagName;
-    const field = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
-    if (!field && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && undos.length) {
+    const target = e.target as HTMLElement;
+    // Text you type into (or a select's own arrow keys) keeps its keys; a checkbox doesn't.
+    const field = target.tagName === 'TEXTAREA' || target.tagName === 'SELECT'
+      || (target.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes((target as HTMLInputElement).type));
+    if (!field && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && lastUndo) {
       e.preventDefault();
       e.stopPropagation();
       undo();
@@ -138,9 +155,10 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
       {thread && artifact
         ? <ThreadCard t={thread} artifact={artifact} artifacts={artifacts} agentStatus={agentStatuses?.get(thread.card.id)} attention={attention?.get(thread.card.id)}
             canGoBack={canGoBack} onBack={back} onSelect={onSelect} onOpenDetail={onOpenDetail} onUpdate={edit}
-            onRecordUndo={recordUndo} lastUndo={undos[undos.length - 1]} onUndo={undo} />
+            onRecordUndo={recordUndo} lastUndo={lastUndo} onUndo={undo} undoNotice={undoNotice} />
         : home && <ThreadHome h={home} onSelect={id => onSelect(id)} artifacts={artifacts} agentStatuses={agentStatuses}
-            filter={filter} onFilter={setFilter} />}
+            filter={filter} onFilter={setFilter}
+            missing={selectedId && artifacts.length > 0 ? selectedId : undefined} />}
       <p className="thread-keys" aria-hidden="true">
         <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>⌫</kbd> back · <kbd>S</kbd> start · <kbd>O</kbd> open card · <kbd>Esc</kbd> project · <kbd>/</kbd> find a card · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo
       </p>
