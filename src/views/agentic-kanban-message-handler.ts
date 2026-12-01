@@ -590,7 +590,11 @@ export async function handleAgenticKanbanMessage(
       try {
         // With a lead agent on the team, the lead plans the goal as an epic.
         const id = (await leadCoordinator()?.planGoal(String(message.text ?? ''))) ?? await goalDecomposer.submit(message.text ?? '');
-        if (webview) {
+        // Splitting the goal can fail (no agent, an answer that is not a story list): say why.
+        const failed = goalDecomposer.getGoal(id);
+        if (webview && failed?.status === 'rejected') {
+          webview.postMessage({ type: 'goalSubmitError', error: failed.error ?? 'the goal could not be split into stories' });
+        } else if (webview) {
           webview.postMessage({ type: 'goalSubmitted', goalId: id, text: message.text });
         }
       } catch (error) {

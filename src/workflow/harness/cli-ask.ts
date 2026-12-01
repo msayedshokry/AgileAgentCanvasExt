@@ -157,8 +157,14 @@ const TIMESTAMPED_LOG = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
  * Colour codes, stack frames and timestamped internal log lines (Codex logs
  * its MCP servers' errors that way) are dropped; a JSON error gives its message.
  */
+/** Shells' "no such command" messages (PowerShell, cmd, sh). */
+const NOT_FOUND = /is not recognized as (?:the name of a cmdlet|an internal or external command)|command not found|No such file or directory.*(?:spawn|exec)|\bENOENT\b/i;
+
 export function failureDetail(run: CliRun): string {
-  const lines = stripAnsi(run.stderr || run.stdout).split(/\r?\n/)
+  const all = stripAnsi(run.stderr || run.stdout);
+  // The shell could not find the CLI: say that plainly, not PowerShell's CategoryInfo lines.
+  if (NOT_FOUND.test(all)) return 'the CLI was not found. Install it, or pick another agent in the board\'s agent chip.';
+  const lines = all.split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l && !/^at\s/.test(l) && !TIMESTAMPED_LOG.test(l));
   const errorLine = lines.find((l) => /\berror\b/i.test(l));
@@ -168,7 +174,12 @@ export function failureDetail(run: CliRun): string {
 
 /** Ask once; resolves with the answer file's text (or what the CLI printed). Never throws. */
 export async function askCli(opts: CliAskOptions): Promise<CliAskResult> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-ask-'));
+  let dir: string;
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-ask-'));
+  } catch (err) {
+    return { ok: false, error: `${opts.adapter.label} could not be started: ${err instanceof Error ? err.message : String(err)}` };
+  }
   const answerPath = path.join(dir, ANSWER_FILE);
   const promptFile = path.join(dir, 'prompt.md');
   const timeoutMs = opts.timeoutMs ?? CLI_ASK_TIMEOUT_MS;

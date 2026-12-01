@@ -180,7 +180,11 @@ export async function runHarnessChatTurn(
   // The agent may write artifacts: no "reload?" banner meanwhile; checked and reloaded at the end.
   const endEdits = beginAgentEdits(target.outputFolder);
   // The agent edits files itself: snapshot the project so the turn's changes can be shown and undone.
-  const endChanges = await trackTurnChanges(target.workspaceDir, (file) => isBoardStateFile(path.join(target.workspaceDir, file)));
+  // A snapshot that fails only costs Show/Undo for this turn, never the turn itself.
+  let endChanges: Awaited<ReturnType<typeof trackTurnChanges>> = async () => ({ changes: [], note: '' });
+  try {
+    endChanges = await trackTurnChanges(target.workspaceDir, (file) => isBoardStateFile(path.join(target.workspaceDir, file)));
+  } catch { /* no Show/Undo this turn */ }
   let output = '';
   // CLIs that stream (Claude Code) report each step as an event; show those readably.
   const streamed = !!target.adapter.streamArgs;
@@ -215,7 +219,8 @@ export async function runHarnessChatTurn(
     fs.mkdirSync(replyDir, { recursive: true });
     let { run, reply } = await runOnce();
     // A conversation the CLI no longer has (cleared, another machine): start it over with the whole history.
-    if (!reply && !run.aborted && plan.session?.resume) {
+    // Not after a timeout: that turn already used its whole time, and the session may still be fine.
+    if (!reply && !run.aborted && !run.timedOut && plan.session?.resume) {
       if (plan.key) rememberChatSession(target.outputFolder, plan.key, undefined);
       plan = chatPlan(target.adapter, messages, new Map(), randomUUID);
       fullPrompt = withChatReply(chatPrompt(plan.messages), replyPath);

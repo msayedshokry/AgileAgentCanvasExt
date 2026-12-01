@@ -39,6 +39,8 @@ export interface ProposedGoal {
   submittedBy?: string;
   /** Set for cards an agent proposed: which card and agent they came from. */
   source?: { cardId: string; agent: string };
+  /** Why splitting the goal failed (status 'rejected' without a review). */
+  error?: string;
 }
 
 export interface DecomposerHooks {
@@ -85,6 +87,7 @@ export class GoalDecomposer extends EventEmitter {
       logger.info('Goal decomposed into stories', { id, count: stories.length });
     } catch (err) {
       proposed.status = 'rejected';
+      proposed.error = err instanceof Error ? err.message : String(err);
       logger.warn('Goal decomposition failed', { id, error: String(err) });
       this.emit('decompositionFailed', proposed);
     }

@@ -60,6 +60,15 @@ describe('asking an agent CLI one question', { timeout: 30_000 }, () => {
       .toBe("The 'some-model' model is not supported when using Codex with a ChatGPT account.");
   });
 
+  it('says plainly when the shell could not find the CLI', () => {
+    const stderr = [
+      "claude : The term 'claude' is not recognized as the name of a cmdlet, function, script file, or operable program.",
+      '    + CategoryInfo          : ObjectNotFound: (claude:String) [], CommandNotFoundException',
+    ].join('\n');
+    expect(failureDetail({ code: 1, stdout: '', stderr, timedOut: false, aborted: false })).toMatch(/^the CLI was not found/);
+    expect(failureDetail({ code: 127, stdout: '', stderr: 'sh: 1: codex: command not found', timedOut: false, aborted: false })).toMatch(/^the CLI was not found/);
+  });
+
   it('gives up after the timeout', async () => {
     const pidFile = path.join(scripts, 'hang.pid');
     const hang = script('hang.js', `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 60_000);`);

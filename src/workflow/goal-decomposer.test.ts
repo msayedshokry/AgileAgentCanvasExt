@@ -35,6 +35,13 @@ describe('GoalDecomposer', () => {
     expect(d.getGoal(id)?.status).toBe('dispatched');
   });
 
+  it('keeps why splitting a goal failed', async () => {
+    const d = new GoalDecomposer();
+    d.setHooks({ decompose: vi.fn(async () => { throw new Error('No agent is installed'); }), persistStory: vi.fn(), notifyScheduler: vi.fn() });
+    const id = await d.submit('Add auth');
+    expect(d.getGoal(id)).toMatchObject({ status: 'rejected', error: 'No agent is installed' });
+  });
+
   it('error: submit throws when hooks have not been set', async () => {
     const d = new GoalDecomposer();
     await expect(d.submit('whatever')).rejects.toThrow(/hooks not set/);
