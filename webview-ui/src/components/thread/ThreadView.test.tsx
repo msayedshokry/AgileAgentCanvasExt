@@ -115,7 +115,7 @@ describe('ThreadView — a card', () => {
     const onSelect = vi.fn();
     const onOpenDetail = vi.fn();
     renderS2(onSelect, onOpenDetail);
-    fireEvent.click(screen.getByRole('button', { name: /^S-1s*Title S-1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^S-1\s*Title S-1/ }));
     expect(onSelect).toHaveBeenCalledWith('S-1');
     fireEvent.click(screen.getByRole('button', { name: 'Open card' }));
     expect(onOpenDetail).toHaveBeenCalledWith('S-2');
@@ -145,20 +145,22 @@ describe('ThreadView — working from the thread', () => {
   it('goes back to the card you came from', () => {
     render(<Live />);
     expect(screen.queryByRole('button', { name: /Back/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^S-1s*Title S-1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^S-1\s*Title S-1/ }));
     expect(screen.getByRole('article', { name: 'Thread for S-1' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Back/ }));
     expect(screen.getByRole('article', { name: 'Thread for S-2' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Back/ })).toBeNull();
   });
 
-  it('goes back with Backspace and starts the step with S', () => {
+  it('goes back with Backspace, and S goes to Start without starting it', () => {
     render(<Live />);
-    fireEvent.click(screen.getByRole('button', { name: /^S-1s*Title S-1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^S-1\s*Title S-1/ }));
     fireEvent.keyDown(document.querySelector('.thread-view')!, { key: 'Backspace' });
     expect(screen.getByRole('article', { name: 'Thread for S-2' })).toBeInTheDocument();
     fireEvent.keyDown(document.querySelector('.thread-view')!, { key: 's' });
-    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'next-up' });
+    // A stray key must not launch an agent run: S only focuses Start; Enter runs it.
+    expect(postMessage).not.toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'next-up' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Start fix' }));
   });
 
   it('moves focus between links with the arrow keys', () => {
@@ -278,7 +280,7 @@ describe('ThreadView — fixing and linking from the thread', () => {
 
   it('keeps the way back across reloads', () => {
     render(<Live />);
-    fireEvent.click(screen.getByRole('button', { name: /^S-1s*Title S-1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^S-1\s*Title S-1/ }));
     expect(setState).toHaveBeenLastCalledWith(expect.objectContaining({ threadHistory: ['S-2'] }));
   });
 });

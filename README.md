@@ -286,7 +286,7 @@ Run these from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
 | `G` | Show the selected card in the Thread tab |
 | `/` | Search |
 | `Esc` | Close panel / deselect (in Thread, back to the project) |
-| `Backspace` / `S` / `O` | Thread: back to the previous card, start its next step, open the card |
+| `Backspace` / `S` / `O` | Thread: back to the previous card, go to **Start** (then `Enter` runs the next step), open the card |
 
 </details>
 

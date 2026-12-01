@@ -17,7 +17,6 @@ import { buildFilteredHome, buildThread, type HomeFilter } from './thread-model'
 import { ThreadCard } from './ThreadCard';
 import { ThreadHome } from './ThreadHome';
 import type { ThreadAttention } from './thread-attention';
-import { act } from './thread-parts';
 import { editLabel, inverseOf, MAX_UNDO, stillAsEdited, type UndoEntry } from './thread-undo';
 import { vscode } from '../../vscodeApi';
 import './thread.css';
@@ -143,7 +142,13 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
       if (e.key === '/' && onOpenSearch) { onOpenSearch(); return true; }
       if (e.key === 'Escape' && selectedId) { onSelect(null); return true; }
       if (!thread || e.altKey) return false;
-      if (e.key === 's' || e.key === 'S') { if (thread.nextUp) act(thread.card.id, 'next-up'); return !!thread.nextUp; }
+      if (e.key === 's' || e.key === 'S') {
+        // Go to Start rather than run it: an implement step launches an agent, too much for a stray key.
+        const start = root.current?.querySelector<HTMLButtonElement>('.thread-actions .thread-btn.is-primary');
+        start?.focus();
+        start?.scrollIntoView({ block: 'nearest' });
+        return !!start;
+      }
       if (e.key === 'o' || e.key === 'O') { onOpenDetail(thread.card.id); return true; }
       return false;
     })();
@@ -168,7 +173,7 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
             filter={filter} onFilter={setFilter}
             missing={selectedId && artifacts.length > 0 ? selectedId : undefined} />}
       <p className="thread-keys" aria-hidden="true">
-        <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>⌫</kbd> back · <kbd>S</kbd> start · <kbd>O</kbd> open card · <kbd>Esc</kbd> project · <kbd>/</kbd> find a card · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo
+        <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>⌫</kbd> back · <kbd>S</kbd> go to Start · <kbd>O</kbd> open card · <kbd>Esc</kbd> project · <kbd>/</kbd> find a card · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo
       </p>
     </div>
   );
