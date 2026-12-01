@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { isDiscardDialogOpen } from './DiscardDialog';
 import { vscode } from '../vscodeApi';
 import { Icon } from './Icon';
 import { useEvent } from '../agentic-kanban/useEvent';
@@ -103,6 +104,8 @@ export function CatalogueModal({ onClose }: CatalogueModalProps) {
   // Escape closes
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // The unsaved-changes prompt can open over this (from the extension); keys are its own then.
+      if (isDiscardDialogOpen()) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
     };
     window.addEventListener('keydown', handleKeyDown, true);

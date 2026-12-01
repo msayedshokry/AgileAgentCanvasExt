@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { isDiscardDialogOpen } from './DiscardDialog';
 import type { BmmWorkflow } from '../types';
 import { Icon } from './Icon';
 import type { IconName } from './Icon';
@@ -34,6 +35,8 @@ export function WorkflowLauncher({ workflows, onSelect, onClose }: WorkflowLaunc
   // If search has text, first Escape clears it; second Escape closes the modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // The unsaved-changes prompt can open over this (from the extension); keys are its own then.
+      if (isDiscardDialogOpen()) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();

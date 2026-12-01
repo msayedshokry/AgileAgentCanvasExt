@@ -83,3 +83,18 @@ describe('DiscardDialog', () => {
     expect(lowerKeep).not.toHaveBeenCalled();
   });
 });
+
+describe('DiscardDialog over another modal', () => {
+  it('answers Esc itself; the modal underneath stays open', async () => {
+    const { JiraModal } = await import('./JiraModal');
+    const closeJira = vi.fn();
+    const keep = vi.fn();
+    render(<>
+      <JiraModal onClose={closeJira} />
+      <DiscardDialog onKeep={keep} onDiscard={() => {}} />
+    </>);
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Keep Editing' }), { key: 'Escape' });
+    expect(keep).toHaveBeenCalledTimes(1);
+    expect(closeJira).not.toHaveBeenCalled();
+  });
+});

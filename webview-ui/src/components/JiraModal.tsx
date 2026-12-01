@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { isDiscardDialogOpen } from './DiscardDialog';
 import { Icon } from './Icon';
 import { vscode } from '../vscodeApi';
 import { JiraConflictPicker, type EpicConflict } from './JiraConflictPicker';
@@ -67,6 +68,8 @@ export function JiraModal({ onClose }: JiraModalProps) {
   // Escape closes (capture phase, same as WorkflowLauncher)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // The unsaved-changes prompt can open over this (from the extension); keys are its own then.
+      if (isDiscardDialogOpen()) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();

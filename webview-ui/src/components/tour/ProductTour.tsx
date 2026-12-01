@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isDiscardDialogOpen } from '../DiscardDialog';
 import { computePopoverPosition, type PopoverPosition, type Rect, type TourStep } from './tourSteps';
 import './ProductTour.css';
 
@@ -102,6 +103,8 @@ export function ProductTour({ steps, onClose }: ProductTourProps) {
   // Capture phase so canvas shortcuts (arrows, Escape) don't also fire.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // The unsaved-changes prompt can open over this (from the extension); keys are its own then.
+      if (isDiscardDialogOpen()) return;
       const handlers: Record<string, () => void> = {
         Escape: onClose,
         ArrowRight: goNext,
