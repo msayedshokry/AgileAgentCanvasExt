@@ -10,7 +10,6 @@ import { registerNeedsYou } from './views/needs-you';
 import { registerDevHubCommands } from './commands/dev-hub-commands';
 import { registerAutopilots } from './workflow/autopilot/autopilot-scheduler';
 import { AgentSessionsViewProvider } from './views/agent-sessions-view-provider';
-import { AgileAgentCanvasViewProvider } from './views/canvas-view-provider';
 import { ArtifactStore } from './state/artifact-store';
 import { WorkspaceResolver } from './state/workspace-resolver';
 import { registerValidation } from './validation/register';
@@ -114,7 +113,6 @@ function queueForNewPanel(message: Record<string, unknown>): void {
     pendingPanelTimer = setTimeout(() => { pendingPanelMessages = []; }, PENDING_PANEL_MS);
 }
 const detailTabs = new Map<string, vscode.WebviewPanel>();
-const sidebarCanvasProvider = { current: undefined as unknown as AgileAgentCanvasViewProvider | undefined };
 
 // Output channel for AgileAgentCanvas logs (visible in Output panel)
 export const acOutput = vscode.window.createOutputChannel('Agile Agent Canvas');
@@ -126,13 +124,6 @@ export const acOutput = vscode.window.createOutputChannel('Agile Agent Canvas');
  */
 export function getWorkspaceResolver(): WorkspaceResolver {
     return workspaceResolver;
-}
-
-/** Singleton accessor for the sidebar canvas view provider (so the
- *  `newIdea` command can broadcast to it the same way `askAgent` does to
- *  open canvas panels). Returns undefined if the sidebar hasn't mounted. */
-export function getCanvasViewProvider(): AgileAgentCanvasViewProvider | undefined {
-    return sidebarCanvasProvider.current;
 }
 
 export function activate(context: vscode.ExtensionContext) {
@@ -261,13 +252,9 @@ export function activate(context: vscode.ExtensionContext) {
             AgenticKanbanViewProvider.viewType,
             agenticKanbanProvider
         ),
-        // Sidebar canvas view — held by reference so command handlers can
-        // post messages to it (mirrors openCanvasPanels[] for the pop-out panel).
-        (() => {
-            const p = new AgileAgentCanvasViewProvider(context.extensionUri, artifactStore, ideaStore);
-            sidebarCanvasProvider.current = p;
-            return vscode.window.registerWebviewViewProvider(AgileAgentCanvasViewProvider.viewType, p);
-        })(),
+        // The canvas lives in an editor tab (openCanvasPanel). AgileAgentCanvasViewProvider
+        // (a sidebar canvas) is not registered: package.json contributes no view for it,
+        // and a registered-but-unreachable provider made New Idea post into nothing.
         vscode.window.registerWebviewViewProvider(
             AgentSessionsViewProvider.viewType,
             agentSessionsProvider
@@ -596,14 +583,11 @@ export function activate(context: vscode.ExtensionContext) {
         // (triggered by Ctrl+Alt+I). Mirrors askAgent's broadcast pattern.
         vscode.commands.registerCommand('agileagentcanvas.newIdea', async () => {
             const post = () => {
-                const sidebar = sidebarCanvasProvider.current;
-                sidebar?.postMessage({ type: 'openIdeasDrawer', focus: 'capture' });
                 openCanvasPanels.forEach(panel => {
                     panel.webview.postMessage({ type: 'openIdeasDrawer', focus: 'capture' });
                 });
             };
-            // The sidebar canvas counts only once its view exists (it may never be shown).
-            if (openCanvasPanels.length === 0 && !sidebarCanvasProvider.current?.isResolved()) {
+            if (openCanvasPanels.length === 0) {
                 // Sent when the new panel's app is ready, not after a guessed delay.
                 queueForNewPanel({ type: 'openIdeasDrawer', focus: 'capture' });
                 await openCanvasPanel(context, artifactStore);

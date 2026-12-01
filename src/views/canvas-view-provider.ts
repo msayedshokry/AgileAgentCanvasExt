@@ -280,14 +280,6 @@ export class AgileAgentCanvasViewProvider implements vscode.WebviewViewProvider 
         this._view?.webview.postMessage(message);
     }
 
-    /**
-     * The sidebar canvas view exists. The provider is registered at startup
-     * whether or not the view is ever shown, so its existence alone says nothing.
-     */
-    public isResolved(): boolean {
-        return !!this._view;
-    }
-
     public revealArtifact(id: string): void {
         this._view?.webview.postMessage({ type: 'revealArtifact', id });
     }
