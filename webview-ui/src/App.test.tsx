@@ -1396,6 +1396,23 @@ describe('App - Toolbar Callbacks', () => {
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     });
 
+    it('after Discard on a plain select, keeps the card page open on the newly selected card (same as a clean select)', async () => {
+      render(<App />);
+      act(() => {
+        dispatchMessage('updateArtifacts', { artifacts: [createMockArtifact({ id: 'epic-1', title: 'First Epic' }), createMockArtifact({ id: 'epic-2', title: 'Second Epic' })] });
+      });
+      act(() => { dispatchMessage('selectAndEdit', { id: 'epic-1' }); });
+      await waitFor(() => expect(document.querySelector('.detail-panel')).toBeInTheDocument());
+      fireEvent.change(document.querySelector('.detail-panel input[type="text"]') as HTMLInputElement, { target: { value: 'Modified Title' } });
+      act(() => { dispatchMessage('selectArtifact', { id: 'epic-2' }); });
+      fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      const panel = document.querySelector('.detail-panel') as HTMLElement;
+      expect(panel).not.toBeNull();
+      expect(panel.textContent).toContain('Second Epic');
+      expect(panel.querySelector('input[type="text"]')).toBeNull(); // view mode, not editing
+    });
+
     it('should discard unsaved changes and navigate', async () => {
       render(<App />);
 
