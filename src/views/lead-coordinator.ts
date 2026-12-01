@@ -60,11 +60,20 @@ export class LeadCoordinator {
   }
 
   /** The epic was started (dragged, run, or assigned to the lead). */
+  /** Epics whose lead is starting now: a double-click or a drag plus Run starts it once. */
+  private readonly starting = new Set<string>();
+
   async start(epicId: string): Promise<void> {
-    // Restarted: the old "stopped" or "goal is met" entry no longer applies.
-    this.deps.dismiss?.(epicId);
-    this.guard.reset(epicId);
-    await this.wake(epicId, { kind: 'start' });
+    if (this.starting.has(epicId)) return;
+    this.starting.add(epicId);
+    try {
+      // Restarted: the old "stopped" or "goal is met" entry no longer applies.
+      this.deps.dismiss?.(epicId);
+      this.guard.reset(epicId);
+      await this.wake(epicId, { kind: 'start' });
+    } finally {
+      this.starting.delete(epicId);
+    }
   }
 
   /** The user typed a goal while a lead exists: make an epic for it and give it to the lead. */

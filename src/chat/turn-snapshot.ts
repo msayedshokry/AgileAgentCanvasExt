@@ -77,7 +77,8 @@ function newCopiesDir(now = Date.now()): string {
   fs.mkdirSync(COPIES_ROOT, { recursive: true });
   for (const name of fs.readdirSync(COPIES_ROOT)) {
     const created = Number(name.split('-')[0]);
-    if (!Number.isFinite(created) || now - created < COPIES_MAX_AGE_MS) continue;
+    // Twice the record's life: a record lasts a day from the run's end, and a long run started earlier.
+    if (!Number.isFinite(created) || now - created < 2 * COPIES_MAX_AGE_MS) continue;
     try { fs.rmSync(path.join(COPIES_ROOT, name), { recursive: true, force: true }); } catch { /* in use */ }
   }
   return fs.mkdtempSync(path.join(COPIES_ROOT, `${now}-`));
