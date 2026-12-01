@@ -808,6 +808,26 @@ export class ArtifactStore {
         }
     }
 
+    /**
+     * Apply many updates as one change: one rebuild, one notification, one save.
+     * For records the policy checks don't govern (test results, verifiedAgainst
+     * hashes) — not for status moves, which go through updateArtifact and its
+     * harness pre-flight. One update per artifact in a loop of updateArtifact
+     * saved the whole project each time (minutes for a large JUnit import).
+     */
+    async updateArtifactRecords(updates: ReadonlyArray<{ type: string; id: string; changes: ArtifactChanges }>): Promise<number> {
+        if (!updates.length) return 0;
+        if (this._loading) await this.loadDone;
+        let applied = 0;
+        for (const u of updates) {
+            if (await this._dispatchArtifactUpdate(u.type, u.id, withoutCardOnlyFields(u.type, u.changes))) applied++;
+        }
+        this.reconcileDerivedState();
+        this.notifyChange();
+        if (vscode.workspace.getConfiguration('agileagentcanvas').get('autoSync', true)) await this.syncToFiles();
+        return applied;
+    }
+
 
     /**
      * Build the reducer context (DI bag) and dispatch this update to the

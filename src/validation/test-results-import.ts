@@ -8,6 +8,7 @@
 
 import * as vscode from 'vscode';
 import type { ArtifactStore } from '../state/artifact-store';
+import type { ArtifactChanges } from '../types';
 import { createLogger } from '../utils/logger';
 import { errMsg } from '../utils/error';
 import { storeUpdate } from './fix-plans';
@@ -45,13 +46,16 @@ export async function importResults(
   const lastRunAt = now().toISOString();
   const index = buildProjectIndex(store.getState());
   let updated = 0, passed = 0, failed = 0;
-  for (const [id, status] of statuses) {
+  const byId = new Map(testCases.map(t => [t.id, t] as const));
+  const updates = [...statuses].map(([id, status]) => {
     if (status === 'passed') passed++; else failed++;
-    const tc = testCases.find(t => t.id === id);
+    const tc = byId.get(id);
     const automatedIn = mergeAutomatedIn(tc?.automatedIn, testFiles.get(id), root);
-    await store.updateArtifact('test-case', id, storeUpdate('test-case', { ...resultChanges(tc, status, lastRunAt, tc ? passHashes(index, tc) : undefined), ...(automatedIn ? { automatedIn } : {}) }));
-    updated++;
-  }
+    const changes = storeUpdate('test-case', { ...resultChanges(tc, status, lastRunAt, tc ? passHashes(index, tc) : undefined), ...(automatedIn ? { automatedIn } : {}) });
+    return { type: 'test-case', id, changes: changes as ArtifactChanges };
+  });
+  // One batch, one save: a large report updated (and saved the project) once per test case.
+  updated = await store.updateArtifactRecords(updates);
   return { results: results.length, updated, passed, failed, unmatched };
 }
 
