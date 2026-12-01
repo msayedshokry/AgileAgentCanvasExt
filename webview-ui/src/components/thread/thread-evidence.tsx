@@ -10,7 +10,7 @@ function RunStrip({ runs }: { runs: ThreadTestCase['runs'] }) {
   if (runs.length === 0) return <span className="thread-muted">never run</span>;
   const failed = runs.filter(r => r === 'failed').length;
   return (
-    <span className="thread-runs" role="img" aria-label={`Last ${runs.length} runs: ${runs.length - failed} passed, ${failed} failed`}>
+    <span className="thread-runs" role="img" aria-label={runs.length === 1 ? `Last run: ${failed ? 'failed' : 'passed'}` : `Last ${runs.length} runs: ${runs.length - failed} passed, ${failed} failed`}>
       {runs.map((r, i) => <span key={i} className={`thread-run-tick is-${r}`} />)}
     </span>
   );
@@ -36,6 +36,9 @@ function TestCases({ t }: { t: CardThread }) {
               {tc.covers.length > 0 && <span className="thread-muted">covers {tc.covers.join(', ')}</span>}
               {tc.flaky && <span className="thread-badge is-warn">flaky</span>}
               {tc.stale && <span className="thread-badge is-warn">stale</span>}
+              {tc.quarantined && <span className="thread-badge" title="Set aside as flaky: its results don't count">quarantined</span>}
+              <button type="button" className="thread-more is-inline" onClick={() => act(tc.id, 'run')}
+                title={`Record a manual run of ${tc.id}: outcome, who ran it, a note and evidence`}>Record run</button>
             </span>
           </li>
         ))}

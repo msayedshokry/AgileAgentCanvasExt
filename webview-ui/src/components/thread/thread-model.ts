@@ -43,6 +43,8 @@ export interface ThreadTask { index: number; id: string; text: string; done: boo
 export interface ThreadTestCase {
   id: string; title: string; status: string;
   runs: ('passed' | 'failed')[]; covers: string[]; flaky: boolean; stale: boolean;
+  /** Set aside as flaky: its results don't count. */
+  quarantined: boolean;
 }
 export interface ThreadNote { author: string; text: string; at: string }
 
@@ -73,6 +75,10 @@ export interface CardThread {
   gaps: { errors: number; warnings: number; messages: string[] };
   nextUp?: Artifact['nextUp'];
   fixes: NonNullable<Artifact['fixes']>;
+  /** Latest sign-off (requirements, stories) and whether the text changed since. */
+  signOff?: Artifact['signOff'];
+  /** Requirement / criterion keys that changed after this card was checked. */
+  suspect: string[];
   testCases: ThreadTestCase[];
   /** The latest notes agents left on the card, newest first. */
   notes: ThreadNote[];
@@ -83,14 +89,14 @@ const MAX_NOTES = 3;
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
-function testCasesOf(meta: Record<string, unknown>, criteria: readonly ThreadCriterion[], tests: Artifact['tests']): ThreadTestCase[] {
+function testCasesOf(meta: Record<string, unknown>, criteria: readonly ThreadCriterion[], tests: Artifact['tests'], quarantined: readonly string[] = []): ThreadTestCase[] {
   const acIds = new Set(criteria.map(c => c.id));
   // The extension's list covers every test case linked to the card (by story, criterion or requirement).
   if (tests?.cases) {
     return tests.cases.map(tc => ({
       id: tc.id, title: tc.title, status: tc.status, runs: tc.runs,
       covers: acIds.size ? tc.covers.filter(r => acIds.has(r)) : tc.covers,
-      flaky: !!tests.flaky?.includes(tc.id), stale: !!tests.stale?.includes(tc.id),
+      flaky: !!tests.flaky?.includes(tc.id), stale: !!tests.stale?.includes(tc.id), quarantined: quarantined.includes(tc.id),
     }));
   }
   const list = Array.isArray(meta.testCases) ? meta.testCases as Record<string, unknown>[] : [];
@@ -101,7 +107,7 @@ function testCasesOf(meta: Record<string, unknown>, criteria: readonly ThreadCri
     return {
       id, title: str(tc.title), status: str(tc.status) || 'draft', runs,
       covers: strings(tc.relatedRequirements).filter(r => acIds.has(r)),
-      flaky: !!tests?.flaky?.includes(id), stale: !!tests?.stale?.includes(id),
+      flaky: !!tests?.flaky?.includes(id), stale: !!tests?.stale?.includes(id), quarantined: quarantined.includes(id),
     };
   });
 }
@@ -198,16 +204,18 @@ export function buildThread(artifacts: readonly Artifact[], id: string): CardThr
     gaps: card.validation ?? { errors: 0, warnings: 0, messages: [] },
     nextUp: card.nextUp,
     fixes: card.fixes ?? [],
+    ...(card.signOff ? { signOff: card.signOff } : {}),
+    suspect: card.suspect ?? [],
     ...storyExtras(card),
   };
 }
 
 function storyExtras(card: Artifact): Pick<CardThread, 'testCases' | 'notes' | 'commits'> {
-  if (card.type !== 'story') return { testCases: testCasesOf({}, [], card.tests), notes: [], commits: [] };
+  if (card.type !== 'story') return { testCases: testCasesOf({}, [], card.tests, card.quarantined), notes: [], commits: [] };
   const meta = (card.metadata ?? {}) as Record<string, unknown>;
   const criteria = criteriaOf(meta as StoryMetadata, card.untestedAcs ?? []);
   return {
-    testCases: testCasesOf(meta, criteria, card.tests),
+    testCases: testCasesOf(meta, criteria, card.tests, card.quarantined),
     notes: notesOf(meta),
     commits: card.recentCommits ?? [],
   };

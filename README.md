@@ -56,7 +56,7 @@ Every artifact is a card, color-coded by lane and connected to what it depends o
 The **Thread** tab (next to Plan and Agents) tells one card's story on a single page, so you can understand it and act on it without hunting through files.
 
 - **Where it sits and why:** its path from the brief, its description, and what it's made of, depends on, blocks and traces to. Click any name to follow the thread there; **Back** returns.
-- **Proof:** acceptance criteria verified, tests (failing, flaky and stale ones named, each test case with its last runs), code files and commits, UX coverage and the Definition of Done.
+- **Proof:** acceptance criteria verified, tests (failing, flaky, stale and quarantined ones named, each test case with its last runs and **Record run** for a manual run), code files and commits, UX coverage, the Definition of Done, and who signed the card off (or that the sign-off is outdated, with **Sign off**). Links whose text changed since the card was checked are listed with **Confirm**.
 - **Act in place:** change the status; tick criteria, tasks and Definition of Done items; rename the card; add or remove dependencies and requirement links on stories, epics and requirements (a dependency that would make a cycle isn't offered, and one on a later epic is flagged); **Undo** (`Ctrl`/`Cmd`+`Z`) any of these; add a story or test case; **Fix** a validation gap or **Draft test** for an untested criterion; **Start** the next step and watch the agent run live, with its questions and last note.
 - **Share:** **Copy as Markdown** for a pull request or ticket, or **Export image**.
 - **With no card selected** it shows the project: next steps, what needs attention, recent activity and epics with progress, narrowed to one epic or role if you like.

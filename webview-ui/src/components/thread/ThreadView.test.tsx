@@ -349,3 +349,39 @@ describe('ThreadView — undo, rename and safe links', () => {
     expect(option.disabled).toBe(true);
   });
 });
+
+describe('ThreadView — sign-off, suspect links, quarantine and manual runs', () => {
+  const traced = (extra: Partial<Artifact>) => items.map(a => (a.id === 'S-2' ? { ...a, ...extra } : a));
+
+  it('shows who signed the story off, and offers to sign off again when it is outdated', () => {
+    const { rerender } = render(<ThreadView artifacts={traced({ signOff: { by: 'Ana', at: '2026-11-20T10:00:00Z', outdated: false } })} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    expect(screen.getByText('Signed off by Ana · 2026-11-20')).toBeInTheDocument();
+    rerender(<ThreadView artifacts={traced({ signOff: { by: 'Ana', at: '2026-11-20T10:00:00Z', outdated: true } })} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    expect(screen.getByText('Sign-off by Ana is outdated: the text changed since')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign off again' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'sign-off' });
+  });
+
+  it('asks for a sign-off on a requirement that has none, but not on an epic', () => {
+    const { rerender } = render(<ThreadView artifacts={items} selectedId="FR-1" onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    expect(screen.getByText('Not signed off')).toBeInTheDocument();
+    rerender(<ThreadView artifacts={items} selectedId="E-1" onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    expect(screen.queryByText('Not signed off')).toBeNull();
+  });
+
+  it('lists links that changed since the card was checked, with Confirm', () => {
+    render(<ThreadView artifacts={traced({ suspect: ['FR-1'] })} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    expect(screen.getByText(/Changed since this card was checked: FR-1/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'S-2', signal: 'suspect' });
+  });
+
+  it('marks quarantined test cases and records a manual run', () => {
+    render(<ThreadView artifacts={traced({ quarantined: ['TC-7'] })} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    const tests = screen.getByRole('heading', { name: 'Test cases' }).closest('section')!;
+    expect(within(tests).getByText('quarantined')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Tests/ })).toHaveTextContent('1 quarantined');
+    fireEvent.click(within(tests).getByRole('button', { name: 'Record run' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'cardSignal', id: 'TC-7', signal: 'run' });
+  });
+});

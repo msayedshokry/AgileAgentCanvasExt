@@ -9,7 +9,7 @@ import { Icon } from '../Icon';
 import { vscode } from '../../vscodeApi';
 import type { Progress, ThreadRef } from './thread-model';
 
-export type Signal = 'tests' | 'code' | 'ux' | 'next-up' | 'source' | 'board';
+export type Signal = 'tests' | 'code' | 'ux' | 'next-up' | 'source' | 'board' | 'sign-off' | 'suspect' | 'run';
 export const act = (id: string, signal: Signal): void => vscode.postMessage({ type: 'cardSignal', id, signal });
 
 export const KIND_LABEL: Record<ThreadRef['kind'], string> = { done: 'Done', active: 'In progress', blocked: 'Blocked', open: 'Not started' };

@@ -48,7 +48,8 @@ const RUN_LABEL: Record<string, string> = {
 function testsTile(t: CardThread, id: string): React.ReactNode {
   if (!t.tests) return null;
   const { passed, failed, total, flaky = [], stale = [] } = t.tests;
-  const flags = [flaky.length && `${flaky.length} flaky`, stale.length && `${stale.length} stale`].filter(Boolean).join(' · ');
+  const quarantined = t.testCases.filter(tc => tc.quarantined).length;
+  const flags = [flaky.length && `${flaky.length} flaky`, stale.length && `${stale.length} stale`, quarantined && `${quarantined} quarantined`].filter(Boolean).join(' · ');
   const base = failed > 0 ? t.tests.failing?.map(f => f.id).join(', ') : total > passed ? `${total - passed} not run` : 'all passing';
   return (
     <Tile key="ts" icon="test-case" label="Tests" onClick={() => act(id, 'tests')}
@@ -167,7 +168,7 @@ function applyFix(id: string, fix: CardThread['fixes'][number]) {
 function Attention({ t }: { t: CardThread }) {
   const id = t.card.id;
   const failing = t.tests?.failing ?? [];
-  if (t.gaps.messages.length === 0 && failing.length === 0) return null;
+  if (t.gaps.messages.length === 0 && failing.length === 0 && t.suspect.length === 0) return null;
   return (
     <section className="thread-list">
       <h3 className="thread-kicker">Needs attention</h3>
@@ -179,6 +180,14 @@ function Attention({ t }: { t: CardThread }) {
             </button>
           </li>
         ))}
+        {t.suspect.length > 0 && (
+          <li className="thread-gap">
+            <button type="button" className="thread-issue" onClick={() => act(id, 'suspect')} title="Confirm the links that still fit the new text">
+              <Icon name="risk" size={12} /> Changed since this card was checked: {t.suspect.join(', ')}
+            </button>
+            <button type="button" className="thread-btn is-small" onClick={() => act(id, 'suspect')}>Confirm</button>
+          </li>
+        )}
         {t.gaps.messages.map((m, i) => {
           const fix = t.fixes.find(f => f.message === m);
           return (
@@ -243,6 +252,21 @@ function Title({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'artifact'
   );
 }
 
+const SIGN_OFF_TYPES: ReadonlySet<string> = new Set(['story', 'requirement', 'nfr', 'additional-req']);
+
+/** Who approved the card and when; outdated when its text changed since. Sign off (again) from here. */
+function SignOff({ t }: { t: CardThread }) {
+  if (!SIGN_OFF_TYPES.has(t.card.type)) return null;
+  const s = t.signOff;
+  const label = !s ? 'Not signed off' : s.outdated ? `Sign-off by ${s.by} is outdated: the text changed since` : `Signed off by ${s.by} · ${s.at.slice(0, 10)}`;
+  return (
+    <p className={`thread-signoff${s?.outdated ? ' is-outdated' : s ? ' is-signed' : ''}`}>
+      <span>{label}</span>
+      <button type="button" className="thread-more is-inline" onClick={() => act(t.card.id, 'sign-off')}>{s ? 'Sign off again' : 'Sign off'}</button>
+    </p>
+  );
+}
+
 function Header({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'artifact' | 'onUpdate'>) {
   const [full, setFull] = useState(false);
   return (
@@ -260,6 +284,7 @@ function Header({ t, artifact, onUpdate }: Pick<ThreadCardProps, 't' | 'artifact
             )}
           </p>
         )}
+        <SignOff t={t} />
       </div>
       <div className={`thread-status is-${t.card.kind}`}>
         {onUpdate ? <StatusControl artifact={artifact} onUpdate={onUpdate} /> : KIND_LABEL[t.card.kind]}

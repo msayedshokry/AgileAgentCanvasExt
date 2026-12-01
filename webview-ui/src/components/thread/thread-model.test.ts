@@ -155,7 +155,7 @@ describe('project page filters', () => {
       ? { ...a, tests: { passed: 1, failed: 0, total: 1, cases: [{ id: 'TC-9', title: 'Boards', status: 'passed', runs: ['passed' as const], covers: ['FR-1'] }] } }
       : a));
     expect(buildThread(items, 'FR-1')!.testCases).toEqual([
-      { id: 'TC-9', title: 'Boards', status: 'passed', runs: ['passed'], covers: ['FR-1'], flaky: false, stale: false },
+      { id: 'TC-9', title: 'Boards', status: 'passed', runs: ['passed'], covers: ['FR-1'], flaky: false, stale: false, quarantined: false },
     ]);
   });
 });

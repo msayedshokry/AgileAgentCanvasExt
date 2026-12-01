@@ -28,7 +28,7 @@ import { diagnosticMessage } from './quick-fixes';
 
 const APPLY_FIX_COMMAND = 'agileagentcanvas.validation.applyFix';
 
-export type CardSignal = 'tests' | 'code' | 'ux' | 'next-up' | 'source' | 'board' | 'thread' | 'suspect' | 'sign-off';
+export type CardSignal = 'tests' | 'code' | 'ux' | 'next-up' | 'source' | 'board' | 'thread' | 'suspect' | 'sign-off' | 'run';
 export const CARD_SIGNAL_COMMAND = 'agileagentcanvas.cardSignal';
 
 export interface SignalItem { label: string; description: string; target: string }
@@ -113,6 +113,9 @@ export function registerCardSignalActions(context: vscode.ExtensionContext, stor
       }
       case 'sign-off':
         return vscode.commands.executeCommand('agileagentcanvas.signOff', id);
+      case 'run':
+        // Thread: record a manual run of this test case (who, outcome, note, evidence).
+        return vscode.commands.executeCommand('agileagentcanvas.recordTestRun', id);
       case 'thread':
         return vscode.commands.executeCommand('agileagentcanvas.showThread', id);
       case 'board':

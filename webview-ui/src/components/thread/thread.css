@@ -590,3 +590,18 @@ body.vscode-high-contrast-light .thread-status.is-blocked { color: #b91c1c; }
 
 /* Narrow editors: footer actions wrap instead of overflowing. */
 .thread-foot, .thread-actions { flex-wrap: wrap; }
+
+/* Sign-off line under the title */
+.thread-signoff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 8px 0 0;
+  font-size: var(--text-small);
+  color: var(--ink-3);
+}
+.thread-signoff.is-signed span::before { content: '✓ '; color: var(--vscode-charts-green); }
+.thread-signoff.is-outdated { color: var(--vscode-editorWarning-foreground, var(--ink-2)); }
+@media (prefers-color-scheme: light) { .thread-signoff.is-outdated { color: #92400e; } }
+body.vscode-light .thread-signoff.is-outdated { color: #92400e; }
