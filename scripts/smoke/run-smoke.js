@@ -276,6 +276,20 @@ async function run() {
       const status = JSON.parse(fs.readFileSync(storyFile(), 'utf8'));
       if ((status.content || status).status !== 'done') throw new Error('S-1.2 not saved as done');
     });
+    await step('Board: Inbox "Reset and retry" resets the circuit breaker', async () => {
+      const sent = await board({ type: 'kanban:resetCircuit' });
+      const notice = sent.find(m => m && m.type === 'kanban:systemNotice');
+      if (!notice) throw new Error('no notice: ' + JSON.stringify(sent));
+      return notice.message;
+    });
+    await step('Board: Inbox "Check budget again" answers with the budget', async () => {
+      const sent = await board({ type: 'kanban:budgetRecheck' });
+      if (!sent.some(m => m && m.type === 'budgetStatus')) throw new Error('no budget status: ' + JSON.stringify(sent));
+      return (sent.find(m => m && m.type === 'kanban:systemNotice') || {}).message;
+    });
+    await step('Board: Show problems opens the Problems panel', async () => {
+      await board({ type: 'kanban:fixAction', artifactId: 'S-1.3', action: 'show-problems' });
+    });
   } else {
     out.steps.push({ name: 'Board steps', ok: false, error: 'the extension did not return smokeBoardMessage' });
   }
