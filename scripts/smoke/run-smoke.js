@@ -33,11 +33,24 @@ async function run() {
   };
 
   const ext = vscode.extensions.getExtension('msayedshokry.agileagentcanvas');
-  await step('activate', async () => { await ext.activate(); });
+  const activatedAt = Date.now();
+  await step('activate', async () => { await ext.activate(); return `${Date.now() - activatedAt} ms`; });
   const ws = vscode.workspace.workspaceFolders[0].uri.fsPath;
   const ctx = path.join(ws, '.agileagentcanvas-context');
-  // Give the store time to load the project.
-  await sleep(8000);
+  if (process.env.AAC_SMOKE_MODE === 'perf') {
+    // How long until the whole project is loaded (validation sees it), polling.
+    await step('Project loaded after start', async () => {
+      for (let i = 0; i < 120; i++) {
+        const r = await vscode.commands.executeCommand('agileagentcanvas.validateProject');
+        if (r && r.artifactCount > 1000) return `${Date.now() - activatedAt} ms (${r.artifactCount} artifacts)`;
+        await sleep(500);
+      }
+      throw new Error('not loaded after 60 s');
+    });
+  } else {
+    // Give the store time to load the project.
+    await sleep(8000);
+  }
 
   if (process.env.AAC_SMOKE_MODE === 'perf') {
     // A large project: how long the everyday commands take on the extension host.
