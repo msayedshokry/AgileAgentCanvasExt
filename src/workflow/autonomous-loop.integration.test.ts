@@ -939,6 +939,24 @@ describe('Autonomous loop: AbortController mid-run cancellation (#26)', () => {
     expect(concurrencyQueue.isLocked(story.id)).toBe(false);
   });
 
+  it('Stop during a step starts no retry run, even when the killed step reports no verdict', async () => {
+    const { epics, story } = makeStories();
+    const store = createTestStore(epics);
+    let finishDev!: (v: unknown) => void;
+    const terminalExecutor = {
+      killTerminal: vi.fn(() => { finishDev({ verdict: 'UNKNOWN', summary: 'Terminal closed without a verdict file' }); }),
+      executeAndAwaitVerdict: vi.fn(() => new Promise((r) => { finishDev = r; })),
+    } as any;
+    const orch = new KanbanOrchestrator(store, {} as any, terminalExecutor);
+
+    const run = orch.runAutonomous(story, {});
+    await vi.waitFor(() => expect(terminalExecutor.executeAndAwaitVerdict).toHaveBeenCalledTimes(1), { timeout: 5000, interval: 20 });
+    expect(orch.abort(story.id)).toBe(true);
+    await run;
+
+    expect(terminalExecutor.executeAndAwaitVerdict).toHaveBeenCalledTimes(1);
+  });
+
   it('abort() is idempotent — second call returns false', async () => {
     const { epics, story } = makeStories();
     const store = createTestStore(epics);

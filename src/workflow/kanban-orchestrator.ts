@@ -24,7 +24,7 @@ import { concurrencyQueue } from './concurrency-queue';
 import { AgentSlots, priorityRank } from './harness/agent-slots';
 import { getKanbanMaxIterations, isApprovalCheckpointEnabled } from './kanban-settings';
 import { harnessEngine } from '../harness/policy-engine';
-import type { KanbanVerdict, KanbanFixRequest, KanbanVerdictKind } from './kanban-verdict';
+import type { KanbanVerdict, KanbanFixRequest } from './kanban-verdict';
 import { circuitBreaker } from './circuit-breaker';
 import { budgetEnforcer } from './budget-enforcer';
 import { autoRetryEngine } from './auto-retry-engine';
@@ -213,9 +213,10 @@ export class KanbanOrchestrator {
     // while the abort killed the terminal outside the try/catch).
     this.resolveApproval(artifactId, false);
     const ctrl = this.abortControllers.get(artifactId);
-    if (ctrl) {
+    if (ctrl && !ctrl.signal.aborted) {
+      // Kept until the run's own finally: the step in flight (and its UNKNOWN
+      // retry) must still see it aborted, or a stopped card would start again.
       ctrl.abort();
-      this.abortControllers.delete(artifactId);
       logger.info(`[Orchestrator] Abort signalled + terminal killed for ${artifactId}`);
       return true;
     }
@@ -789,7 +790,8 @@ export class KanbanOrchestrator {
   private async stop(
     id: string,
     reason: string,
-    verdict?: KanbanVerdict
+    verdict?: KanbanVerdict,
+    opts: { keepColumn?: boolean } = {},
   ): Promise<TransitionResult> {
     const detail = verdict?.summary ? `${reason} — ${verdict.summary}` : reason;
     // Surface diagnostic info for UNKNOWN verdicts so the user can act on them.
@@ -804,8 +806,11 @@ export class KanbanOrchestrator {
     // without abandoning the artifact entirely. NEEDS_FIXES is excluded \u2014
     // the dev loop handles re-implementation via `continue`.
     let revertMessage = '';
-    const nonSuccessVerdicts: KanbanVerdictKind[] = ['UNKNOWN', 'BLOCKED'];
-    if (verdict && nonSuccessVerdicts.includes(verdict.verdict)) {
+    // Any stop without a result to keep (aborted, budget, circuit, iteration cap, a failed
+    // merge, an unexpected gate verdict) puts the card back, so it never sits in a
+    // working column with nothing running. Not when you moved it, or it waits for your answer.
+    const waitsForAnswer = (verdict?.board?.questions ?? []).length > 0;
+    if (!opts.keepColumn && !waitsForAnswer) {
       try {
         const found = this.store.findArtifactById(id);
         const current = found?.artifact?.status as string | undefined;

@@ -61,6 +61,8 @@ export class LeadCoordinator {
 
   /** The epic was started (dragged, run, or assigned to the lead). */
   async start(epicId: string): Promise<void> {
+    // Restarted: the old "stopped" or "goal is met" entry no longer applies.
+    this.deps.dismiss?.(epicId);
     this.guard.reset(epicId);
     await this.wake(epicId, { kind: 'start' });
   }
@@ -92,8 +94,9 @@ export class LeadCoordinator {
   async storyMovedToDone(storyId: string): Promise<void> {
     const team = this.deps.readTeam();
     const member = team.agents.find((a) => a.id === team.assignments[storyId]);
-    if (!isPerson(member)) return; // agents' stories wake the lead through their run's end
+    // Done by hand: its Inbox entry (an epic's "goal is met", a person's assignment) is settled.
     this.deps.dismiss?.(storyId);
+    if (!isPerson(member)) return; // agents' stories wake the lead through their run's end
     const epicId = this.epicOfStory(storyId);
     if (!epicId || !this.owns({ id: epicId, type: 'epic' })) return;
     const title = String(this.deps.store.findArtifactById(storyId)?.artifact?.title ?? storyId);
