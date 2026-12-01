@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { editLabel, inverseOf } from './thread-undo';
+import { editLabel, inverseOf, stillAsEdited } from './thread-undo';
 import type { Artifact } from '../../types';
 
 const card = {
@@ -19,5 +19,18 @@ describe('editLabel', () => {
   it('names what changed in plain words', () => {
     expect(editLabel(card, { status: 'done' })).toBe('status of S-1');
     expect(editLabel(card, { metadata: { requirementRefs: [] } as Artifact['metadata'] })).toBe('requirement links of S-1');
+  });
+});
+
+describe('stillAsEdited', () => {
+  it('matches the edit even when the store returns keys in another order', () => {
+    const after = { metadata: { dependencies: { blockedBy: [{ storyId: 'S-2', title: 'T' }] } } as Artifact['metadata'] };
+    const back = { ...card, metadata: { dependencies: { blockedBy: [{ title: 'T', storyId: 'S-2' }] } } } as unknown as Artifact;
+    expect(stillAsEdited(back, after)).toBe(true);
+  });
+
+  it('notices a change made since', () => {
+    expect(stillAsEdited({ ...card, status: 'review' } as Artifact, { status: 'done' })).toBe(false);
+    expect(stillAsEdited({ ...card, status: 'done' } as Artifact, { status: 'done' })).toBe(true);
   });
 });

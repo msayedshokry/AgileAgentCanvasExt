@@ -43,7 +43,16 @@ function emptyLike(v: unknown): unknown {
   return typeof v === 'string' ? '' : null;
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** JSON with object keys sorted: the store may hand back the same data with keys in another order. */
+function stable(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(stable).join(',')}]`;
+  if (v && typeof v === 'object') {
+    return `{${Object.keys(v as object).sort().map(k => `${JSON.stringify(k)}:${stable((v as Record<string, unknown>)[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(v ?? null);
+}
+
+const same = (a: unknown, b: unknown) => stable(a) === stable(b);
 
 /** The card still shows the edit `after` (nobody changed those fields since). */
 export function stillAsEdited(card: Artifact, after: Partial<Artifact>): boolean {
