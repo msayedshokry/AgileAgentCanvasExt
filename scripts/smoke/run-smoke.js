@@ -144,6 +144,42 @@ async function run() {
     if (!t.includes('sign-off')) throw new Error('sign-off missing from audit trail');
   });
 
+  if (process.env.AAC_SMOKE_JIRA) {
+    // Against the fake Jira on localhost (scripts/smoke/fake-jira.mjs): PROJ-1 "In Review", PROJ-2 "To Do".
+    await step('Jira: settings and token', async () => {
+      const cfg = vscode.workspace.getConfiguration('agileagentcanvas.jira');
+      await cfg.update('baseUrl', process.env.AAC_SMOKE_JIRA, vscode.ConfigurationTarget.Global);
+      await cfg.update('email', 'smoke@example.test', vscode.ConfigurationTarget.Global);
+      await cfg.update('projectKey', 'PROJ', vscode.ConfigurationTarget.Global);
+      answers.inputBox.push('test-token');
+      await vscode.commands.executeCommand('agileagentcanvas.setJiraToken');
+    });
+    await step('Jira: Link to Jira Issue (S-1.2 → PROJ-1)', async () => {
+      answers.quickPick.push(list => list.find(i => i.label === 'PROJ-1'));
+      await vscode.commands.executeCommand('agileagentcanvas.linkJiraIssue', 'S-1.2');
+      await sleep(2500);
+      const hit = findFiles(ctx, f => /S-1\.2\.json$|epics\.json$/.test(f)).map(f => fs.readFileSync(f, 'utf8')).find(t => t.includes('"jiraKey": "PROJ-1"'));
+      if (!hit) throw new Error('jiraKey not saved on S-1.2');
+    });
+    await step('Jira: Pull Jira Status (offers in-progress → in-review, updates when ticked)', async () => {
+      let offered = [];
+      answers.quickPick.push(list => { offered = list.map(i => i.label); return list; });
+      await vscode.commands.executeCommand('agileagentcanvas.pullJiraStatus');
+      await sleep(2500);
+      if (!offered.some(l => l.startsWith('S-1.2: in-progress → in-review'))) throw new Error(`offered: ${offered.join(' | ') || 'nothing'}`);
+      const hit = findFiles(ctx, f => /S-1\.2\.json$/.test(f)).map(f => fs.readFileSync(f, 'utf8')).find(t => /"status": "in-review"/.test(t));
+      if (!hit) throw new Error('S-1.2 status not updated');
+      return offered.join(' | ');
+    });
+    await step('Jira: Post Results to Jira (asks, then one comment per picked issue)', async () => {
+      answers.quickPick.push(list => list);
+      answers.warning.push('Post');
+      await vscode.commands.executeCommand('agileagentcanvas.postResultsToJira');
+      await sleep(2000);
+      return out.warnings.slice(-1)[0];
+    });
+  }
+
   await step('Validation sees the sign-off as current', async () => {
     const r = await vscode.commands.executeCommand('agileagentcanvas.validateProject');
     return typeof r === 'object' ? JSON.stringify(r).slice(0, 200) : String(r);
