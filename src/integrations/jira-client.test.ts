@@ -55,3 +55,27 @@ describe('JiraClient rate limits', () => {
     expect(hits()).toBe(1);
   });
 });
+
+describe('JiraClient stories of an epic', () => {
+  it('returns no stories when the epic has none and the classic Epic Link field is gone', async () => {
+    const { client, hits } = await serve([
+      { status: 200, body: JSON.stringify({ issues: [], isLast: true }) },
+      { status: 400, body: JSON.stringify({ errorMessages: ["Field 'Epic Link' does not exist"] }) },
+    ]);
+    await expect(client.fetchStoriesForEpic('P-1', 'P')).resolves.toEqual([]);
+    expect(hits()).toBe(2);
+  });
+
+  it('quotes keys safely in JQL', async () => {
+    let jql = '';
+    const { client } = await serve([{ status: 200, body: JSON.stringify({ issues: [], isLast: true }) }]);
+    server!.removeAllListeners('request');
+    server!.on('request', (req, res) => {
+      jql = new URL(req.url ?? '', 'http://x').searchParams.get('jql') ?? '';
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ issues: [], isLast: true }));
+    });
+    await client.fetchEpics('P" OR project = "Q');
+    expect(jql).toBe('project = "P\\" OR project = \\"Q" AND issuetype = Epic ORDER BY created DESC');
+  });
+});

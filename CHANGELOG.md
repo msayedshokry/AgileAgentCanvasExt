@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: Importing a Jira epic with no stories
+
+Importing an epic that has no stories from Jira Cloud no longer fails with "Field 'Epic Link' does not exist"; it imports with no stories. Project and epic keys are now quoted safely in Jira searches.
+
 ### Fixed: Jira sync survives rate limits
 
 When Jira Cloud answers "too many requests" (HTTP 429), for example while pulling status for many cards, the extension now waits as long as Jira asks and retries up to three times, instead of stopping the sync partway through.

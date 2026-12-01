@@ -106,6 +106,11 @@ export class JiraClientError extends Error {
 
 // ─── Client ──────────────────────────────────────────────────────────────────
 
+/** A JQL string literal: quoted, with quotes and backslashes escaped. */
+function jqlString(value: string): string {
+    return '"' + value.replace(/[\\"]/g, ch => '\\' + ch) + '"';
+}
+
 /** Retries after a 429 before giving up. */
 const RATE_LIMIT_RETRIES = 3;
 /** First wait when Jira sends no Retry-After; doubles each retry. */
@@ -378,7 +383,7 @@ export class JiraClient {
      * Fetch all epics for a Jira project (without stories).
      */
     async fetchEpics(projectKey: string): Promise<JiraEpic[]> {
-        const jql = `project = "${projectKey}" AND issuetype = Epic ORDER BY created DESC`;
+        const jql = `project = ${jqlString(projectKey)} AND issuetype = Epic ORDER BY created DESC`;
         const fields = 'summary,status,assignee,priority,description,labels,created,updated';
         const raws = await this.searchAll(jql, fields);
         return raws.map(r => this.normalizeEpic(r));
@@ -393,9 +398,11 @@ export class JiraClient {
         const fields = 'summary,status,assignee,priority,description,labels,parent,customfield_10016,customfield_10028,created,updated';
 
         // Modern: parent = EPIC-KEY
-        const modernJql = `project = "${projectKey}" AND issuetype = Story AND parent = "${epicKey}" ORDER BY created ASC`;
+        const modernJql = `project = ${jqlString(projectKey)} AND issuetype = Story AND parent = ${jqlString(epicKey)} ORDER BY created ASC`;
+        let modernFound: JiraStory[] | null = null;
         try {
             const raws = await this.searchAll(modernJql, fields);
+            modernFound = [];
             if (raws.length > 0) {
                 logger.debug(`[JiraClient] fetchStoriesForEpic (modern) found ${raws.length} for ${epicKey}`);
                 return raws.map(r => this.normalizeStory(r));
@@ -405,8 +412,15 @@ export class JiraClient {
         }
 
         // Classic fallback: "Epic Link" = EPIC-KEY
-        const classicJql = `project = "${projectKey}" AND issuetype = Story AND "Epic Link" = "${epicKey}" ORDER BY created ASC`;
-        const raws = await this.searchAll(classicJql, fields);
+        const classicJql = `project = ${jqlString(projectKey)} AND issuetype = Story AND "Epic Link" = ${jqlString(epicKey)} ORDER BY created ASC`;
+        let raws: JiraIssueRaw[];
+        try {
+            raws = await this.searchAll(classicJql, fields);
+        } catch (err) {
+            // Jira Cloud retired "Epic Link": an epic with no children is simply empty.
+            if (modernFound) return modernFound;
+            throw err;
+        }
         logger.debug(`[JiraClient] fetchStoriesForEpic (classic) found ${raws.length} for ${epicKey}`);
         return raws.map(r => this.normalizeStory(r));
     }
@@ -415,7 +429,7 @@ export class JiraClient {
      * Fetch all stories in a project (all epics combined).
      */
     async fetchAllStoriesInProject(projectKey: string): Promise<JiraStory[]> {
-        const jql = `project = "${projectKey}" AND issuetype = Story ORDER BY created ASC`;
+        const jql = `project = ${jqlString(projectKey)} AND issuetype = Story ORDER BY created ASC`;
         const fields = 'summary,status,assignee,priority,description,labels,parent,customfield_10016,customfield_10028,created,updated';
         const raws = await this.searchAll(jql, fields);
         return raws.map(r => this.normalizeStory(r));
