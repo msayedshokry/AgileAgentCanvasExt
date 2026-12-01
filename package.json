@@ -2,7 +2,7 @@
   "name": "agileagentcanvas",
   "displayName": "Agile Agent Canvas",
   "description": "Plan your product on a visual canvas, let the coding agent you already use (Claude Code, Codex, Copilot and more) draft the vision, PRD, architecture and stories, then build them from a Kanban board, with checks that trace every requirement to its tests and code. No API keys.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "publisher": "msayedshokry",
   "license": "MIT",
   "repository": {
@@ -742,7 +742,16 @@
           "properties": {
             "ruleId": {
               "type": "string",
-              "enum": ["dangling-reference", "missing-code-file", "status-order", "unverified-requirement", "untested-acceptance-criterion", "suspect-link", "flaky-test-case", "quarantined-test-case"],
+              "enum": [
+                "dangling-reference",
+                "missing-code-file",
+                "status-order",
+                "unverified-requirement",
+                "untested-acceptance-criterion",
+                "suspect-link",
+                "flaky-test-case",
+                "quarantined-test-case"
+              ],
               "description": "The finding's ruleId"
             },
             "artifactId": {
@@ -769,7 +778,9 @@
           "properties": {
             "paths": {
               "type": "array",
-              "items": { "type": "string" },
+              "items": {
+                "type": "string"
+              },
               "description": "Report files relative to the workspace root, e.g. [\"reports/junit.xml\"]"
             }
           },
@@ -1555,8 +1566,7 @@
       {
         "title": "Chat Provider",
         "order": 2,
-        "properties": {
-        }
+        "properties": {}
       },
       {
         "title": "Jira",
@@ -1590,8 +1600,16 @@
           },
           "agileagentcanvas.jira.statusMap": {
             "type": "object",
-            "default": { "backlog": "To Do", "ready-for-dev": "To Do", "in-progress": "In Progress", "review": "In Review", "done": "Done" },
-            "additionalProperties": { "type": "string" },
+            "default": {
+              "backlog": "To Do",
+              "ready-for-dev": "To Do",
+              "in-progress": "In Progress",
+              "review": "In Review",
+              "done": "Done"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
             "markdownDescription": "Board status → Jira status name, used by `#agileagentcanvas.jira.syncStatus#`. The issue takes the workflow transition that leads to that status. Leave a board status out to never sync it. Match the names to your Jira workflow."
           }
         }
@@ -1770,7 +1788,9 @@
           },
           "agileagentcanvas.validation.coverageReports": {
             "type": "array",
-            "items": { "type": "string" },
+            "items": {
+              "type": "string"
+            },
             "default": [],
             "markdownDescription": "lcov reports (globs, relative to the workspace) to read line coverage from, e.g. `[\"coverage/lcov.info\"]`. Each story shows how much of its code its tests cover; read again whenever a run rewrites them."
           },
@@ -1788,7 +1808,9 @@
           },
           "agileagentcanvas.validation.testResults": {
             "type": "array",
-            "items": { "type": "string" },
+            "items": {
+              "type": "string"
+            },
             "default": [],
             "markdownDescription": "JUnit XML report files (globs, relative to the workspace) to import whenever a test run rewrites them, e.g. `[\"reports/junit.xml\"]`. A test case is matched when its id appears in a test's name or class name; it becomes `passed` or `failed`. Import a report once with **Import Test Results**."
           },
@@ -1797,27 +1819,174 @@
             "default": {},
             "markdownDescription": "Severity per project-validation rule: `error` (shown as an error; blocks commits through the pre-commit hook, and Done when `#agileagentcanvas.harness.doneRequiresValidation#` is on), `warning`, or `off`. Rules not listed keep their default; `nfr-without-decision` is off by default, and `untested-acceptance-criterion` waits until a test case names an acceptance criterion unless you list it here. The pre-commit hook uses the same severities (user settings included); the `aac` CLI run by hand reads the workspace's `.vscode/settings.json`. Example: `{ \"unverified-requirement\": \"error\", \"nfr-without-decision\": \"warning\" }`.",
             "properties": {
-              "duplicate-id": { "type": "string", "enum": ["error", "warning", "off"] },
-              "dangling-reference": { "type": "string", "enum": ["error", "warning", "off"] },
-              "status-order": { "type": "string", "enum": ["error", "warning", "off"] },
-              "unverified-requirement": { "type": "string", "enum": ["error", "warning", "off"] },
-              "unimplemented-requirement": { "type": "string", "enum": ["error", "warning", "off"] },
-              "epic-without-stories": { "type": "string", "enum": ["error", "warning", "off"] },
-              "story-without-acceptance-criteria": { "type": "string", "enum": ["error", "warning", "off"] },
-              "orphan-test-case": { "type": "string", "enum": ["error", "warning", "off"] },
-              "failing-test-case": { "type": "string", "enum": ["error", "warning", "off"] },
-              "unproven-requirement": { "type": "string", "enum": ["error", "warning", "off"] },
-              "done-story-without-code": { "type": "string", "enum": ["error", "warning", "off"] },
-              "missing-code-file": { "type": "string", "enum": ["error", "warning", "off"] },
-              "nfr-without-decision": { "type": "string", "enum": ["error", "warning", "off"] },
-              "untested-acceptance-criterion": { "type": "string", "enum": ["error", "warning", "off"] },
-              "stale-test-result": { "type": "string", "enum": ["error", "warning", "off"] },
-              "flaky-test-case": { "type": "string", "enum": ["error", "warning", "off"] },
-              "suspect-link": { "type": "string", "enum": ["error", "warning", "off"] },
-              "quarantined-test-case": { "type": "string", "enum": ["error", "warning", "off"] },
-              "outdated-sign-off": { "type": "string", "enum": ["error", "warning", "off"] },
-              "uncovered-story-code": { "type": "string", "enum": ["error", "warning", "off"] },
-              "definition-of-done-unconfirmed": { "type": "string", "enum": ["error", "warning", "off"] }
+              "duplicate-id": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "dangling-reference": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "status-order": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "unverified-requirement": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "unimplemented-requirement": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "epic-without-stories": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "story-without-acceptance-criteria": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "orphan-test-case": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "failing-test-case": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "unproven-requirement": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "done-story-without-code": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "missing-code-file": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "nfr-without-decision": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "untested-acceptance-criterion": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "stale-test-result": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "flaky-test-case": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "suspect-link": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "quarantined-test-case": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "outdated-sign-off": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "uncovered-story-code": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              },
+              "definition-of-done-unconfirmed": {
+                "type": "string",
+                "enum": [
+                  "error",
+                  "warning",
+                  "off"
+                ]
+              }
             },
             "additionalProperties": false
           },

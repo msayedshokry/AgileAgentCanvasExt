@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.1
+
 ### Feature: Agents ask their teammates
 
 An agent can ask a teammate instead of guessing in their area. It uses `board_ask` or a verdict question with `"to"`. The teammate answers once on its own agent and model, reading the card's code. Anything it changes is undone, and it cannot ask anyone in turn. Each brief lists what every teammate can be asked about (the new **Ask me about** field in **Agents**) and who already knows the card. A question for nobody in particular goes to the lead. Questions no teammate can answer, more than 3 per run, or asked while other agents edit your checkout go to your Inbox. Questions and answers show in the card's Activity and in run history under `consult`.
