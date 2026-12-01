@@ -46,6 +46,17 @@ describe('jira results', () => {
     expect(JSON.stringify(doc)).toContain('Definition of Done: 1 of 2 required confirmed; missing: Reviewed.');
   });
 
+  it('keeps a story with many test cases under Jira\'s comment size limit', () => {
+    const tests = Array.from({ length: 600 }, (_, i) => `TC-${i} ${'checks a long scenario title '.repeat(4)}: passed (2026-11-30)`);
+    const doc = reportComment({ storyId: 'S-1', key: 'P-1', title: 'S', tests, requirements: [] }, '2026-11-30');
+    const json = JSON.stringify(doc);
+    expect(json).toContain('TC-199 ');
+    expect(json).not.toContain('TC-200 ');
+    expect(json).toContain('and 400 more test cases');
+    const chars = (json.match(/"text":"((?:[^"\\]|\\.)*)"/g) ?? []).join('').length;
+    expect(chars).toBeLessThan(32_767);
+  });
+
   it('posts a comment with the ADF body, and refuses a malformed key', async () => {
     const seen: { method?: string; url?: string; body?: string } = {};
     const server = http.createServer((req, res) => {

@@ -58,6 +58,8 @@ export function storyReports(index: ProjectIndex): StoryReport[] {
 }
 
 type Adf = Record<string, unknown>;
+/** Test cases listed in one comment; at ~100 characters each this stays well under Jira's limit. */
+const MAX_TEST_LINES = 200;
 const text = (t: string): Adf => ({ type: 'text', text: t });
 const para = (t: string, bold = false): Adf => ({ type: 'paragraph', content: [bold ? { ...text(t), marks: [{ type: 'strong' }] } : text(t)] });
 const bullets = (items: readonly string[]): Adf => ({
@@ -68,7 +70,11 @@ const bullets = (items: readonly string[]): Adf => ({
 export function reportComment(r: StoryReport, date: string): Adf {
   const content: Adf[] = [para(`Agile Agent Canvas results for ${r.storyId}, ${date}`, true)];
   content.push(para(r.tests.length ? 'Test cases:' : 'Test cases: none linked.'));
-  if (r.tests.length) content.push(bullets(r.tests));
+  if (r.tests.length) {
+    // Jira Cloud refuses comments over 32,767 characters: list the first ones, count the rest.
+    content.push(bullets(r.tests.slice(0, MAX_TEST_LINES)));
+    if (r.tests.length > MAX_TEST_LINES) content.push(para(`…and ${r.tests.length - MAX_TEST_LINES} more test cases.`));
+  }
   if (r.dod) content.push(para(`Definition of Done: ${r.dod}.`));
   if (r.requirements.length) content.push(para(`Traces to: ${r.requirements.join(', ')}.`));
   return { type: 'doc', version: 1, content };
