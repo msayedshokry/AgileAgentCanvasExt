@@ -95,7 +95,9 @@ export interface JiraTransition {
 export class JiraClientError extends Error {
     constructor(
         message: string,
-        public readonly statusCode?: number
+        public readonly statusCode?: number,
+        /** For a 429: how long Jira asked us to wait (Retry-After), in ms. */
+        public readonly retryAfterMs?: number
     ) {
         super(message);
         this.name = 'JiraClientError';
@@ -103,6 +105,23 @@ export class JiraClientError extends Error {
 }
 
 // ─── Client ──────────────────────────────────────────────────────────────────
+
+/** Retries after a 429 before giving up. */
+const RATE_LIMIT_RETRIES = 3;
+/** First wait when Jira sends no Retry-After; doubles each retry. */
+const RATE_LIMIT_BASE_DELAY_MS = 1000;
+/** Never wait longer than this between retries. */
+const RATE_LIMIT_MAX_DELAY_MS = 30_000;
+
+/** Retry-After in ms (seconds or an HTTP date); undefined when absent or unreadable. */
+function retryAfterMs(header: string | string[] | undefined): number | undefined {
+    const value = Array.isArray(header) ? header[0] : header;
+    if (!value) return undefined;
+    const seconds = Number(value);
+    if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+    const at = Date.parse(value);
+    return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
+}
 
 export class JiraClient {
     private readonly config: JiraConfig;
@@ -124,7 +143,21 @@ export class JiraClient {
      * `params` are URL query parameters; `body` is sent as JSON.
      * An empty response (204 No Content) resolves to undefined.
      */
-    private request<T>(apiPath: string, params: Record<string, string | number> = {}, send?: { method: 'POST'; body: unknown }): Promise<T> {
+    private async request<T>(apiPath: string, params: Record<string, string | number> = {}, send?: { method: 'POST'; body: unknown }): Promise<T> {
+        // Jira Cloud rate-limits bursts (syncing many cards): a 429 means nothing was done, so wait and retry.
+        for (let attempt = 0; ; attempt++) {
+            try {
+                return await this.requestOnce<T>(apiPath, params, send);
+            } catch (err) {
+                if (!(err instanceof JiraClientError) || err.statusCode !== 429 || attempt >= RATE_LIMIT_RETRIES) throw err;
+                const wait = Math.min(err.retryAfterMs ?? RATE_LIMIT_BASE_DELAY_MS * 2 ** attempt, RATE_LIMIT_MAX_DELAY_MS);
+                logger.debug(`[JiraClient] rate limited; retrying in ${wait} ms`);
+                await new Promise(r => setTimeout(r, wait));
+            }
+        }
+    }
+
+    private requestOnce<T>(apiPath: string, params: Record<string, string | number> = {}, send?: { method: 'POST'; body: unknown }): Promise<T> {
         const payload = send ? JSON.stringify(send.body) : undefined;
         return new Promise((resolve, reject) => {
             const url = new URL(this.config.baseUrl + apiPath);
@@ -180,7 +213,8 @@ export class JiraClient {
                     if (statusCode === 429) {
                         reject(new JiraClientError(
                             'Jira API rate limit reached (429). Please wait a moment and try again.',
-                            429
+                            429,
+                            retryAfterMs(res.headers['retry-after'])
                         ));
                         return;
                     }

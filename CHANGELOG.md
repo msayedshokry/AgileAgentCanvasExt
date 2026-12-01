@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: Jira sync survives rate limits
+
+When Jira Cloud answers "too many requests" (HTTP 429), for example while pulling status for many cards, the extension now waits as long as Jira asks and retries up to three times, instead of stopping the sync partway through.
+
 ### Fixed: Large projects open and refresh faster
 
 Artifact files are now read in parallel when a project opens and each time the Problems panel and Next Up view refresh. On a 3,360-artifact project, reading the files dropped from about 9.7 s to 1.6 s, and each refresh from about 2.5 s to 1.1 s.
