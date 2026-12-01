@@ -1565,7 +1565,7 @@
           "agileagentcanvas.jira.baseUrl": {
             "type": "string",
             "default": "",
-            "description": "Your Jira Cloud base URL, e.g. https://mycompany.atlassian.net (no trailing slash). Required for Jira integration."
+            "description": "Your Jira site, e.g. https://mycompany.atlassian.net. A link copied from any Jira Cloud page works too. Required for Jira integration."
           },
           "agileagentcanvas.jira.email": {
             "type": "string",
