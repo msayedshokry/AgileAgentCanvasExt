@@ -116,6 +116,10 @@ function EntryActions({ entry, onOpenCard, onApprove, withCard = false }: { entr
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLElement && t.isContentEditable);
 
+/** A focused control (not an Inbox row): Enter and letters belong to it, not to the Inbox shortcuts. */
+const isControl = (t: EventTarget | null) =>
+  t instanceof HTMLElement && !t.hasAttribute('data-entry-id') && !!t.closest('button, a[href], [role="button"], [role="menuitem"]');
+
 export function InboxView({ entries, systemItems = [], approval, onRespondApproval, onOpenCard, onApprove, renderCard, nextUp }: InboxViewProps) {
   // The approval renders as the prompt at the top, not again as a row.
   const rows = useMemo(
@@ -143,7 +147,7 @@ export function InboxView({ entries, systemItems = [], approval, onRespondApprov
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isTyping(e.target) || isControl(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
     const key = e.key.toLowerCase();
     if (key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); move(1); }
     else if (key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); move(-1); }

@@ -177,6 +177,8 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
     targetColumn: KanbanColumnKey;
     targetStatus: string;
     undoData: Array<{ id: string; fromStatus: string; toStatus: string; artifactType: string }>;
+    /** Cards of the batch the extension refused to move. */
+    failed?: number;
   } | null>(null);
 
   // ── Selection-derived values ──────────────────────────────────────────────
@@ -194,8 +196,13 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
   // the useEffect listener doesn't churn.
   const onMessage = useEvent((message: any) => {
     switch (message.type) {
-      case 'updateArtifacts':
+      case 'updateArtifacts': {
         setLoading(false);
+        // A deleted card leaves the selection, so a later multi-select never moves a card that is gone.
+        const present = new Set((message.artifacts as Array<{ id?: string }> ?? []).map(a => a?.id).filter(Boolean) as string[]);
+        setSelectedIds(prev => ([...prev].every(id => present.has(id)) ? prev : new Set([...prev].filter(id => present.has(id)))));
+        setAnchorId(prev => (prev && !present.has(prev) ? null : prev));
+      }
         // Preserve optimistically-set status, agentState, lockInfo, and
         // harnessResults from the previous render so a refresh doesn't
         // snap a card back to its origin column while its drop is in flight.
@@ -472,31 +479,24 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
         setPendingTransitions(prev => {
           const next = new Set(prev);
           next.delete(message.artifactId);
-          const batch = pendingBatch.current;
-          if (batch && batch.ids.has(message.artifactId)) {
-            batch.ids.delete(message.artifactId);
-            if (batch.ids.size === 0) {
-              const statusLabel = batch.targetStatus.replace(/-/g, ' ');
-              const batchUndo = batch.undoData;
-              queueMicrotask(() => {
-                setToast({
-                  message: `Moved ${batch.count} cards to ${statusLabel}`,
-                  type: 'success',
-                  undoTransition: batchUndo.length >= 1
-                    ? {
-                        artifactId: batchUndo[0].id,
-                        fromStatus: batchUndo[0].fromStatus,
-                        toStatus: batchUndo[0].toStatus,
-                        artifactType: batchUndo[0].artifactType,
-                      }
-                    : undefined,
-                });
-                pendingBatch.current = null;
-              });
-            }
-          }
           return next;
         });
+        // A multi-card move: one summary once every card answered, counting the refused ones
+        // (a refusal's own error toast is not replaced by a "moved" one).
+        const batch = pendingBatch.current;
+        if (batch && batch.ids.has(message.artifactId)) {
+          batch.ids.delete(message.artifactId);
+          if (!message.ok) batch.failed = (batch.failed ?? 0) + 1;
+          if (batch.ids.size === 0) {
+            pendingBatch.current = null;
+            const statusLabel = batch.targetStatus.replace(/-/g, ' ');
+            const failed = batch.failed ?? 0;
+            const moved = batch.count - failed;
+            queueMicrotask(() => setToast(failed
+              ? { message: `Moved ${moved} of ${batch.count} cards to ${statusLabel}; ${failed} could not move (see ${failed === 1 ? 'that card' : 'those cards'}).`, type: 'error' }
+              : { message: `Moved ${batch.count} cards to ${statusLabel}`, type: 'success' }));
+          }
+        }
         if (!message.ok) {
           const original = preDropStatus.current.get(message.artifactId);
           const triedTarget = lastDroppedTarget.current.get(message.artifactId);
@@ -608,9 +608,10 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
     // Don't hijack / when the user is typing in an input/textarea, and
     // also skip during IME composition (CJK keyboards use / as a switch
     // key) — `keyCode === 229` is the legacy IME-input indicator.
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if (e.isComposing || e.keyCode === 229) return;
-    if (e.key === '/') {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+    if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
+    if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '/' && searchInputRef.current) {
       e.preventDefault();
       searchInputRef.current?.focus();
       searchInputRef.current?.select();
@@ -893,6 +894,10 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
   // ── Keyboard nav: ←/→ moves selected (incl. multi-select) between columns ─
   const handleKeyDown = useEvent((e: React.KeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+    // A focused button, link or editable text keeps its keys: ← on a toolbar button must not move a card (and start a run).
+    if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) return;
+    if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     // On an open card page only Escape (back to the board) applies; arrows must not move the card.
     if (selectedItem && e.key !== 'Escape') return;
     // Skip during IME composition (CJK keyboards route many keys through

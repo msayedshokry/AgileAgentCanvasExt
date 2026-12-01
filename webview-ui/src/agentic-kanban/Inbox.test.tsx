@@ -83,6 +83,16 @@ describe('Inbox view', () => {
     expect(posted).toContainEqual({ type: 'kanban:dismissInbox', artifactId: 'S-1' });
   });
 
+  it('leaves Enter and letters to a focused button: it clicks, the card does not open', () => {
+    const onOpenCard = vi.fn();
+    render(<InboxView entries={[stopped]} approval={null} onRespondApproval={noop} onOpenCard={onOpenCard} />);
+    const signIn = screen.getByRole('button', { name: 'Sign in' });
+    fireEvent.keyDown(signIn, { key: 'Enter' });
+    fireEvent.keyDown(signIn, { key: 'e' });
+    expect(onOpenCard).not.toHaveBeenCalled();
+    expect(posted).not.toContainEqual({ type: 'kanban:dismissInbox', artifactId: 'S-1' });
+  });
+
   it('leaves the keys alone while you type an answer', () => {
     const question: InboxEntry = { ...stopped, kind: 'question', actions: [], details: ['8 or 12?'], onBoard: false };
     render(<InboxView entries={[question]} approval={null} onRespondApproval={noop} onOpenCard={noop} />);

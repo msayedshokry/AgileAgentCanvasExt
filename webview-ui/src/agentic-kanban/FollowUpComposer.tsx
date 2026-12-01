@@ -25,6 +25,13 @@ export function FollowUpComposer({ artifactId, isRunning }: { artifactId: string
     return () => window.removeEventListener('message', onMessage);
   }, [artifactId]);
 
+  // A run that started and ended since: the "sent" or "waiting" note is old news.
+  const [wasRunning, setWasRunning] = useState(isRunning);
+  useEffect(() => {
+    if (wasRunning && !isRunning) setStatus({ kind: 'idle' });
+    setWasRunning(isRunning);
+  }, [isRunning, wasRunning]);
+
   const send = () => {
     const message = text.trim();
     if (!message) return;
