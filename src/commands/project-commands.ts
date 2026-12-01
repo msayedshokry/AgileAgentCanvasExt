@@ -13,8 +13,9 @@ export async function createNewProject(store: ArtifactStore): Promise<void> {
     });
 
     if (projectName) {
+        // initializeProject says "created" (with Open Chat); save it so it is there after a reload.
         store.initializeProject(projectName);
-        vscode.window.showInformationMessage(`BMAD project "${projectName}" created!`);
+        await store.syncToFiles();
     }
 }
 

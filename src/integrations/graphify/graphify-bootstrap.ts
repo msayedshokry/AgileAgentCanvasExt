@@ -249,6 +249,11 @@ export async function rebuildGraph(workspaceRoot: string): Promise<void> {
 
 export async function installGraphifyHook(workspaceRoot: string): Promise<void> {
     if (!vscode.workspace.isTrusted) { return; }
+    // The hook runs on git commit: in a folder that isn't a repository it would never run.
+    if (!fs.existsSync(path.join(workspaceRoot, '.git'))) {
+        vscode.window.showWarningMessage('This folder is not a git repository, so a commit hook would never run. Run `git init` first.');
+        return;
+    }
     const result = await runGraphify(GFY.hookInstall(), { cwd: workspaceRoot });
     if (result.success) {
         vscode.window.showInformationMessage('graphify git hook installed. Graph will auto-rebuild on commit.');

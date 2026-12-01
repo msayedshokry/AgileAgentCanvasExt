@@ -39,6 +39,40 @@ async function run() {
   // Give the store time to load the project.
   await sleep(8000);
 
+  if (process.env.AAC_SMOKE_MODE === 'empty') {
+    // A first-time user in an empty folder: nothing may break on an empty project.
+    await step('New Project', async () => {
+      answers.inputBox.push('Acme');
+      await vscode.commands.executeCommand('agileagentcanvas.newProject');
+      await sleep(3000);
+      // Saved, so it is still there after a reload.
+      if (!fs.existsSync(ctx) || !fs.readdirSync(ctx).length) throw new Error('nothing saved: the project would be gone after a reload');
+      return fs.readdirSync(ctx).join(', ');
+    });
+    await step('Validate an empty project', async () => {
+      await vscode.commands.executeCommand('agileagentcanvas.validateProject');
+      return out.warnings.slice(-1)[0];
+    });
+    await step('Export Traceability Matrix (no requirements)', async () => {
+      await vscode.commands.executeCommand('agileagentcanvas.exportTraceabilityMatrix');
+      const f = path.join(ctx, 'traceability-matrix.md');
+      if (!fs.existsSync(f)) throw new Error('not written');
+      const t = fs.readFileSync(f, 'utf8');
+      if (/NaN|undefined|Infinity/.test(t)) throw new Error('bad numbers: ' + t.split('\n')[2]);
+      return t.split('\n')[2];
+    });
+    await step('Show Traceability (empty)', async () => {
+      await vscode.commands.executeCommand('agileagentcanvas.showTraceability');
+      await sleep(1000);
+      if (!w.tabGroups.all.flatMap(g => g.tabs.map(t => t.label)).includes('Traceability')) throw new Error('no tab');
+    });
+    await step('Create Baseline (empty)', async () => {
+      answers.inputBox.push('empty');
+      await vscode.commands.executeCommand('agileagentcanvas.createBaseline');
+      if (!fs.existsSync(path.join(ctx, 'baselines', 'empty.json'))) throw new Error('not written');
+    });
+  } else {
+
   await step('Export Traceability Matrix', async () => {
     await vscode.commands.executeCommand('agileagentcanvas.exportTraceabilityMatrix');
     for (const f of ['traceability-matrix.md', 'traceability-matrix.csv', 'coverage-history.json']) {
@@ -101,6 +135,8 @@ async function run() {
     const r = await vscode.commands.executeCommand('agileagentcanvas.validateProject');
     return typeof r === 'object' ? JSON.stringify(r).slice(0, 200) : String(r);
   });
+
+  }
 
   // Every command a user can run, with each picker and dialog cancelled: none may throw,
   // show an error, or hang. Destructive, network and AI-run commands are left out.
