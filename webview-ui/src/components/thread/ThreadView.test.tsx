@@ -470,16 +470,30 @@ describe('ThreadView — review fixes', () => {
     expect(screen.getByRole('button', { name: /Back/ })).toBeInTheDocument();
   });
 
-  it('keeps an undo through a reload, and drops it once the card is gone for good', () => {
+  it('keeps an undo while the project is still loading, even if the card is missing for now', () => {
     const onUpdate = vi.fn();
     const props = { selectedId: 'S-2', onSelect: vi.fn(), onOpenDetail: vi.fn(), onUpdate };
-    const { rerender } = render(<ThreadView artifacts={items} {...props} />);
+    const { rerender, container } = render(<ThreadView artifacts={items} {...props} />);
     fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'done' } });
     const edited = items.map(a => (a.id === 'S-2' ? { ...a, status: 'done' as const } : a));
-    rerender(<ThreadView artifacts={[]} {...props} />); // reload: nothing loaded yet
+    rerender(<ThreadView artifacts={edited.filter(a => a.id !== 'S-2')} loading {...props} />); // partial reload
+    fireEvent.keyDown(container.querySelector('.thread-view')!, { key: 'z', ctrlKey: true });
+    expect(screen.getByText(/right now: the project is still loading/)).toBeInTheDocument();
     rerender(<ThreadView artifacts={edited} {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Undo status of S-2' }));
     expect(onUpdate).toHaveBeenLastCalledWith('S-2', { status: 'in-progress' });
+  });
+
+  it('drops an undo once its card is gone and the project has finished loading', () => {
+    const onUpdate = vi.fn();
+    const props = { selectedId: 'S-2', onSelect: vi.fn(), onOpenDetail: vi.fn(), onUpdate };
+    const { rerender, container } = render(<ThreadView artifacts={items} {...props} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'done' } });
+    onUpdate.mockClear();
+    rerender(<ThreadView artifacts={items.filter(a => a.id !== 'S-2')} {...props} />);
+    fireEvent.keyDown(container.querySelector('.thread-view')!, { key: 'z', ctrlKey: true });
+    expect(screen.getByText(/S-2 no longer exists, so it was removed from undo/)).toBeInTheDocument();
+    expect(onUpdate).not.toHaveBeenCalled();
   });
 
   it('keeps the way back when a move is refused', () => {

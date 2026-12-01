@@ -1504,7 +1504,9 @@ export function sendArtifactsToPanel(panel: vscode.WebviewPanel, store: Artifact
         panel.webview.postMessage({
             type: 'updateArtifacts',
             artifacts,
-            activeFolderName
+            activeFolderName,
+            // A read from disk is in flight: cards missing now may come back.
+            loading: typeof store.isLoading === 'function' && store.isLoading()
         });
         logger.debug(`Sent ${artifacts.length} artifacts to canvas (${state.epics?.length || 0} epics)`);
     } catch {

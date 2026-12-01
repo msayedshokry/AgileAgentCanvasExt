@@ -923,6 +923,19 @@ describe('DetailPanel', () => {
       fireEvent.keyDown(window, { key: 'Escape' });
       expect(document.querySelector('.discard-overlay')).not.toBeInTheDocument();
     });
+
+    it('dismisses its discard dialog with Escape pressed on the dialog itself, and gives focus back', () => {
+      render(<DetailPanel {...defaultProps} forceEditMode={true} />);
+      const titleInput = document.querySelector('input[type="text"]') as HTMLInputElement;
+      fireEvent.change(titleInput, { target: { value: 'Changed' } });
+      titleInput.focus();
+      fireEvent.keyDown(titleInput, { key: 'Escape' });
+      const keep = screen.getByRole('button', { name: 'Keep Editing' });
+      expect(document.activeElement).toBe(keep);
+      fireEvent.keyDown(keep, { key: 'Escape' });
+      expect(document.querySelector('.discard-overlay')).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(titleInput);
+    });
   });
 
   describe('Panel Resize', () => {

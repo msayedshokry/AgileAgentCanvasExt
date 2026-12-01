@@ -1,4 +1,5 @@
 import { Component, useState, useEffect, useMemo, useRef } from 'react';
+import { DiscardDialog } from './components/DiscardDialog';
 import { useEvent } from './agentic-kanban/useEvent';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Canvas } from './components/Canvas';
@@ -83,6 +84,8 @@ const TOUR_AUTOSTART_DELAY_MS = 800;
 
 function App() {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
+  // The extension is still reading the project from disk (cards may be missing for now).
+  const [projectLoading, setProjectLoading] = useState(false);
   const [aiCursor, setAiCursor] = useState<AICursorState | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailPanelOpen, setDetailPanelOpen] = useState<boolean>(false);
@@ -478,6 +481,7 @@ function App() {
           console.log('Artifacts by type:', byType);
           setArtifacts(message.artifacts);
         }
+        setProjectLoading(message.loading === true);
         if (message.activeFolderName !== undefined) {
           setActiveFolderName(message.activeFolderName);
         }
@@ -1449,6 +1453,7 @@ function App() {
               artifacts.length === 0 ? null : <ErrorBoundary label="Thread">
                 <ThreadView
                   artifacts={artifacts}
+                  loading={projectLoading}
                   selectedId={selectedId}
                   onSelect={handleArtifactSelect}
                   onOpenDetail={handleOpenDetailPanel}
@@ -1742,18 +1747,7 @@ function App() {
       )}
       {/* Unsaved changes guard dialog */}
       {pendingNavigation && (
-        <div className="discard-overlay" style={{ zIndex: 10000 }}>
-          {/* A modal: focus moves into it (on the safe choice), so keyboard users can answer it. */}
-          <div className="discard-dialog" role="alertdialog" aria-modal="true" aria-labelledby="discard-message"
-            onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); handleCancelNavigation(); } }}>
-            <p className="discard-message" id="discard-message">You have unsaved changes. Discard them?</p>
-            <div className="discard-actions">
-              {/* eslint-disable-next-line jsx-a11y/no-autofocus -- a modal dialog takes focus */}
-              <button className="btn btn-secondary" onClick={handleCancelNavigation} autoFocus>Keep Editing</button>
-              <button className="btn btn-danger" onClick={handleDiscardAndNavigate}>Discard</button>
-            </div>
-          </div>
-        </div>
+        <DiscardDialog onKeep={handleCancelNavigation} onDiscard={handleDiscardAndNavigate} zIndex={10000} />
       )}
     </div>
   );

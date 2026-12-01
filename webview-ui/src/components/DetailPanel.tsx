@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { DiscardDialog, isDiscardDialogOpen } from './DiscardDialog';
 import type { Artifact, ArtifactStatus } from '../types';
 import { ARTIFACT_STATUS_OPTIONS } from '../types';
 import { Icon, ARTIFACT_TYPE_ICON } from './Icon';
@@ -317,8 +318,8 @@ export function DetailPanel({ artifact, onClose, onUpdate, onDelete, onRefineWit
   // --- Keyboard shortcuts ---
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      // Keys meant for App's unsaved-changes dialog (open on top of this panel) are its own.
-      if ((e.target as Element | null)?.closest?.('.discard-overlay')) return;
+      // While an unsaved-changes dialog is open (this panel's or App's), keys are the dialog's.
+      if (isDiscardDialogOpen()) return;
       const mod = e.ctrlKey || e.metaKey;
       const tag = (e.target as HTMLElement)?.tagName;
       const isInputFocused = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
@@ -764,17 +765,7 @@ export function DetailPanel({ artifact, onClose, onUpdate, onDelete, onRefineWit
       </div>
 
       {/* Unsaved changes confirmation overlay */}
-      {showDiscardConfirm && (
-        <div className="discard-overlay">
-          <div className="discard-dialog">
-            <p className="discard-message">You have unsaved changes. Discard them?</p>
-            <div className="discard-actions">
-              <button className="btn btn-secondary" onClick={handleDiscardCancel}>Keep Editing</button>
-              <button className="btn btn-danger" onClick={handleDiscardConfirm}>Discard</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {showDiscardConfirm && <DiscardDialog onKeep={handleDiscardCancel} onDiscard={handleDiscardConfirm} />}
     </div>
   );
 }

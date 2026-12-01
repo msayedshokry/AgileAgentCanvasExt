@@ -419,7 +419,9 @@ export class AgileAgentCanvasViewProvider implements vscode.WebviewViewProvider 
         this._view.webview.postMessage({
             type: 'updateArtifacts',
             artifacts,
-            activeFolderName
+            activeFolderName,
+            // A read from disk is in flight: cards missing now may come back.
+            loading: typeof this.store.isLoading === 'function' && this.store.isLoading()
         });
     }
 

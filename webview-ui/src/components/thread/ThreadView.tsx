@@ -23,6 +23,8 @@ import './thread.css';
 
 interface ThreadViewProps {
   artifacts: Artifact[];
+  /** The project is still being read from disk, so a missing card may come back. */
+  loading?: boolean;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onOpenDetail: (id: string) => void;
@@ -92,7 +94,7 @@ function moveFocus(root: HTMLElement, step: 1 | -1) {
   items[next].focus();
 }
 
-export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUpdate, agentStatuses, attention, onOpenSearch }: ThreadViewProps) {
+export function ThreadView({ artifacts, loading = false, selectedId, onSelect, onOpenDetail, onUpdate, agentStatuses, attention, onOpenSearch }: ThreadViewProps) {
   const thread = useMemo(() => (selectedId ? buildThread(artifacts, selectedId) : null), [artifacts, selectedId]);
   const [filter, setFilter] = useState<HomeFilter>({});
   const home = useMemo(() => (thread ? null : buildFilteredHome(artifacts, filter)), [thread, artifacts, filter]);
@@ -121,8 +123,8 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
     // The edit's own card: the open card, or another one it changed (a requirement's links live on stories).
     const target = artifacts.find(a => a.id === (lastUndo.targetId ?? lastUndo.cardId));
     const targetId = lastUndo.targetId ?? lastUndo.cardId;
-    if (lastUndo.after && !target && artifacts.length === 0) {
-      // Nothing is loaded (a reload in progress): keep the entry for later.
+    if (lastUndo.after && !target && loading) {
+      // A reload is in flight: the card may come back, so keep the entry for later.
       setUndoNotice(`Can't undo ${lastUndo.label} right now: the project is still loading.`);
       return;
     }
@@ -192,6 +194,8 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
         : home && <ThreadHome h={home} onSelect={id => onSelect(id)} artifacts={artifacts} agentStatuses={agentStatuses}
             filter={filter} onFilter={setFilter}
             missing={selectedId && artifacts.length > 0 ? selectedId : undefined} />}
+      {/* The card page shows its own notice; without one (card missing), Ctrl+Z still answers here. */}
+      {!(thread && artifact) && undoNotice && <p className="thread-undo-notice" role="status">{undoNotice}</p>}
       <p className="thread-keys" aria-hidden="true">
         <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>⌫</kbd> back · <kbd>S</kbd> go to Start · <kbd>O</kbd> open card · <kbd>Esc</kbd> project · <kbd>/</kbd> find a card · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo
       </p>
