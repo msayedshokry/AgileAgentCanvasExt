@@ -1380,6 +1380,22 @@ describe('App - Toolbar Callbacks', () => {
   });
 
   describe('handleDiscardAndNavigate', () => {
+    it('moves focus into the unsaved-changes dialog (on Keep Editing) and closes it with Escape', async () => {
+      render(<App />);
+      act(() => {
+        dispatchMessage('updateArtifacts', { artifacts: [createMockArtifact({ id: 'epic-1', title: 'First Epic' }), createMockArtifact({ id: 'epic-2', title: 'Second Epic' })] });
+      });
+      act(() => { dispatchMessage('selectAndEdit', { id: 'epic-1' }); });
+      await waitFor(() => expect(document.querySelector('.detail-panel')).toBeInTheDocument());
+      const titleInput = document.querySelector('.detail-panel input[type="text"]') as HTMLInputElement;
+      fireEvent.change(titleInput, { target: { value: 'Modified Title' } });
+      act(() => { dispatchMessage('selectArtifact', { id: 'epic-2' }); });
+      const dialog = await screen.findByRole('alertdialog');
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep Editing' }));
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    });
+
     it('should discard unsaved changes and navigate', async () => {
       render(<App />);
 

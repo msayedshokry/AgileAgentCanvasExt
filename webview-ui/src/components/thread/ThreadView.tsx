@@ -120,12 +120,18 @@ export function ThreadView({ artifacts, selectedId, onSelect, onOpenDetail, onUp
     if (!lastUndo) return;
     // The edit's own card: the open card, or another one it changed (a requirement's links live on stories).
     const target = artifacts.find(a => a.id === (lastUndo.targetId ?? lastUndo.cardId));
-    if (lastUndo.after && !target) {
-      // The card is missing for now (a reload in progress): keep the entry.
-      setUndoNotice(`Can't undo ${lastUndo.label} right now: ${lastUndo.targetId ?? lastUndo.cardId} isn't loaded.`);
+    const targetId = lastUndo.targetId ?? lastUndo.cardId;
+    if (lastUndo.after && !target && artifacts.length === 0) {
+      // Nothing is loaded (a reload in progress): keep the entry for later.
+      setUndoNotice(`Can't undo ${lastUndo.label} right now: the project is still loading.`);
       return;
     }
     setUndos(u => u.filter(x => x !== lastUndo));
+    if (lastUndo.after && !target) {
+      // The project is loaded and the card isn't in it (deleted or renamed): the edit can't be undone.
+      setUndoNotice(`Can't undo ${lastUndo.label}: ${targetId} no longer exists, so it was removed from undo.`);
+      return;
+    }
     if (target && lastUndo.after && !stillAsEdited(target, lastUndo.after)) {
       // Changed by something else since: it can never succeed. Drop it (and say so), so the next undo reaches older edits.
       setUndoNotice(`Can't undo ${lastUndo.label}: it changed since, so it was removed from undo.`);

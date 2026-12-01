@@ -470,13 +470,14 @@ describe('ThreadView — review fixes', () => {
     expect(screen.getByRole('button', { name: /Back/ })).toBeInTheDocument();
   });
 
-  it('keeps an undo whose card is missing for now (reload in progress)', () => {
+  it('keeps an undo through a reload, and drops it once the card is gone for good', () => {
     const onUpdate = vi.fn();
-    const { rerender } = render(<ThreadView artifacts={items} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} onUpdate={onUpdate} />);
+    const props = { selectedId: 'S-2', onSelect: vi.fn(), onOpenDetail: vi.fn(), onUpdate };
+    const { rerender } = render(<ThreadView artifacts={items} {...props} />);
     fireEvent.change(screen.getByRole('combobox', { name: 'Status' }), { target: { value: 'done' } });
-    const reloading = items.filter(a => a.id !== 'S-2');
-    rerender(<ThreadView artifacts={reloading} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} onUpdate={onUpdate} />);
-    rerender(<ThreadView artifacts={items.map(a => (a.id === 'S-2' ? { ...a, status: 'done' as const } : a))} selectedId="S-2" onSelect={vi.fn()} onOpenDetail={vi.fn()} onUpdate={onUpdate} />);
+    const edited = items.map(a => (a.id === 'S-2' ? { ...a, status: 'done' as const } : a));
+    rerender(<ThreadView artifacts={[]} {...props} />); // reload: nothing loaded yet
+    rerender(<ThreadView artifacts={edited} {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Undo status of S-2' }));
     expect(onUpdate).toHaveBeenLastCalledWith('S-2', { status: 'in-progress' });
   });

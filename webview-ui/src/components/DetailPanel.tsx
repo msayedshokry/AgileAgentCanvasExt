@@ -317,6 +317,8 @@ export function DetailPanel({ artifact, onClose, onUpdate, onDelete, onRefineWit
   // --- Keyboard shortcuts ---
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      // Keys meant for App's unsaved-changes dialog (open on top of this panel) are its own.
+      if ((e.target as Element | null)?.closest?.('.discard-overlay')) return;
       const mod = e.ctrlKey || e.metaKey;
       const tag = (e.target as HTMLElement)?.tagName;
       const isInputFocused = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';

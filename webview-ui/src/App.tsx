@@ -1743,10 +1743,13 @@ function App() {
       {/* Unsaved changes guard dialog */}
       {pendingNavigation && (
         <div className="discard-overlay" style={{ zIndex: 10000 }}>
-          <div className="discard-dialog">
-            <p className="discard-message">You have unsaved changes. Discard them?</p>
+          {/* A modal: focus moves into it (on the safe choice), so keyboard users can answer it. */}
+          <div className="discard-dialog" role="alertdialog" aria-modal="true" aria-labelledby="discard-message"
+            onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); handleCancelNavigation(); } }}>
+            <p className="discard-message" id="discard-message">You have unsaved changes. Discard them?</p>
             <div className="discard-actions">
-              <button className="btn btn-secondary" onClick={handleCancelNavigation}>Keep Editing</button>
+              {/* eslint-disable-next-line jsx-a11y/no-autofocus -- a modal dialog takes focus */}
+              <button className="btn btn-secondary" onClick={handleCancelNavigation} autoFocus>Keep Editing</button>
               <button className="btn btn-danger" onClick={handleDiscardAndNavigate}>Discard</button>
             </div>
           </div>
