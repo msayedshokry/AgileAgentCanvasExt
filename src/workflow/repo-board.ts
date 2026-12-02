@@ -7,7 +7,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { extractJson } from '../lib/json-extract';
-import { createCard, ensureEpic, type CardStore } from './quick-card';
+import { createCard, createReadyEpic, type CardStore } from './quick-card';
 
 export const MAX_DIGEST_CHARS = 12_000;
 export const MAX_EPICS = 4;
@@ -168,11 +168,15 @@ export function previewLines(epics: readonly ProposedEpic[]): string {
   return epics.map(e => `${e.title}\n${e.stories.map(s => `  • ${s.title}`).join('\n')}`).join('\n\n');
 }
 
-/** Create the proposed epics and stories (ready for dev); returns the story ids. */
+/**
+ * Create the proposed epics and stories (ready for dev); returns the story ids.
+ * Each epic is new, even when one of yours has the same title, so drafted
+ * stories never land in an epic you wrote.
+ */
 export async function createBoard(store: CardStore, epics: readonly ProposedEpic[]): Promise<string[]> {
   const ids: string[] = [];
   for (const epic of epics) {
-    const epicId = await ensureEpic(store, epic.title, 'Proposed from a scan of the repository');
+    const epicId = await createReadyEpic(store, epic.title, 'Proposed from a scan of the repository');
     for (const s of epic.stories) {
       ids.push(await createCard(store, { title: s.title, iWant: s.userStory, acceptanceCriteria: s.acceptanceCriteria }, epicId));
     }

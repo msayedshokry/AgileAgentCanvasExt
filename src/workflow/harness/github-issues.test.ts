@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseIssues, planIssueSync, type GhIssue } from './github-issues';
+import { duplicateImports, parseIssues, planIssueSync, type GhIssue } from './github-issues';
 
 const issue = (number: number, state: 'OPEN' | 'CLOSED' = 'OPEN'): GhIssue => ({ number, title: `Issue ${number}`, body: '', state, url: `u/${number}`, labels: [] });
 
@@ -40,5 +40,31 @@ describe('planIssueSync', () => {
       { id: 'S-1', status: 'in-progress', issueNumber: 1 },
       { id: 'S-2', status: 'done', issueNumber: 2 },
     ])).toEqual([]);
+  });
+});
+
+describe('duplicateImports', () => {
+  const s = (id: string, issueNumber: number | undefined, touched = false) => ({ id, status: 'ready-for-dev', issueNumber, touched });
+
+  it('keeps the first copy and removes the other untouched ones', () => {
+    expect(duplicateImports([s('A', 7), s('B', 7), s('C', 7), s('D', 8), s('E', undefined)])).toEqual({
+      remove: [{ id: 'B', issueNumber: 7, keep: 'A' }, { id: 'C', issueNumber: 7, keep: 'A' }],
+      worked: [],
+    });
+  });
+
+  it('keeps the copy someone worked on, even when it came later', () => {
+    expect(duplicateImports([s('A', 7), s('B', 7, true)])).toEqual({ remove: [{ id: 'A', issueNumber: 7, keep: 'B' }], worked: [] });
+  });
+
+  it('never removes a worked-on copy; reports the issue instead', () => {
+    expect(duplicateImports([s('A', 7, true), s('B', 7, true), s('C', 7)])).toEqual({
+      remove: [{ id: 'C', issueNumber: 7, keep: 'A' }],
+      worked: [7],
+    });
+  });
+
+  it('finds nothing without duplicates', () => {
+    expect(duplicateImports([s('A', 1), s('B', 2)])).toEqual({ remove: [], worked: [] });
   });
 });

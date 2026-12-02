@@ -45,7 +45,11 @@ const epicsOf = (store: Pick<CardStore, 'getState'>): EpicLike[] => (store.getSt
  */
 export async function ensureEpic(store: CardStore, title: string, goal: string): Promise<string> {
   const existing = epicsOf(store).find(e => e.title === title);
-  if (existing) return existing.id;
+  return existing ? existing.id : createReadyEpic(store, title, goal);
+}
+
+/** A new epic, "ready" so its stories may be Ready for Dev; never reuses one. */
+export async function createReadyEpic(store: CardStore, title: string, goal: string): Promise<string> {
   const epic = store.createEpic();
   await store.updateArtifact('epic', epic.id, { title, goal, status: 'ready' } as ArtifactChanges);
   return epic.id;

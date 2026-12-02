@@ -91,7 +91,7 @@ describe('previewLines', () => {
 
 describe('createBoard', () => {
   it('creates each epic and its stories ready for dev', async () => {
-    const epics: Array<{ id: string; title?: string; stories: Array<Record<string, unknown>> }> = [];
+    const epics: Array<{ id: string; title?: string; status?: string; stories: Array<Record<string, unknown>> }> = [];
     const store = {
       getState: () => ({ epics }),
       createEpic: () => { const e = { id: `EPIC-${epics.length + 1}`, stories: [] }; epics.push(e); return e; },

@@ -4,7 +4,7 @@
 
 ### Fixed: GitHub Issues sync imports each issue once
 
-**Sync GitHub Issues** didn't recognise stories it had imported, so every sync imported each open issue again, and closing or reopening issues from the board never happened. Imports were also refused under the new draft "GitHub Issues" epic, and each one started an AI run to write acceptance criteria. Now an issue is imported once, as a Ready for Dev story with a default criterion, and later syncs close and reopen it as its story moves.
+**Sync GitHub Issues** didn't recognise stories it had imported, so every sync imported each open issue again, and closing or reopening issues from the board never happened. Imports were also refused under the new draft "GitHub Issues" epic, and each one started an AI run to write acceptance criteria. Now an issue is imported once, as a Ready for Dev story with a default criterion, and later syncs close and reopen it as its story moves. The next sync offers to remove the extra copies earlier syncs made, never one someone worked on.
 
 ### Changed: Traceability is easy to find
 

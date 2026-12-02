@@ -14,6 +14,8 @@ const h = vi.hoisted(() => ({
   settings: { 'harness.relationalGuards': true, autoSync: false } as Record<string, unknown>,
   info: [] as string[],
   asks: 0,
+  warnReply: undefined as string | undefined,
+  warnings: [] as string[],
 }));
 
 vi.mock('vscode', () => {
@@ -58,7 +60,7 @@ vi.mock('vscode', () => {
       onDidCloseTerminal: () => noop,
       onDidOpenTerminal: () => noop,
       showInformationMessage: async (m: string) => { h.info.push(m); return undefined; },
-      showWarningMessage: async () => undefined,
+      showWarningMessage: async (m: string) => { h.warnings.push(m); return h.warnReply; },
       showErrorMessage: async () => undefined,
       createOutputChannel: () => ({ appendLine: () => {}, append: () => {}, clear: () => {}, show: () => {}, hide: () => {}, dispose: () => {} }),
     },
@@ -86,7 +88,8 @@ import * as vscode from 'vscode';
 import { ArtifactStore } from '../state/artifact-store';
 import type { ArtifactChanges } from '../types';
 import { createCard, createQuickCard, DEFAULT_CRITERION, QUICK_EPIC_TITLE } from './quick-card';
-import { applyIssueActions, linkedStories } from '../commands/dev-hub-commands';
+import { applyIssueActions, linkedStories, offerDuplicateRemoval } from '../commands/dev-hub-commands';
+import { createBoard } from './repo-board';
 import { planIssueSync } from './harness/github-issues';
 
 const SAMPLE = path.resolve(__dirname, '../../resources/sample-project');
@@ -104,6 +107,8 @@ beforeEach(async () => {
   fs.cpSync(SAMPLE, tmp, { recursive: true });
   h.info = [];
   h.asks = 0;
+  h.warnReply = undefined;
+  h.warnings = [];
   const context = {
     subscriptions: [],
     globalState: { get: () => undefined, update: async () => {} },
@@ -178,5 +183,37 @@ describe('cards without planning — real store, relational guards on', () => {
     await reloaded.loadFromFolder(vscode.Uri.file(tmp));
     expect(linkedStories(reloaded).filter(s => s.issueNumber).map(s => s.issueNumber).sort()).toEqual([42, 43]);
     expect(planIssueSync(issues, linkedStories(reloaded), new Map())).toEqual([]);
+  });
+
+  it('a sync offers to remove the extra copies earlier syncs imported, keeping worked-on ones', async () => {
+    const issue = (n: number) => ({ kind: 'import' as const, issue: { number: n, title: `Issue ${n}`, body: '', state: 'OPEN' as const, url: `u/${n}`, labels: [] } });
+    // What older syncs left: #7 imported three times, #8 twice with the second copy in progress.
+    await applyIssueActions([issue(7), issue(7), issue(7), issue(8), issue(8)], store, tmp);
+    const copiesOf8 = linkedStories(store).filter(s => s.issueNumber === 8);
+    await store.updateArtifact('story', copiesOf8[1].id, { status: 'in-progress' } as ArtifactChanges);
+
+    // Cancelled: nothing is removed.
+    expect(await offerDuplicateRemoval(store)).toBe(0);
+    expect(h.warnings).toEqual(['Remove 3 duplicate stories of imported GitHub issues?']);
+
+    h.warnReply = 'Remove';
+    expect(await offerDuplicateRemoval(store)).toBe(3);
+    const left = linkedStories(store).filter(s => s.issueNumber !== undefined);
+    expect(left.map(s => s.issueNumber).sort()).toEqual([7, 8]);
+    // The in-progress copy of #8 is the one kept.
+    expect(left.find(s => s.issueNumber === 8)?.id).toBe(copiesOf8[1].id);
+    expect(await offerDuplicateRemoval(store)).toBe(0);
+  });
+
+  it('a drafted board gets its own epics, even when one of yours has the same title', async () => {
+    const yours = epics().find(e => e.status === 'draft')!;
+    const storiesBefore = yours.stories?.length ?? 0;
+    const [id] = await createBoard(store, [{ title: yours.title!, stories: [{ title: 'Cover the parser', acceptanceCriteria: ['tests pass'] }] }]);
+    expect(epicTitled(yours.title!)?.id).toBe(yours.id); // yours is still the first with that title
+    expect(epics().find(e => e.id === yours.id)?.stories?.length ?? 0).toBe(storiesBefore);
+    const drafted = epics().find(e => e.title === yours.title && e.id !== yours.id);
+    expect(drafted?.status).toBe('ready');
+    expect(drafted?.stories?.map(s => s.id)).toEqual([id]);
+    expect(statusOf(id)).toBe('ready-for-dev');
   });
 });

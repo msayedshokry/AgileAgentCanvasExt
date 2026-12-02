@@ -20,6 +20,40 @@ export interface LinkedStory {
   readonly id: string;
   readonly status: string;
   readonly issueNumber?: number;
+  /** Worked on: moved past Ready for Dev, or an agent left notes or a record on it. */
+  readonly touched?: boolean;
+}
+
+export interface DuplicateImports {
+  /** Extra copies nobody worked on: safe to delete. */
+  readonly remove: readonly { readonly id: string; readonly issueNumber: number; readonly keep: string }[];
+  /** Issues with more than one worked-on copy, left for you to merge. */
+  readonly worked: readonly number[];
+}
+
+/**
+ * Stories imported more than once for the same issue (older syncs didn't
+ * recognise their own imports). Per issue the first worked-on copy is kept,
+ * else the first copy; the other untouched copies can go.
+ */
+export function duplicateImports(stories: readonly LinkedStory[]): DuplicateImports {
+  const byIssue = new Map<number, LinkedStory[]>();
+  for (const s of stories) {
+    if (s.issueNumber === undefined) continue;
+    byIssue.set(s.issueNumber, [...(byIssue.get(s.issueNumber) ?? []), s]);
+  }
+  const remove: Array<{ id: string; issueNumber: number; keep: string }> = [];
+  const worked: number[] = [];
+  for (const [issueNumber, copies] of byIssue) {
+    if (copies.length < 2) continue;
+    const keep = copies.find((s) => s.touched) ?? copies[0];
+    for (const s of copies) {
+      if (s === keep) continue;
+      if (s.touched) { if (!worked.includes(issueNumber)) worked.push(issueNumber); }
+      else remove.push({ id: s.id, issueNumber, keep: keep.id });
+    }
+  }
+  return { remove, worked };
 }
 
 export type SyncAction =

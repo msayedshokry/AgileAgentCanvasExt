@@ -10,7 +10,7 @@ import type { ArtifactChanges } from '../types';
 import { ensureProjectContext } from '../workflow/harness/project-context';
 import { readRunHistory } from '../workflow/harness/run-history';
 import { computeMetrics, renderMetricsMarkdown, renderReleaseNotes, storiesFromCommitSubjects, type DoneStory } from '../workflow/harness/dev-insights';
-import { parseIssues, planIssueSync, type LinkedStory, type SyncAction } from '../workflow/harness/github-issues';
+import { duplicateImports, parseIssues, planIssueSync, type LinkedStory, type SyncAction } from '../workflow/harness/github-issues';
 import { execTool } from '../workflow/harness/git-cli';
 import { createCard, ensureEpic } from '../workflow/quick-card';
 import { getOutputFolder } from '../workflow/kanban-verdict';
@@ -22,7 +22,13 @@ const logger = createLogger('dev-hub-commands');
 const ISSUE_SYNC_STATE = 'agileagentcanvas.issueSyncStatuses';
 const ISSUES_EPIC_TITLE = 'GitHub Issues';
 
-interface StoryLike { id: string; title?: string; status?: string; description?: string; userStory?: unknown; githubIssue?: unknown; metadata?: Record<string, unknown> }
+interface StoryLike {
+  id: string; title?: string; status?: string; description?: string; userStory?: unknown; githubIssue?: unknown;
+  metadata?: Record<string, unknown>; agentNotes?: unknown[]; devAgentRecord?: unknown;
+}
+
+/** Statuses a story has before anyone works on it. */
+const UNTOUCHED_STATUSES = new Set(['', 'draft', 'backlog', 'ready', 'ready-for-dev']);
 
 /**
  * Each story with the GitHub issue it was imported from. The store flattens
@@ -32,8 +38,40 @@ interface StoryLike { id: string; title?: string; status?: string; description?:
 export function linkedStories(store: ArtifactStore): LinkedStory[] {
   return epicsOf(store).flatMap((e) => (e.stories ?? []).map((s) => {
     const issue = s.githubIssue ?? s.metadata?.githubIssue;
-    return { id: s.id, status: String(s.status ?? ''), issueNumber: typeof issue === 'number' ? issue : undefined };
+    const status = String(s.status ?? '');
+    const touched = !UNTOUCHED_STATUSES.has(status) || (s.agentNotes?.length ?? 0) > 0 || s.devAgentRecord !== undefined;
+    return { id: s.id, status, issueNumber: typeof issue === 'number' ? issue : undefined, touched };
   }));
+}
+
+/**
+ * Offer to delete extra copies of imported issues that nobody worked on
+ * (older syncs re-imported every open issue). Returns how many were removed.
+ * Exported for tests.
+ */
+export async function offerDuplicateRemoval(store: ArtifactStore): Promise<number> {
+  const { remove, worked } = duplicateImports(linkedStories(store));
+  if (worked.length) {
+    logger.info(`Issues with more than one worked-on story (left as they are): ${worked.map((n) => `#${n}`).join(', ')}`);
+  }
+  if (!remove.length) return 0;
+  const lines = remove.slice(0, 12).map((r) => `• ${r.id}: copy of #${r.issueNumber} (keeping ${r.keep})`).join('\n')
+    + (remove.length > 12 ? `\n…and ${remove.length - 12} more` : '');
+  const choice = await vscode.window.showWarningMessage(
+    `Remove ${remove.length} duplicate stor${remove.length === 1 ? 'y' : 'ies'} of imported GitHub issues?`,
+    { modal: true, detail: `Earlier syncs imported some issues more than once. These copies were never worked on.\n\n${lines}` },
+    'Remove');
+  if (choice !== 'Remove') return 0;
+  let removed = 0;
+  for (const r of remove) {
+    try {
+      await store.deleteArtifact('story', r.id);
+      removed++;
+    } catch (err) {
+      logger.warn(`Could not remove duplicate ${r.id}: ${errMsg(err)}`);
+    }
+  }
+  return removed;
 }
 interface EpicLike { id: string; title?: string; stories?: StoryLike[] }
 
@@ -120,6 +158,8 @@ async function syncGitHubIssues(context: vscode.ExtensionContext, store: Artifac
     return;
   }
   const issues = parseIssues(list.stdout);
+  // Clean up copies earlier syncs made before planning against the board.
+  await offerDuplicateRemoval(store);
   const stories = linkedStories(store);
   const last = new Map(Object.entries(context.workspaceState.get<Record<string, string>>(ISSUE_SYNC_STATE, {})));
   const actions = planIssueSync(issues, stories, last);
