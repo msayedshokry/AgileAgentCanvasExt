@@ -11,7 +11,7 @@
 3. **Draft with AI.** Ask `@agileagentcanvas` in VS Code chat, or launch a guided workflow from the canvas. The agent CLI you already use fills in the documents, and the cards update as it goes. No API keys needed.
 4. **Build with agents.** Send ready stories to the Agentic Kanban board. The coding agent you already use (Claude Code, Codex, Gemini CLI, Copilot CLI and more) builds each one on its own git branch, runs your tests, and waits for your approval.
 
-Everything is saved as plain JSON and Markdown in your repository, so your plan is versioned and reviewed like code.
+Everything is saved as plain JSON and Markdown in your repository, so your plan is versioned and reviewed like code. The extension is free and open source under the MIT license.
 
 ## How it works
 
