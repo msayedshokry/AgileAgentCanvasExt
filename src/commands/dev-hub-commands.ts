@@ -138,7 +138,7 @@ async function applyIssueActions(actions: SyncAction[], store: ArtifactStore, cw
       if (a.kind === 'import') {
         if (!epicId) {
           const epic = store.createEpic();
-          await store.updateArtifact('epic', epic.id, { title: ISSUES_EPIC_TITLE, goal: 'Work imported from GitHub Issues' } as ArtifactChanges);
+          await store.updateArtifact('epic', epic.id, { title: ISSUES_EPIC_TITLE, goal: 'Work imported from GitHub Issues', status: 'ready' } as ArtifactChanges);
           epicId = epic.id;
         }
         const story = store.createStory(epicId);
