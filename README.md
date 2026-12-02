@@ -54,7 +54,7 @@ For one-off work, press **Ctrl+Alt+Q** (**Quick Task**) and type what you want, 
 
 ### Visual Canvas
 
-Every artifact is a card, color-coded by lane and connected to what it depends on. Switch between **Lanes** and **Mind Map** with `L`. Each card has a **Refine with AI** menu with the workflows that fit it, such as Dev Story, Code Review or Sprint Planning. The **Next Up** view in the sidebar lists what the process says to do next, grouped by step and role.
+Every artifact is a card, color-coded by lane and connected to what it depends on. Switch between **Lanes** and **Mind Map** with `L`. Each card has a **Refine with AI** menu with the workflows that fit it, such as Dev Story, Code Review or Sprint Planning. A story whose user story or acceptance criteria are still empty or placeholders also gets **Fill with AI**, which asks your agent to write just those. Saving never calls AI on its own. The **Next Up** view in the sidebar lists what the process says to do next, grouped by step and role.
 
 - **Mind Map** lays the project out as a tree, one column per level from brief to tasks. Fold branches or show the tree down to a level, turn on **Problems only** to see just what needs attention, and drag a story onto another epic (or an epic onto another requirement) to move it.
 - **Status chips** on cards in every view show test results, code files, UX coverage and the card's Next Up step. Click one to list the tests, open a code file or the UX journey, or start the step.

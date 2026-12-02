@@ -1422,4 +1422,40 @@ describe('DetailPanel', () => {
       expect(document.querySelector('.detail-panel.edit-mode')).not.toBeInTheDocument();
     });
   });
+
+  // Saves leave placeholders; AI writes a story's missing fields only when the user clicks.
+  describe('Fill with AI', () => {
+    const placeholderStory = () => createMockArtifact({
+      type: 'story', id: 'S-1', title: 'Due dates',
+      metadata: {
+        userStory: { asA: 'user', iWant: 'to use this feature', soThat: 'I can complete my work' },
+        acceptanceCriteria: [{ criterion: 'Due dates: basic functionality works as expected' }, { criterion: 'Due dates: edge cases are handled gracefully' }],
+      } as Artifact['metadata'],
+    });
+
+    it('offers it on a story whose fields are placeholders, and asks the extension on click', () => {
+      render(<DetailPanel {...defaultProps} artifact={placeholderStory()} />);
+      const button = screen.getByRole('button', { name: /fill with ai/i });
+      expect(button.getAttribute('title')).toMatch(/user story and acceptance criteria/);
+      fireEvent.click(button);
+      expect(vscode.postMessage).toHaveBeenCalledWith({ type: 'fillStoryFields', id: 'S-1' });
+      expect(screen.getByRole('button', { name: /filling/i })).toBeDisabled();
+    });
+
+    it('is ready again when the extension says it is done', async () => {
+      render(<DetailPanel {...defaultProps} artifact={placeholderStory()} />);
+      fireEvent.click(screen.getByRole('button', { name: /fill with ai/i }));
+      act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: 'fillStoryFieldsDone', id: 'S-1', ok: false } })); });
+      await waitFor(() => expect(screen.getByRole('button', { name: /fill with ai/i })).not.toBeDisabled());
+    });
+
+    it('is not offered once the story has its own user story and criteria, nor on other cards', () => {
+      const written = createMockArtifact({ type: 'story', metadata: { userStory: { asA: 'planner', iWant: 'due dates', soThat: 'I plan' }, acceptanceCriteria: [{ criterion: 'A task saves its due date' }] } as Artifact['metadata'] });
+      const { unmount } = render(<DetailPanel {...defaultProps} artifact={written} />);
+      expect(screen.queryByRole('button', { name: /fill with ai/i })).not.toBeInTheDocument();
+      unmount();
+      render(<DetailPanel {...defaultProps} />);
+      expect(screen.queryByRole('button', { name: /fill with ai/i })).not.toBeInTheDocument();
+    });
+  });
 });

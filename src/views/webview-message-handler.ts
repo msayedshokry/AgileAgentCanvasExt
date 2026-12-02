@@ -25,6 +25,7 @@ import {
     exportArtifactToMarkdown
 } from '../commands/artifact-commands';
 import { openChat } from '../commands/chat-bridge';
+import { fillStoryFieldsWithAI } from '../workflow/story-fields-ai';
 import { JiraClient } from '../integrations/jira-client';
 import { detectGraphify, clearGraphifyCache } from '../integrations/graphify/graphify-detector';
 import { loadArchIndex } from '../integrations/graphify/graph-loader';
@@ -274,6 +275,23 @@ export async function handleCommonWebviewMessage(
         case 'refineWithAI':
             await refineArtifactWithAI(message.artifact, store);
             return true;
+
+        case 'fillStoryFields': {
+            // The user asked: the only way AI writes a story's missing fields.
+            const storyId = String(message.id ?? '');
+            const result = await vscode.window.withProgress(
+                { location: vscode.ProgressLocation.Notification, title: `Writing the user story and acceptance criteria for ${storyId} with AI…` },
+                () => fillStoryFieldsWithAI(store, storyId),
+            );
+            if (result.ok) {
+                const what = result.filled.map((f) => (f === 'userStory' ? 'user story' : 'acceptance criteria')).join(' and ');
+                void vscode.window.showInformationMessage(`${result.via} wrote the ${what} for ${storyId}. Review them on the card.`);
+            } else {
+                void vscode.window.showWarningMessage(`Fill with AI: ${result.error}`);
+            }
+            await webview?.postMessage({ type: 'fillStoryFieldsDone', id: storyId, ok: result.ok });
+            return true;
+        }
 
         case 'breakDown':
             await breakDownArtifact(message.artifact, store);

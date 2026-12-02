@@ -9,6 +9,7 @@ import type { RendererProps } from './renderers/shared';
 import { Md } from './renderers/shared';
 import { convertArtifactToMarkdown } from '../utils/artifact-md-exporter';
 import { VisualPlanSections } from '../visual-plan/VisualPlanSections';
+import { missingStoryFields } from '../../../src/types/story-fields';
 
 // --- Core renderers ---
 import {
@@ -172,6 +173,8 @@ export function DetailPanel({ artifact, onClose, onUpdate, onDelete, onRefineWit
   const [editMode, setEditModeInternal] = useState(forceEditMode ?? false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  /** 'Fill with AI' is waiting on the board's agent for this story. */
+  const [fillingFields, setFillingFields] = useState(false);
   const [viewMode, setViewMode] = useState<'fields' | 'preview'>('fields');
   
   const setEditMode = useCallback((editing: boolean) => {
@@ -572,6 +575,22 @@ export function DetailPanel({ artifact, onClose, onUpdate, onDelete, onRefineWit
   const handleEnterEdit = useEvent(() => setEditMode(true));
 
   const handleRefineClick = useEvent(() => onRefineWithAI?.(artifact));
+
+  // Saves leave placeholders in a story's missing fields; AI writes them only on this click.
+  const missingFields = artifact.type === 'story' ? missingStoryFields(artifact.metadata as Parameters<typeof missingStoryFields>[0]) : [];
+  const handleFillFields = useEvent(() => {
+    setFillingFields(true);
+    vscode.postMessage({ type: 'fillStoryFields', id: artifact.id });
+  });
+  useEffect(() => {
+    setFillingFields(false);
+    const onMessage = (event: MessageEvent) => {
+      const msg = event.data as { type?: string; id?: string } | undefined;
+      if (msg?.type === 'fillStoryFieldsDone' && msg.id === artifact.id) setFillingFields(false);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [artifact.id]);
   const handleElicitClick = useEvent(() => onElicit?.(artifact));
 
   // Helper: post a per-artifact message that includes the full snapshot.
@@ -723,6 +742,17 @@ export function DetailPanel({ artifact, onClose, onUpdate, onDelete, onRefineWit
             >
               <span className="ai-icon"><Icon name="sparkle" size={14} /></span> Refine with AI
             </button>
+            {missingFields.length > 0 && (
+              <button
+                className="btn btn-ai"
+                onClick={handleFillFields}
+                disabled={fillingFields}
+                aria-busy={fillingFields}
+                title={`Ask the board's agent to write the ${missingFields.map((f) => (f === 'userStory' ? 'user story' : 'acceptance criteria')).join(' and ')} (they are empty or placeholders)`}
+              >
+                <span className="ai-icon"><Icon name="sparkle" size={14} /></span> {fillingFields ? 'Filling…' : 'Fill with AI'}
+              </button>
+            )}
             <button
               className="btn btn-elicit"
               onClick={handleElicitClick}
