@@ -1,7 +1,7 @@
 {
   "name": "agileagentcanvas",
   "displayName": "Agile Agent Canvas",
-  "description": "Plan your product on a visual canvas, let the coding agent you already use (Claude Code, Codex, Copilot and more) draft the vision, PRD, architecture and stories, then build them from a Kanban board, with checks that trace every requirement to its tests and code. No API keys.",
+  "description": "Start from your repo or an idea: the coding agent you already use (Claude Code, Codex, Copilot and more) drafts ready stories from your code, or the vision, PRD and architecture on a visual canvas, then builds them from a Kanban board, with checks that trace every requirement to its tests and code. No API keys.",
   "version": "0.6.2",
   "publisher": "msayedshokry",
   "license": "MIT",
@@ -47,7 +47,9 @@
     "copilot",
     "traceability",
     "test-coverage",
-    "jira"
+    "jira",
+    "backlog",
+    "todo"
   ],
   "icon": "resources/icons/agileagentcanvas-icon.png",
   "galleryBanner": {

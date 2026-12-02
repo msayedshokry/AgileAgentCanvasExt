@@ -1,14 +1,15 @@
 # Agile Agent Canvas
 
-**Plan your product on a visual canvas, let AI write the documents, and let your coding agent build the stories, all inside VS Code.**
+**Start from the code you have or from an idea: get a board of ready stories, plan on a visual canvas, and let your coding agent build them, all inside VS Code.**
 
 ![The Agile Agent Canvas showing a sample project across four lanes: Discovery, Planning, Solutioning and Implementation](images/canvas-overview.png)
 
 ## What it does
 
-1. **Plan visually.** Your vision, requirements, architecture, epics and stories appear as linked cards on one canvas, arranged left to right from idea to implementation.
-2. **Draft with AI.** Ask `@agileagentcanvas` in VS Code chat, or launch a guided workflow from the canvas. The agent CLI you already use fills in the documents, and the cards update as it goes. No API keys needed.
-3. **Build with agents.** Send ready stories to the Agentic Kanban board. The coding agent you already use (Claude Code, Codex, Gemini CLI, Copilot CLI and more) builds each one on its own git branch, runs your tests, and waits for your approval.
+1. **Start from what you have.** Open a repo and your coding agent reads it (layout, README, recent commits, TODOs) and drafts epics and ready stories in about a minute. You confirm before anything is created. Then press **Ctrl+Alt+N** for the next thing to do. Starting from an idea instead? Describe it and plan from there.
+2. **Plan visually.** Your vision, requirements, architecture, epics and stories appear as linked cards on one canvas, arranged left to right from idea to implementation.
+3. **Draft with AI.** Ask `@agileagentcanvas` in VS Code chat, or launch a guided workflow from the canvas. The agent CLI you already use fills in the documents, and the cards update as it goes. No API keys needed.
+4. **Build with agents.** Send ready stories to the Agentic Kanban board. The coding agent you already use (Claude Code, Codex, Gemini CLI, Copilot CLI and more) builds each one on its own git branch, runs your tests, and waits for your approval.
 
 Everything is saved as plain JSON and Markdown in your repository, so your plan is versioned and reviewed like code.
 
@@ -43,10 +44,12 @@ Not sure which command to use? Ask `@agileagentcanvas /help` and describe what y
 **Already have code?** Skip the planning:
 
 1. Open your repo. The extension offers to **turn this repo into a board** (or click **Start from this repo** on the empty canvas). Your coding agent reads the layout, README, recent commits and TODOs and drafts epics and ready stories. You confirm before anything is created.
-2. Press **Ctrl+Alt+N** (**Do Next Thing**). It opens whatever waits on you, else starts the top Next Up item.
+2. Press **Ctrl+Alt+N** (**Do Next Thing**). It opens whatever waits on you, drafts the board if the repo has none yet, or starts the top Next Up item.
 3. Approve what comes back. A notification tells you when a card needs you, and reopening VS Code says what finished while you were away.
 
 For one-off work, press **Ctrl+Alt+Q** (**Quick Task**) and type what you want, or right-click code or a `TODO` and choose **Make Card**. Each becomes a card your agent can pick up.
+
+![The empty canvas in a folder with code: Start from this repo is the main button, above Browse / New Folder and Create Sample Project](images/start-from-repo.png)
 
 ![The guided tour on first open, pointing at the four lanes](images/product-tour.png)
 
