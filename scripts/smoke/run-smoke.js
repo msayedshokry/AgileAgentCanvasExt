@@ -532,13 +532,13 @@ async function run() {
         };
         try { walk(JSON.parse(fs.readFileSync(p, 'utf8'))); } catch { /* not JSON we read */ }
       }
-      return ids.size;
+      return [...ids];
     };
     await step('Sync GitHub Issues imports each open issue once', async () => {
       answers.warning.push('Apply');
       await vscode.commands.executeCommand('agileagentcanvas.syncGitHubIssues');
       await sleep(1500);
-      const counts = [issueCopies(101), issueCopies(102)];
+      const counts = [issueCopies(101).length, issueCopies(102).length];
       if (counts.join() !== '1,1') throw new Error(`stories per issue: #101 ${counts[0]}, #102 ${counts[1]}; messages: ${out.warnings.slice(-3).join(' | ')}`);
       return 'one story each for #101 and #102';
     });
@@ -549,9 +549,30 @@ async function run() {
       await sleep(1500);
       const said = out.warnings.slice(before);
       if (!said.some(m => /already in sync/.test(m))) throw new Error(`said: ${said.join(' | ') || 'nothing'}`);
-      const counts = [issueCopies(101), issueCopies(102)];
+      const counts = [issueCopies(101).length, issueCopies(102).length];
       if (counts.join() !== '1,1') throw new Error(`stories per issue after the second sync: ${counts.join(', ')}`);
       return said.find(m => /already in sync/.test(m)).replace(/^info: /, '');
+    });
+    await step('A story moved to Done closes its issue on the next sync', async () => {
+      const [storyId] = issueCopies(101);
+      const config = vscode.workspace.getConfiguration('agileagentcanvas');
+      // The Done gate wants tests for a story's requirements; an imported issue has none here.
+      await config.update('harness.doneRequiresValidation', false, vscode.ConfigurationTarget.Workspace);
+      try {
+        const sent = await ext.exports.smokeBoardMessage({ type: 'kanban:statusChanged', artifactId: storyId, fromStatus: 'ready-for-dev', toStatus: 'done', artifactType: 'story' });
+        const result = sent.find(m => m && m.type === 'transitionResult');
+        if (!result || !result.ok) throw new Error(`${storyId} not moved to Done: ${JSON.stringify(result)}`);
+        await sleep(1500);
+        answers.warning.push('Apply');
+        await vscode.commands.executeCommand('agileagentcanvas.syncGitHubIssues');
+        await sleep(1500);
+        const calls = fs.readFileSync(process.env.AAC_FAKE_GH_LOG, 'utf8').trim().split('\n');
+        if (!calls.includes('issue close 101')) throw new Error(`gh calls: ${calls.join(', ')}`);
+        if (calls.some(c => /issue close 102/.test(c))) throw new Error('closed #102 too');
+        return `${storyId} Done → gh issue close 101`;
+      } finally {
+        await config.update('harness.doneRequiresValidation', undefined, vscode.ConfigurationTarget.Workspace);
+      }
     });
 
     // Do Next Thing (Ctrl+Alt+N): a card waiting on you first, else the top Next Up item.
