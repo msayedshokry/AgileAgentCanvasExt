@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { schemaValidator } from '../state/schema-validator';
 import { markOwnWrite } from '../state/own-writes';
-import { beginAgentEdits, beginCardEdits, cardProblemMessage, changedSince, checkArtifacts, endCardEdits, isAgentEditing, reportLines, setAgentEditReloader, snapshotArtifacts } from './agent-edits';
+import { beginAgentEdits, beginCardEdits, cardProblemMessage, changedSince, checkArtifacts, endCardEdits, isAgentEditing, repairArtifacts, reportLines, setAgentEditReloader, snapshotArtifacts } from './agent-edits';
 
 const bmad = path.resolve(__dirname, '..', '..', 'resources', '_aac');
 let out = '';
@@ -15,6 +15,8 @@ const write = (rel: string, data: unknown) => {
   fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data));
   return file;
 };
+/** A story whose status no repair can map to a schema value: it stays a problem. */
+const unfixableStory = (note: string) => ({ metadata: { schemaVersion: '1.0.0', artifactType: 'story', timestamps: { created: '2026-11-29T10:00:00Z' } }, content: { id: 'S-1.1', epicId: 'EPIC-1', title: note, status: 'someday' } });
 const validVision = { metadata: { schemaVersion: '1.0.0', artifactType: 'vision', timestamps: { created: '2026-11-29T10:00:00Z' } }, content: { productName: 'TaskFlow', vision: { statement: 'Remote teams ship without waiting on each other.' } } };
 
 beforeAll(() => schemaValidator.init(bmad));
@@ -72,14 +74,14 @@ describe("artifacts the chat's agent writes", () => {
   it("a card's run: one window per card, closed once, with a one-line warning for a bad artifact", async () => {
     const reload = vi.fn(async () => undefined);
     setAgentEditReloader(reload);
-    write('planning/prd.json', { metadata: { schemaVersion: '1.0.0', artifactType: 'prd' }, content: {} });
+    write('epics/epic-1/stories/S-1.1.json', unfixableStory('before'));
     beginCardEdits('S-1.2', out);
     beginCardEdits('S-1.2', out); // a second start for the same card opens nothing new
     await new Promise((r) => setTimeout(r, 20));
-    write('planning/prd.json', { metadata: { schemaVersion: '1.0.0', artifactType: 'prd' }, content: { overview: 'x' } });
+    write('epics/epic-1/stories/S-1.1.json', unfixableStory('after'));
     const result = await endCardEdits('S-1.2');
-    expect(result?.changed.map((f) => path.basename(f))).toEqual(['prd.json']);
-    expect(cardProblemMessage('S-1.2', result!, out)).toMatch(/^S-1\.2: the agent left planning\/prd\.json not matching its schema: /);
+    expect(result?.changed.map((f) => path.basename(f))).toEqual(['S-1.1.json']);
+    expect(cardProblemMessage('S-1.2', result!, out)).toMatch(/^S-1\.2: the agent left epics\/epic-1\/stories\/S-1\.1\.json not matching its schema: /);
     expect(await endCardEdits('S-1.2')).toBeUndefined();
     expect(reload).toHaveBeenCalledTimes(1);
     expect(cardProblemMessage('S-1.2', { changed: [], problems: [] }, out)).toBeUndefined();
@@ -101,10 +103,35 @@ describe("artifacts the chat's agent writes", () => {
     beginCardEdits('S-9', out, { checkOnly: true });
     expect(isAgentEditing(Date.now() + 3_000)).toBe(false);
     await new Promise((r) => setTimeout(r, 20));
-    write('planning/prd.json', { metadata: { schemaVersion: '1.0.0', artifactType: 'prd' }, content: {} });
+    write('epics/epic-1/stories/S-1.1.json', unfixableStory('worktree'));
     const result = await endCardEdits('S-9');
-    expect(result?.problems.map((p) => path.basename(p.file))).toEqual(['prd.json']);
+    expect(result?.problems.map((p) => path.basename(p.file))).toEqual(['S-1.1.json']);
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('repairs a changed artifact to its schema before the canvas reloads it, and says so', async () => {
+    let onDiskAtReload: unknown;
+    setAgentEditReloader(async () => { onDiskAtReload = JSON.parse(fs.readFileSync(path.join(out, 'planning', 'prd.json'), 'utf-8')); });
+    const end = beginAgentEdits(out);
+    await new Promise((r) => setTimeout(r, 20));
+    // An agent wrote the PRD without timestamps and with an off-schema priority.
+    write('planning/prd.json', {
+      metadata: { schemaVersion: '1.0.0', artifactType: 'prd' },
+      content: { requirements: { functional: [{ id: 'FR-1', title: 'Login', description: 'Users log in', priority: 'high' }] } },
+    });
+    const text = await end();
+    const saved = JSON.parse(fs.readFileSync(path.join(out, 'planning', 'prd.json'), 'utf-8'));
+    expect(schemaValidator.validate('prd', saved).errors).toEqual([]);
+    expect(saved.content.requirements.functional[0]).toMatchObject({ id: 'FR-1', title: 'Login', priority: 'must-have' });
+    expect(onDiskAtReload).toEqual(saved);
+    expect(text).toContain('no problems');
+    expect(text).toContain('Repaired to match its schema: `planning/prd.json`');
+  });
+
+  it('leaves a file that names no artifact type as the agent wrote it', () => {
+    const notes = write('notes.json', { hello: 'world' });
+    expect(repairArtifacts([notes])).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(notes, 'utf-8'))).toEqual({ hello: 'world' });
   });
 
   it('neither reloads nor reports when the turn changed nothing', async () => {

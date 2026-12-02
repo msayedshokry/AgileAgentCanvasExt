@@ -37,7 +37,6 @@ import { buildConversionPrompt, convertWithBoardAgent } from '../../chat/convert
 import { readRunHistory } from '../../workflow/harness/run-history';
 import { askBoardModel } from '../../workflow/harness/board-ask';
 import { GOAL_SPLIT_TIMEOUT_MS, goalSplitPrompt, parseProposedStories } from '../../workflow/goal-split';
-import { harnessEngine, type HarnessPolicy, type EvaluationContext } from '../../harness/policy-engine';
 import { schemaValidator } from '../../state/schema-validator';
 
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
@@ -175,17 +174,4 @@ describe.skipIf(!LIVE)(`the board's agent answers once (live ${harness})`, () =>
     expect(stories.length).toBeLessThanOrEqual(5);
     expect(readRunHistory(h.folder)[0]).toMatchObject({ workflowId: 'goal-split', harness, verdict: 'COMPLETED' });
   }, 900_000);
-
-  it("required fields: fills a story's missing user story and acceptance criteria", async () => {
-    const policy = (harnessEngine as unknown as { policies: HarnessPolicy[] }).policies.find((p) => p.id === 'required-fields')!;
-    const result = await policy.autoFix!({ artifactId: 'S-2.1', artifactType: 'story', artifact: { id: 'S-2.1', title: 'Overdue tasks are highlighted on the board' }, phase: 'pre-flight' } as unknown as EvaluationContext);
-    console.info('[live story fields]', JSON.stringify(result, null, 2));
-    expect(result).toMatchObject({ ok: true });
-    const data = (result as { data: { userStory: { iWant: string }; acceptanceCriteria: unknown[] } }).data;
-    // The agent's words, not the placeholders used when nothing can answer.
-    expect(data.userStory.iWant).not.toBe('to use this feature');
-    expect(data.acceptanceCriteria.length).toBeGreaterThan(0);
-    const history = readRunHistory(h.folder);
-    expect(history.find((e) => e.workflowId === 'story-fields'), JSON.stringify(history.map(({ workflowId, harness: hh, verdict, summary }) => ({ workflowId, hh, verdict, summary })))).toMatchObject({ harness, verdict: 'COMPLETED' });
-  }, 300_000);
 });

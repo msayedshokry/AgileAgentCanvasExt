@@ -53,7 +53,7 @@ describe('string to object coercion', () => {
     // Story uxReferences: { type, reference, description }; a bare file name is the reference.
     const schema = refsSchema({ type: { type: 'string' }, reference: { type: 'string' }, description: { type: 'string' } });
     const result = repairDataWithSchema({ refs: ['wireframe-board.fig'] }, schema);
-    expect(result.data.refs[0]).toEqual({ type: '', reference: 'wireframe-board.fig', description: '' });
+    expect(result.data.refs[0]).toEqual({ reference: 'wireframe-board.fig' });
   });
 
   it('prefers a required content field', () => {
@@ -63,7 +63,8 @@ describe('string to object coercion', () => {
 
   it('never uses an enum field for free text', () => {
     const schema = refsSchema({ status: { type: 'string', enum: ['open', 'closed'] }, text: { type: 'string' } });
-    expect(repairDataWithSchema({ refs: ['Check the logs'] }, schema).data.refs[0]).toEqual({ status: '', text: 'Check the logs' });
+    // No empty string in the enum field: '' is not one of its values.
+    expect(repairDataWithSchema({ refs: ['Check the logs'] }, schema).data.refs[0]).toEqual({ text: 'Check the logs' });
   });
 
   it('still uses a classifier field when it is the only string field', () => {

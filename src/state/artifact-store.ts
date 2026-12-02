@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { BMAD_RESOURCE_DIR } from './constants';
 import { openChat } from '../commands/chat-bridge';
 import { createLogger } from '../utils/logger';
+import { errMsg } from '../utils/error';
 import { SprintStatusSync } from './sprint-status-sync';
 import { ArtifactFileWriter } from './artifact-file-writer';
 import { ArtifactMigrator } from './artifact-migrator';
@@ -202,6 +203,19 @@ export {
 };
 
 const storeLogger = createLogger('artifact-store');
+
+/** Metadata for the standalone requirements file, as its schema (bmm/requirements) requires. */
+function requirementsFileMetadata(description: string): Record<string, unknown> {
+    const now = new Date().toISOString();
+    return {
+        schemaVersion: '1.0.0',
+        artifactType: 'requirements',
+        schema: 'requirements',
+        timestamps: { created: now, lastModified: now },
+        generatedAt: now,
+        description,
+    };
+}
 
 /** Files read in parallel (bounded), in input order; a failed read is its Error. */
 const READ_CONCURRENCY = 32;
@@ -1195,6 +1209,10 @@ export class ArtifactStore {
                         if (!isBoardStateFile(fileUri.fsPath)) unreadableFiles.push(fileUri);
                         throw parseErr;
                     }
+                    // Older files mark done work with booleans (`completed`,
+                    // `verified`); turn them into statuses before the loaders
+                    // fill in a default status and the done state is lost.
+                    data = normalizeLegacyArtifact(data);
                     // Compute a relative path from the source folder so logs
                     // can distinguish files with the same basename across dirs
                     // (e.g. "epics/epic-3/test-cases.json" vs "epics/epic-5/test-cases.json").
@@ -1522,11 +1540,7 @@ export class ArtifactStore {
                         }
                         const reqFileUri = vscode.Uri.joinPath(reqDir, 'requirements.json');
                         const reqContent = {
-                            metadata: {
-                                schema: 'requirements',
-                                generatedAt: new Date().toISOString(),
-                                description: 'Auto-migrated requirements from PRD/requirementsInventory'
-                            },
+                            metadata: requirementsFileMetadata('Auto-migrated requirements from PRD/requirementsInventory'),
                             content: {
                                 functional: requirements.functional,
                                 nonFunctional: requirements.nonFunctional,
@@ -1594,6 +1608,9 @@ export class ArtifactStore {
                         `[ArtifactStore] Data was loaded but may be incomplete. ` +
                         `Fix the source files to match the BMAD schemas.`
                     );
+                    // The next save repairs these files to their schemas; keep the
+                    // originals first (once per folder per session).
+                    await this.backupBeforeRepair(folderUri);
 
                     // Show a native VS Code warning so the user is prompted even
                     // if the canvas webview isn't visible yet.
@@ -1607,7 +1624,7 @@ export class ArtifactStore {
                         const fileList = more > 0 ? `${listed} and ${more} more` : listed;
                         vscode.window.showWarningMessage(
                             `${loadValidationIssues.length} file(s) have schema issues: ${fileList}. ` +
-                            `Open the AgileAgentCanvas canvas and click "Fix Schemas" to auto-repair.`,
+                            `Saving from the canvas repairs them (a copy is kept in .bmad-backup), or click "Fix Schemas" on the canvas to repair them now.`,
                             'Open Canvas'
                         ).then(choice => {
                             if (choice === 'Open Canvas') {
@@ -1630,6 +1647,28 @@ export class ArtifactStore {
 
         } catch (error) {
             storeLogger.debug(`[ArtifactStore] ERROR loading BMAD artifacts: ${error}`);
+        }
+    }
+
+    /** Folders already backed up this session because they held files off their schema. */
+    private readonly _backedUpBeforeRepair = new Set<string>();
+
+    /**
+     * Copy the project's files to `.bmad-backup/<time>` before saves repair the
+     * files that do not match their schemas (older projects, hand edits).
+     */
+    private async backupBeforeRepair(folderUri: vscode.Uri): Promise<void> {
+        const key = folderUri.fsPath.toLowerCase();
+        if (this._backedUpBeforeRepair.has(key)) return;
+        this._backedUpBeforeRepair.add(key);
+        try {
+            const backup = await backupArtifactFiles(folderUri);
+            if (backup) {
+                await pruneOldBackups(folderUri, 5);
+                storeLogger.info(`[ArtifactStore] Backed up the project to ${backup.fsPath} before saves repair files that do not match their schemas`);
+            }
+        } catch (err: unknown) {
+            storeLogger.warn(`[ArtifactStore] Could not back up the project before repair: ${errMsg(err)}`);
         }
     }
 
@@ -2095,11 +2134,7 @@ export class ArtifactStore {
                 try { await vscode.workspace.fs.createDirectory(reqDir); } catch { /* exists */ }
                 const reqFileUri = vscode.Uri.joinPath(reqDir, 'requirements.json');
                 const reqContent = {
-                    metadata: {
-                        schema: 'requirements',
-                        generatedAt: new Date().toISOString(),
-                        description: 'Standalone requirements file auto-generated by syncToFiles'
-                    },
+                    metadata: requirementsFileMetadata('Standalone requirements file auto-generated by syncToFiles'),
                     content: {
                         functional: reqs.functional || [],
                         nonFunctional: reqs.nonFunctional || [],

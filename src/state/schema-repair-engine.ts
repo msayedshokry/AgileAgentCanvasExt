@@ -132,11 +132,9 @@ export function repairDataWithSchema(
                         .filter(([, s]) => resolveType(s as SchemaNode) === 'string');
                     if (stringProps.length > 0) {
                         const target = pickTextProperty(stringProps, node.required);
-                        const obj: Record<string, any> = {};
-                        // Fill the other string properties with empty strings
-                        for (const [name] of stringProps) {
-                            obj[name] = name === target ? value : '';
-                        }
+                        // Only the chosen property: required ones are scaffolded
+                        // below, and an empty string in an enum field is invalid.
+                        const obj: Record<string, any> = { [target]: value };
                         log(path, `coerced string "${value.substring(0, 40)}${value.length > 40 ? '…' : ''}" into object property "${target}"`);
                         value = obj;
                     } else {

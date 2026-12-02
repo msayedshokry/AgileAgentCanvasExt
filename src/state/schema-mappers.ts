@@ -438,7 +438,8 @@ export function mapSchemaStoryToInternal(storyData: any): Story | null {
 
             when: 'the user uses it',
 
-            then: 'it works as expected'
+            then: 'it works as expected',
+            and: [],
 
         }],
 

@@ -1,5 +1,5 @@
-// The required-fields auto-fix asks the board's agent (Claude Code on a
-// subscription, Codex, …) or the selected model for a story's missing fields.
+// The required-fields auto-fix runs inside every save: it fills a story's
+// missing fields with placeholders and never calls AI.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../workflow/harness/board-ask', () => ({ askBoardModel: vi.fn() }));
@@ -14,30 +14,27 @@ const ctx = (artifact: Record<string, unknown>): EvaluationContext =>
 
 beforeEach(() => vi.clearAllMocks());
 
-describe('filling a story\'s missing fields', () => {
-  it("uses the board agent's answer, under the story-fields workflow", async () => {
-    vi.mocked(askBoardModel).mockResolvedValue({ ok: true, via: 'Claude Code', text: JSON.stringify({
-      userStory: { asA: 'team member', iWant: 'a due date on tasks', soThat: 'I can plan my week' },
-      acceptanceCriteria: [{ criterion: 'A task can be saved with a due date' }],
-    }) });
+describe("filling a story's missing fields", () => {
+  it('fills them with placeholders without asking any agent or model', async () => {
     const result = await policy.autoFix!(ctx({ id: 'S-9', title: 'Due dates' }));
-    expect(result).toMatchObject({ ok: true, data: {
+    expect(result).toEqual({ ok: true, data: {
+      id: 'S-9',
       title: 'Due dates',
-      userStory: { asA: 'team member', iWant: 'a due date on tasks', soThat: 'I can plan my week' },
-      acceptanceCriteria: [{ criterion: 'A task can be saved with a due date' }],
+      userStory: { asA: 'user', iWant: 'to use this feature', soThat: 'I can complete my work' },
+      acceptanceCriteria: [
+        { criterion: 'Due dates: basic functionality works as expected' },
+        { criterion: 'Due dates: edge cases are handled gracefully' },
+      ],
     } });
-    const [prompt, opts] = vi.mocked(askBoardModel).mock.calls[0];
-    expect(prompt).toContain('Story ID: S-9');
-    expect(opts).toEqual({ workflowId: 'story-fields' });
+    expect(askBoardModel).not.toHaveBeenCalled();
   });
 
-  it('falls back to placeholders when no agent or model can answer', async () => {
-    vi.mocked(askBoardModel).mockResolvedValue({ ok: false, error: 'No agent or AI model is available.' });
-    const result = await policy.autoFix!(ctx({ id: 'S-9', title: 'Due dates' }));
-    expect(result).toMatchObject({ ok: true, data: { userStory: { iWant: 'to use this feature' } } });
+  it('keeps the fields the story already has', async () => {
+    const result = await policy.autoFix!(ctx({ id: 'S-9', title: 'T', userStory: { asA: 'admin', iWant: 'to export', soThat: 'I can audit' } }));
+    expect(result).toMatchObject({ ok: true, data: { userStory: { asA: 'admin', iWant: 'to export', soThat: 'I can audit' } } });
   });
 
-  it('asks nothing when no field is missing', async () => {
+  it('changes nothing when no field is missing', async () => {
     const result = await policy.autoFix!(ctx({ id: 'S-9', title: 'T', userStory: { iWant: 'x' }, acceptanceCriteria: [{ criterion: 'c' }] }));
     expect(result).toEqual({ ok: false });
     expect(askBoardModel).not.toHaveBeenCalled();

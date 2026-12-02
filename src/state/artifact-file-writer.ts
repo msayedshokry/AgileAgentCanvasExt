@@ -746,7 +746,9 @@ export class ArtifactFileWriter {
 
   async saveProductBriefToFile(state: BmadArtifacts, baseUri: vscode.Uri): Promise<void> {
 
-      const targetUri = await resolveArtifactTargetUri({
+      // Save back to the file it was loaded from, so an older layout is not left
+      // holding a second, stale copy.
+      const targetUri = this.sourceFiles.get('productBrief') ?? await resolveArtifactTargetUri({
 
           baseUri,
 
@@ -827,7 +829,9 @@ export class ArtifactFileWriter {
 
   async savePRDToFile(state: BmadArtifacts, baseUri: vscode.Uri): Promise<void> {
 
-      const targetUri = await resolveArtifactTargetUri({
+      // Save back to the file it was loaded from, so an older layout is not left
+      // holding a second, stale copy.
+      const targetUri = this.sourceFiles.get('prd') ?? await resolveArtifactTargetUri({
 
           baseUri,
 
@@ -908,7 +912,9 @@ export class ArtifactFileWriter {
 
   async saveArchitectureToFile(state: BmadArtifacts, baseUri: vscode.Uri): Promise<void> {
 
-      const targetUri = await resolveArtifactTargetUri({
+      // Save back to the file it was loaded from, so an older layout is not left
+      // holding a second, stale copy.
+      const targetUri = this.sourceFiles.get('architecture') ?? await resolveArtifactTargetUri({
 
           baseUri,
 

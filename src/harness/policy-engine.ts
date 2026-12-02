@@ -34,8 +34,7 @@ import type { BmadArtifacts } from '../types';
 const logger = createLogger('harness-policy-engine');
 
 import { errMsg } from '../utils/error';
-import { askBoardModel } from '../workflow/harness/board-ask';
-import { STORY_FIELDS_WORKFLOW } from '../workflow/harness/one-off-runs';
+import { PLACEHOLDER_USER_STORY, placeholderCriteria } from '../types/story-fields';
 
 export interface HarnessPolicy {
   id: string;
@@ -263,79 +262,14 @@ export class HarnessEngine extends EventEmitter {
             if (!fixed.acceptanceCriteria?.length) missingFields.push('acceptanceCriteria');
             if (missingFields.length === 0) return { ok: false };
 
-            // Ask the board's agent (Claude Code on a subscription, Codex, ...)
-            // or the selected model for context-aware content.
-            try {
-              const fieldDescriptions = missingFields.map(f => {
-                if (f === 'title') return '  "title": "Short descriptive title for the story"';
-                if (f === 'userStory.iWant') return '  "userStory": { "asA": "type of user", "iWant": "what they want", "soThat": "why they want it" }';
-                if (f === 'acceptanceCriteria') return '  "acceptanceCriteria": [{ "criterion": "description" }, { "criterion": "description" }]';
-                return '';
-              }).join(',\n');
-
-              const prompt = [
-                'You are generating missing fields for a user story in a BMAD agile project.',
-                '',
-                `Story ID: ${ctx.artifactId}`,
-                ctx.artifact?.title ? `Current title: "${ctx.artifact.title}"` : 'No title yet.',
-                '',
-                'Generate ONLY the following missing fields as a JSON object:',
-                missingFields.map(f => `- ${f}`).join('\n'),
-                '',
-                'Return a JSON object with ONLY the generated fields. No explanation, no markdown, no code fences:',
-                '{',
-                fieldDescriptions.replace(/,?\n/g, '\n'),
-                '}',
-              ].join('\n');
-
-              const answer = await askBoardModel(prompt, { workflowId: STORY_FIELDS_WORKFLOW });
-              if (!answer.ok) throw new Error(answer.error);
-              const fullText = answer.text;
-
-              const jsonMatch = fullText.match(/\{[\s\S]*\}/);
-              if (jsonMatch) {
-                const generated = JSON.parse(jsonMatch[0]);
-                if (generated.title && !fixed.title) fixed.title = String(generated.title);
-                if (generated.userStory && !fixed.userStory?.iWant) {
-                  fixed.userStory = {
-                    asA: generated.userStory.asA || 'user',
-                    iWant: generated.userStory.iWant || 'to use this feature',
-                    soThat: generated.userStory.soThat || 'I can complete my work',
-                  };
-                }
-                if (generated.acceptanceCriteria?.length && !fixed.acceptanceCriteria?.length) {
-                  fixed.acceptanceCriteria = generated.acceptanceCriteria.map((ac: any) =>
-                    typeof ac === 'string' ? { criterion: ac } : ac
-                  );
-                }
-
-                // Verify whether all fields are now populated
-                const stillMissing = [];
-                if (!fixed.title) stillMissing.push('title');
-                if (!fixed.userStory?.iWant) stillMissing.push('userStory.iWant');
-                if (!fixed.acceptanceCriteria?.length) stillMissing.push('acceptanceCriteria');
-
-                if (stillMissing.length === 0) {
-                  return { ok: true, data: fixed };
-                }
-                logger.info(
-                  `[Harness] LLM auto-fix for required-fields resolved ${missingFields.length - stillMissing.length}/${missingFields.length} fields, still missing: ${stillMissing.join(', ')}`
-                );
-              }
-            } catch (llmErr) {
-              logger.info(`[Harness] LLM auto-fix unavailable for required-fields: ${errMsg(llmErr)}`);
-            }
-
-            // Fallback: generate sensible defaults for any remaining missing fields
+            // Placeholders only. This runs inside every save, and an edit never
+            // calls AI unless the user asks for it (a save used to wait up to a
+            // minute on the board's agent here). The card's "Fill with AI"
+            // button replaces these placeholders when the user asks.
             if (!fixed.title) fixed.title = `Story ${ctx.artifactId}`;
-            if (!fixed.userStory) fixed.userStory = { asA: 'user', iWant: 'to use this feature', soThat: 'I can complete my work' };
-            if (!fixed.userStory?.iWant) fixed.userStory.iWant = 'to use this feature';
-            if (!fixed.acceptanceCriteria?.length) {
-              fixed.acceptanceCriteria = [
-                { criterion: `${fixed.title}: basic functionality works as expected` },
-                { criterion: `${fixed.title}: edge cases are handled gracefully` },
-              ];
-            }
+            if (!fixed.userStory) fixed.userStory = { ...PLACEHOLDER_USER_STORY };
+            if (!fixed.userStory?.iWant) fixed.userStory.iWant = PLACEHOLDER_USER_STORY.iWant;
+            if (!fixed.acceptanceCriteria?.length) fixed.acceptanceCriteria = placeholderCriteria(fixed.title);
 
             return { ok: true, data: fixed };
           } catch {

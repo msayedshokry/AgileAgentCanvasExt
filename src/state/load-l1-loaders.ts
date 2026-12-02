@@ -413,8 +413,12 @@ const loadVision: ArtifactLoadFn = (ctx) => {
     const { data, fileUri, artifacts, sourceFiles, projectName } = ctx;
     sourceFiles.set('vision', fileUri);
     const visionData = data.content || data;
+    // Older files hold the vision as one sentence; it is the statement.
     const visionSubObj = visionData.vision && typeof visionData.vision === 'object'
-        ? visionData.vision : null;
+        ? visionData.vision
+        : typeof visionData.vision === 'string' && visionData.vision.trim()
+            ? { statement: visionData.vision }
+            : null;
 
     // Product name: standard schema or flat schema (data.product.name)
     const visionProductName =

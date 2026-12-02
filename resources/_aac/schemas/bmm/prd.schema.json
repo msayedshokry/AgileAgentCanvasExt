@@ -417,7 +417,13 @@
                       "should-have",
                       "could-have",
                       "won't-have"
-                    ]
+                    ],
+                    "x-aliases": {
+                      "critical": "must-have",
+                      "high": "must-have",
+                      "medium": "should-have",
+                      "low": "could-have"
+                    }
                   },
                   "rationale": {
                     "type": "string"
@@ -488,7 +494,13 @@
                       "should-have",
                       "could-have",
                       "won't-have"
-                    ]
+                    ],
+                    "x-aliases": {
+                      "critical": "must-have",
+                      "high": "must-have",
+                      "medium": "should-have",
+                      "low": "could-have"
+                    }
                   },
                   "measurementMethod": {
                     "type": "string"
@@ -569,7 +581,13 @@
                       "should-have",
                       "could-have",
                       "won't-have"
-                    ]
+                    ],
+                    "x-aliases": {
+                      "critical": "must-have",
+                      "high": "must-have",
+                      "medium": "should-have",
+                      "low": "could-have"
+                    }
                   }
                 }
               }

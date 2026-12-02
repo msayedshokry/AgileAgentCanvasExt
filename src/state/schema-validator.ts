@@ -74,6 +74,8 @@ const logger = createLogger('schema-validator');
 const ARTIFACT_TYPE_TO_SCHEMA: Record<string, string> = {
     // ── common ──
     'requirement':           'common/requirement.schema.json',
+    // The store's standalone requirements file: { functional, nonFunctional, additional }.
+    'requirements':          'bmm/requirements.schema.json',
 
     // ── bmm ──
     'product-brief':         'bmm/product-brief.schema.json',
@@ -131,8 +133,6 @@ const ARTIFACT_TYPE_TO_SCHEMA: Record<string, string> = {
     'design-thinking':       'cis/design-thinking.schema.json',
 
     // ── intentionally unmapped internal types ──
-    // 'requirements' (bulk) — the store's { functional, nonFunctional, additional }
-    //   envelope has no corresponding BMAD schema; individual items use 'requirement'.
     // 'aiCursor' — UI-only cursor tracking, not a methodology artifact.
 };
 

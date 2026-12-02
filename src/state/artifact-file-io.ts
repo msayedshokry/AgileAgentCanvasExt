@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { createLogger } from '../utils/logger';
 import { markOwnWrite } from './own-writes';
+import { conformToSchema, declaredType } from './schema-conform';
 
 const ioLogger = createLogger('artifact-file-io');
 
@@ -82,6 +83,11 @@ export async function writeJsonFile(targetUri: vscode.Uri, payload: Record<strin
     if (isRecord(existingData) && sameIgnoringSaveTime(existingData, finalPayload)) return;
 
     finalPayload = withCreatedTimestamp(finalPayload);
+    // Save what the schema accepts: off-schema values from older files, agents
+    // or the canvas are repaired here, on every write path.
+    const fileName = targetUri.path.split('/').pop() ?? '';
+    finalPayload = conformToSchema(finalPayload, declaredType(finalPayload), fileName).doc;
+    if (isRecord(existingData) && sameIgnoringSaveTime(existingData, finalPayload)) return;
     await vscode.workspace.fs.writeFile(targetUri, Buffer.from(JSON.stringify(finalPayload, null, 2), 'utf-8'));
     if (targetUri.scheme === 'file') markOwnWrite(targetUri.fsPath);
 }
@@ -109,7 +115,17 @@ function keepForeign(disk: Record<string, unknown>, payload: Record<string, unkn
     return merged;
 }
 
+/** A file from before the `{ metadata, content }` envelope: its fields sit at the top level. */
+function isBareLegacyFile(existing: Record<string, unknown>, payload: Record<string, unknown>): boolean {
+    return !('metadata' in existing) && !('content' in existing) && isRecord(payload.content);
+}
+
 function mergeOverDisk(existing: Record<string, unknown>, payload: Record<string, unknown>): Record<string, unknown> {
+    // The loader read a bare file's top-level fields as its content; they move
+    // there (the payload's values win), instead of staying beside the envelope.
+    if (isBareLegacyFile(existing, payload)) {
+        return { ...payload, content: keepForeign(existing, payload.content as Record<string, unknown>) };
+    }
     const merged = keepForeign(existing, payload);
     if (isRecord(payload.metadata) && isRecord(existing.metadata)) {
         const meta = keepForeign(existing.metadata, payload.metadata);
@@ -123,7 +139,10 @@ function mergeOverDisk(existing: Record<string, unknown>, payload: Record<string
         merged.metadata = meta;
     }
     if (isRecord(payload.content) && isRecord(existing.content)) {
-        merged.content = keepForeign(existing.content, payload.content);
+        const content = keepForeign(existing.content, payload.content);
+        // Older versions saved the loader's routing field; it is not the user's.
+        for (const key of LOAD_ONLY_CONTENT_KEYS) delete content[key];
+        merged.content = content;
     }
     return merged;
 }
@@ -182,8 +201,12 @@ export async function writeTextIfChanged(uri: vscode.Uri, text: string): Promise
  * Schemas scaffolds missing required strings as '').
  */
 export function storyContentForEpic<T extends object>(story: T, epicId: string): T & { epicId: string } {
-    return { ...story, epicId };
+    const { _sourceEpicId: _routing, ...content } = story as T & { _sourceEpicId?: unknown };
+    return { ...(content as T), epicId };
 }
+
+/** Fields the loader adds to route a story to its epic; never part of a saved file. */
+const LOAD_ONLY_CONTENT_KEYS = ['_sourceEpicId'] as const;
 
 /**
  * The metadata schema requires `timestamps.created`. Callers only set
@@ -223,11 +246,16 @@ export function normalizeLegacyArtifact(artifact: Record<string, unknown>): Reco
         return artifact;
     }
 
-    const result = deepClone(artifact) as Record<string, unknown>;
+    // Each step below builds new objects for what it changes, so the caller's
+    // document is never modified and no deep copy is needed.
+    const result: Record<string, unknown> = { ...artifact };
 
     // Normalize BMAD envelope
     if (result.content && typeof result.content === 'object') {
         (result as Record<string, unknown>).content = normalizeContent((result as Record<string, unknown>).content as Record<string, unknown>);
+    } else if (!('metadata' in result)) {
+        // A file from before the envelope keeps its fields at the top level.
+        return normalizeContent(result);
     }
 
     return result;
@@ -266,10 +294,12 @@ function normalizeContent(content: Record<string, unknown>): Record<string, unkn
 }
 
 function normalizeAc(ac: LegacyAc): LegacyAc {
+    if (!isRecord(ac)) return ac; // a plain-text entry or an id reference
     // If only boolean exists (orphaned), infer status
     if ('verified' in ac && !('status' in ac)) {
         const verified = ac.verified as boolean | undefined;
-        return { ...ac, status: verified ? 'verified' : 'draft', verified: undefined };
+        const { verified: _v, ...rest } = ac;
+        return { ...rest, status: verified ? 'verified' : 'draft' };
     }
 
     // Both fields present — drop verified, preserve status
@@ -282,10 +312,12 @@ function normalizeAc(ac: LegacyAc): LegacyAc {
 }
 
 function normalizeTask(task: LegacyTask): LegacyTask {
+    if (!isRecord(task)) return task; // a plain-text entry or an id reference
     // If only completed exists (orphaned), infer status
     if ('completed' in task && !('status' in task)) {
         const completed = task.completed as boolean | undefined;
-        return { ...task, status: completed ? 'implemented' : 'pending', completed: undefined };
+        const { completed: _c, ...rest } = task;
+        return { ...rest, status: completed ? 'implemented' : 'pending' };
     }
 
     // Both fields present — drop completed, preserve status
@@ -308,12 +340,13 @@ function normalizeTask(task: LegacyTask): LegacyTask {
 }
 
 function normalizeSubtask(subtask: LegacyTask): LegacyTask {
+    if (!isRecord(subtask)) return subtask; // a plain-text entry or an id reference
     // Subtasks have no status field in the schema, so we add one
     // based on the completed boolean for consistency
     if ('completed' in subtask) {
         const { completed, ...rest } = subtask;
         const done = typeof completed === 'boolean' && completed;
-        return { ...rest, status: done ? 'done' : 'pending', completed: undefined };
+        return { ...rest, status: done ? 'done' : 'pending' };
     }
 
     return subtask;
@@ -324,24 +357,23 @@ function normalizeSubtask(subtask: LegacyTask): LegacyTask {
  * or content.stories[]). These have a dual-field completed+status pattern.
  */
 function normalizeInlineStory(story: LegacyStory): LegacyStory {
+    if (!isRecord(story)) return story; // a plain-text entry or an id reference
+    // Its own criteria and tasks carry the same legacy booleans.
+    const inner = normalizeContent(story) as LegacyStory;
     // Both fields present — drop completed, preserve status
-    if ('completed' in story && 'status' in story) {
-        const { completed: _c, ...rest } = story;
+    if ('completed' in inner && 'status' in inner) {
+        const { completed: _c, ...rest } = inner;
         return rest as LegacyStory;
     }
 
     // Orphaned completed (no status) — infer status then drop completed
-    if ('completed' in story) {
-        const { completed, ...rest } = story;
+    if ('completed' in inner) {
+        const { completed, ...rest } = inner;
         const done = typeof completed === 'boolean' && completed;
-        return { ...rest, status: done ? 'done' : 'draft', completed: undefined };
+        return { ...rest, status: done ? 'done' : 'draft' };
     }
 
-    return story;
-}
-
-function deepClone<T>(obj: T): T {
-    return JSON.parse(JSON.stringify(obj));
+    return inner;
 }
 
 export async function writeMarkdownCompanion(jsonUri: vscode.Uri, mdFilename: string, markdownContent: string): Promise<vscode.Uri> {

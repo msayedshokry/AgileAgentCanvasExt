@@ -54,6 +54,14 @@
             "done",
             "complete"
           ],
+          "x-aliases": {
+            "not-started": "backlog",
+            "approved": "ready",
+            "implementing": "in-progress",
+            "ready-for-review": "review",
+            "completed": "done",
+            "archived": "done"
+          },
           "default": "draft"
         },
         "priority": {

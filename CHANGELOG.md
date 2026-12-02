@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed: Saving a story no longer waits on AI
+
+Saving a story that had no user story or acceptance criteria yet, such as one just added on the canvas, asked the board's agent to write them and waited up to a minute for its answer, on every save. Edits now fill missing fields with placeholders straight away and never call AI. AI only runs when you ask for it.
+
+### Fixed: Saved artifacts match their schemas, and older projects open safely
+
+Every save now checks the file against its schema and repairs what it can, whether the change came from the canvas, a chat tool or an agent editing files. Agent turns say which files they repaired. Opening a project an older version wrote no longer marks finished stories as draft, keeps a one-sentence vision, saves files where they were found instead of adding second copies, and copies the originals to `.bmad-backup` before the first repair. Story statuses such as `approved` and PRD priorities such as `high` are saved in their schema form.
+
 ### Fixed: GitHub Issues sync imports each issue once
 
 **Sync GitHub Issues** didn't recognise stories it had imported, so every sync imported each open issue again, and closing or reopening issues from the board never happened. Imports were also refused under the new draft "GitHub Issues" epic, and each one started an AI run to write acceptance criteria. Now an issue is imported once, as a Ready for Dev story with a default criterion, and later syncs close and reopen it as its story moves. The next sync offers to remove the extra copies earlier syncs made, never one someone worked on.
