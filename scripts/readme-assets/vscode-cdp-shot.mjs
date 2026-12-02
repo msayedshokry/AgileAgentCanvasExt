@@ -21,6 +21,8 @@
  *   --wait 9000                       ms to let the extension activate before the first command
  *   --settle 7000                     ms after the last command before the shot
  *   --vsix <file>                     install this VSIX in the test profile instead of running this checkout
+ *   --clip x,y,width,height           save only this part of the window (CSS pixels)
+ *   --name <base>                     file name without .png (default <folder>-<theme>)
  *   --out <dir>                       where PNGs go (default %TEMP%/aac-shots); paths are printed
  *
  * Without --vsix the window runs this checkout as the extension under
@@ -38,11 +40,11 @@ import { fileURLToPath } from 'node:url';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function parseArgs(argv) {
-  const opts = { folder: 'empty-code', theme: 'both', commands: [], size: '1600x1000', wait: 9000, settle: 7000, vsix: undefined, out: path.join(os.tmpdir(), 'aac-shots') };
+  const opts = { folder: 'empty-code', theme: 'both', commands: [], size: '1600x1000', wait: 9000, settle: 7000, vsix: undefined, clip: undefined, name: undefined, out: path.join(os.tmpdir(), 'aac-shots') };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
     if (flag === '--command') { opts.commands.push(value); i++; }
-    else if (['--folder', '--theme', '--size', '--vsix', '--out'].includes(flag)) { opts[flag.slice(2)] = value; i++; }
+    else if (['--folder', '--theme', '--size', '--vsix', '--out', '--clip', '--name'].includes(flag)) { opts[flag.slice(2)] = value; i++; }
     else if (flag === '--wait' || flag === '--settle') { opts[flag.slice(2)] = Number(value); i++; }
     else { console.error(`Unknown option ${flag}. See the header of this file.`); process.exit(2); }
   }
@@ -55,6 +57,14 @@ function codeBinary() {
   if (process.env.VSCODE_PATH) return process.env.VSCODE_PATH;
   if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Microsoft VS Code', 'Code.exe');
   if (process.platform === 'darwin') return '/Applications/Visual Studio Code.app/Contents/MacOS/Electron';
+  return 'code';
+}
+
+/** VS Code's command-line tool, for --install-extension (the app binary would open a window instead). */
+function codeCli() {
+  if (process.env.VSCODE_CLI) return process.env.VSCODE_CLI;
+  if (process.platform === 'win32') return path.join(path.dirname(codeBinary()), 'bin', 'code.cmd');
+  if (process.platform === 'darwin') return '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code';
   return 'code';
 }
 
@@ -128,7 +138,11 @@ async function shoot(opts, theme) {
   const ext = path.join(root, 'ext');
   const code = codeBinary();
   if (opts.vsix) {
-    const r = spawnSync(code, [`--user-data-dir=${user}`, `--extensions-dir=${ext}`, '--install-extension', path.resolve(opts.vsix), '--force'], { stdio: 'inherit', shell: process.platform === 'win32' && !code.endsWith('.exe') });
+    // code.cmd needs a shell on Windows; quote everything, the install path has spaces.
+    const cliArgs = [`--user-data-dir=${user}`, `--extensions-dir=${ext}`, '--install-extension', path.resolve(opts.vsix), '--force'];
+    const r = process.platform === 'win32'
+      ? spawnSync(`"${codeCli()}"`, cliArgs.map((a) => `"${a}"`), { stdio: 'inherit', shell: true, timeout: 120_000 })
+      : spawnSync(codeCli(), cliArgs, { stdio: 'inherit', timeout: 120_000 });
     if (r.status !== 0) throw new Error(`could not install ${opts.vsix}`);
   }
   const port = await freePort();
@@ -151,10 +165,12 @@ async function shoot(opts, theme) {
       await sleep(1500);
     }
     await sleep(opts.settle);
-    const shot = await send('Page.captureScreenshot', { format: 'png' });
+    const clip = opts.clip ? (([x, y, w, h]) => ({ x, y, width: w, height: h, scale: 1 }))(opts.clip.split(',').map(Number)) : undefined;
+    const shot = await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip } : {}) });
     if (!shot.result?.data) throw new Error(`no screenshot: ${JSON.stringify(shot.error ?? shot)}`);
     fs.mkdirSync(opts.out, { recursive: true });
-    const file = path.join(opts.out, `${opts.folder}-${theme}.png`);
+    const base = opts.name ? (opts.theme === 'both' ? `${opts.name}-${theme}` : opts.name) : `${opts.folder}-${theme}`;
+    const file = path.join(opts.out, `${base}.png`);
     fs.writeFileSync(file, Buffer.from(shot.result.data, 'base64'));
     close();
     return file;

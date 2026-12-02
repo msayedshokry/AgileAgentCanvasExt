@@ -23,6 +23,7 @@ Internal refactors, test changes and fixes that don't change what users see need
 | `images/canvas-overview.png` | Whole canvas, all four lanes, zoomed out to ~41% | Screenshot |
 | `images/canvas-cards.png` | Canvas at 100% with the sidebar (Artifacts, Next Up) | Screenshot, crop `0,30,1640,960` |
 | `images/product-tour.png` | Tour step 1 on first open | Screenshot |
+| `images/start-from-repo.png` | Empty canvas in a code folder with no board (Start from this repo) | `vscode-cdp-shot.mjs --vsix <vsix> --theme dark --command "View: Close Panel" --command "View: Close Secondary Side Bar" --command "Agile Agent Canvas: Open Visual Canvas" --clip 353,62,1247,690 --name start-from-repo --out images` |
 | `images/agentic-kanban.png` | Agents board | Screenshot |
 | `images/card-page.png` | A story's card page (S-1.2) after a run: verdict and Conversation | Screenshot, crop `704,296,720,498` |
 | `images/agent-picker.png` | Agent chip with "All agents" expanded | Screenshot, crop `362,160,598,462` |
