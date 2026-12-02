@@ -2,14 +2,6 @@
 
 ## Unreleased
 
-### Fixed: Fill with AI shows on quick cards and imported issues
-
-Cards from **Quick Task**, **Make Card** and **Sync GitHub Issues** got a fixed acceptance criterion, which hid **Fill with AI**. They now get the usual placeholder criteria, so the card offers to have them written.
-
-### Fixed: Duplicate cleanup keeps copies you edited
-
-When **Sync GitHub Issues** offers to remove extra copies of an imported issue, it now leaves any copy whose title or notes you changed by hand, not only copies someone worked on. Those issues are logged for you to merge.
-
 ## 0.6.2
 
 ### Fixed: Saving a story no longer waits on AI
@@ -22,7 +14,7 @@ Every save now checks the file against its schema and repairs what it can, wheth
 
 ### Fixed: GitHub Issues sync imports each issue once
 
-**Sync GitHub Issues** didn't recognise stories it had imported, so every sync imported each open issue again, and closing or reopening issues from the board never happened. Imports were also refused under the new draft "GitHub Issues" epic, and each one started an AI run to write acceptance criteria. Now an issue is imported once, as a Ready for Dev story with a default criterion, and later syncs close and reopen it as its story moves. The next sync offers to remove the extra copies earlier syncs made, never one someone worked on.
+**Sync GitHub Issues** didn't recognise stories it had imported, so every sync imported each open issue again, and closing or reopening issues from the board never happened. Imports were also refused under the new draft "GitHub Issues" epic, and each one started an AI run to write acceptance criteria. Now an issue is imported once, as a Ready for Dev story whose criteria **Fill with AI** can write, and later syncs close and reopen it as its story moves. The next sync offers to remove the extra copies earlier syncs made, never one someone worked on or edited.
 
 ### Changed: Traceability is easy to find
 
@@ -34,7 +26,7 @@ Clicking a row in Next Up, in Show Traceability, on a card's chip or the quick f
 
 ### Feature: Start from the code you have
 
-**Turn This Repo into a Board** drafts epics and ready stories from your repo's layout, README, commits and TODOs; it's offered when a code folder has no board yet. **Do Next Thing** (Ctrl+Alt+N) opens what waits on you or starts the top Next Up item. **Quick Task** (Ctrl+Alt+Q) and **Make Card** (right-click code or the light bulb on a TODO or problem) turn one line into a card. A notification with **Approve** or **Open** appears when a card needs you (`agileagentcanvas.notifications.needsYou`), and reopening VS Code says what finished or waits, with **Continue**. Quick cards come with one acceptance criterion, so saving one no longer starts an AI run to write some.
+**Turn This Repo into a Board** drafts epics and ready stories from your repo's layout, README, commits and TODOs; it's offered when a code folder has no board yet. **Do Next Thing** (Ctrl+Alt+N) opens what waits on you or starts the top Next Up item. **Quick Task** (Ctrl+Alt+Q) and **Make Card** (right-click code or the light bulb on a TODO or problem) turn one line into a card. A notification with **Approve** or **Open** appears when a card needs you (`agileagentcanvas.notifications.needsYou`), and reopening VS Code says what finished or waits, with **Continue**. Quick cards start with placeholder criteria that **Fill with AI** can write.
 
 ## 0.6.1
 
