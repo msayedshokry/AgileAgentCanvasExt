@@ -518,6 +518,47 @@ async function run() {
       const shown = out.warnings.filter(m => /needs you/.test(m)).pop();
       return shown ? shown.slice(6) : 'approved';
     });
+
+    // Do Next Thing (Ctrl+Alt+N): a card waiting on you first, else the top Next Up item.
+    // Commands the extension runs are logged by wrapping executeCommand (same API object).
+    const execLog = [];
+    const origExec = vscode.commands.executeCommand;
+    vscode.commands.executeCommand = (id, ...args) => { execLog.push(id); return origExec.call(vscode.commands, id, ...args); };
+    const clearNeedsYou = async () => {
+      for (let i = 0; i < 30; i++) {
+        const before = out.warnings.length;
+        answers.quickPick.push(list => list[0]);
+        await origExec.call(vscode.commands, 'agileagentcanvas.showNeedsYou');
+        if (out.warnings.slice(before).some(m => /Nothing on the board needs you/.test(m))) { answers.quickPick.length = 0; return; }
+      }
+      throw new Error('could not clear the needs-you list');
+    };
+    try {
+      await step('Do Next Thing opens the card that waits on you', async () => {
+        await clearNeedsYou();
+        const pending = ext.exports.smokeRequestApproval('S-1.2');
+        await sleep(3000); // the notification batches for 2 s; it is left unanswered
+        execLog.length = 0;
+        await vscode.commands.executeCommand('agileagentcanvas.doNext');
+        await ext.exports.smokeBoardMessage({ type: 'kanban:approvalResponse', artifactId: 'S-1.2', approved: false });
+        await Promise.race([pending, sleep(5000)]);
+        if (!execLog.includes('agileagentcanvas.agenticKanban.focus')) throw new Error(`ran: ${execLog.join(', ') || 'nothing'}`);
+        if (execLog.includes('agileagentcanvas.nextUp.start')) throw new Error('started Next Up while a card waited');
+        return execLog.join(' → ');
+      });
+      await step('Do Next Thing starts the top Next Up item when nothing waits', async () => {
+        await clearNeedsYou();
+        execLog.length = 0;
+        const errorsBefore = out.errors.length;
+        await vscode.commands.executeCommand('agileagentcanvas.doNext');
+        await sleep(2000);
+        if (!execLog.includes('agileagentcanvas.nextUp.start')) throw new Error(`ran: ${execLog.join(', ') || 'nothing'}`);
+        if (out.errors.length > errorsBefore) throw new Error(`error shown: ${out.errors.slice(errorsBefore).join(' | ')}`);
+        return execLog.join(' → ');
+      });
+    } finally {
+      vscode.commands.executeCommand = origExec;
+    }
   }
 
   // Every command a user can run, with each picker and dialog cancelled: none may throw,
