@@ -144,6 +144,18 @@ async function run() {
     if (!tabs.some(l => /Agile Agent Canvas/.test(l))) throw new Error(`New Idea did nothing (tabs: ${tabs.join(', ') || 'none'})`);
   });
 
+  await step('Next Up: a row opens the card\'s form, not its JSON', async () => {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await vscode.commands.executeCommand('agileagentcanvas.nextUp.open', 'S-1.3');
+    await sleep(1500);
+    const tabs = vscode.window.tabGroups.all.flatMap(g => g.tabs);
+    const json = tabs.find(t => t.input instanceof vscode.TabInputText && t.input.uri.fsPath.endsWith('.json'));
+    if (json) throw new Error('opened JSON: ' + json.input.uri.fsPath);
+    const form = tabs.find(t => t.input instanceof vscode.TabInputWebview && t.label.startsWith('Detail:'));
+    if (!form) throw new Error('no form tab: ' + tabs.map(t => t.label).join(', '));
+    return form.label;
+  });
+
   await step('Show Thread (palette: pick a card)', async () => {
     answers.quickPick.push(list => list.find(i => i.id === 'S-1.2'));
     await vscode.commands.executeCommand('agileagentcanvas.showThread');

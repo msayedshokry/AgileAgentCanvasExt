@@ -11,7 +11,7 @@ import { getValidationConfig } from './config';
 import { buildMatrix } from './matrix';
 import { COVERAGE_HISTORY_FILE, readCoverageHistory } from './coverage';
 import { traceabilityHtml } from './traceability-html';
-import { openArtifactSource } from './artifact-files';
+import { openArtifact } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
 
 const REFRESH_DEBOUNCE_MS = 500;
@@ -46,7 +46,7 @@ export function registerTraceabilityPanel(context: vscode.ExtensionContext, stor
     panel.webview.onDidReceiveMessage(async (m: { type?: unknown; id?: unknown }) => {
       // From the webview: only an id to open, checked before use.
       if (m?.type !== 'open' || typeof m.id !== 'string' || !ID.test(m.id)) return;
-      const opened = await openArtifactSource(outputUri, m.id).catch(() => false);
+      const opened = await openArtifact(outputUri, m.id).catch(() => false);
       if (!opened) void vscode.window.showInformationMessage(`${m.id} is not written in any artifact file.`);
     });
     panel.onDidDispose(() => { sub.dispose(); if (timer) clearTimeout(timer); panel = undefined; });

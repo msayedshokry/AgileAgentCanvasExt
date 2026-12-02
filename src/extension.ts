@@ -15,6 +15,7 @@ import { WorkspaceResolver } from './state/workspace-resolver';
 import { registerValidation } from './validation/register';
 import { boardNextUp, onNextUpRows } from './validation/next-up-view';
 import { dodItemsForBoard } from './validation/dod';
+import { OPEN_ARTIFACT_DETAIL_COMMAND } from './validation/artifact-files';
 import { SHOW_THREAD_COMMAND, threadPickItems, threadTargetOf } from './views/show-thread';
 import { ExternalReloader } from './state/external-reload';
 import { changeOrigin } from './state/own-write-check';
@@ -349,7 +350,7 @@ export function activate(context: vscode.ExtensionContext) {
         }),
         // An artifact's form in its own tab (board fix actions open test cases this way).
         // Returns false when the canvas has no card for it (test cases live inside their story's card).
-        vscode.commands.registerCommand('agileagentcanvas.openArtifactDetail', (id: string): boolean => {
+        vscode.commands.registerCommand(OPEN_ARTIFACT_DETAIL_COMMAND, (id: string): boolean => {
             if (typeof id !== 'string') return false;
             const cards = buildArtifacts(artifactStore, vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath, visualPlanStore.list());
             if (!cards.some((a: { id?: string }) => a.id === id)) return false;

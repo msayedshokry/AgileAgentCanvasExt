@@ -20,7 +20,7 @@ import { createDraftTestCase, planDraftTest } from './draft-test-case';
 import { buildProjectIndex } from './project-index';
 import { currentHash } from './suspect-links';
 import type { FixContext } from './fix-plans';
-import { openArtifactSource } from './artifact-files';
+import { openArtifact } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
 import type { ValidationFinding } from './types';
 
@@ -124,7 +124,7 @@ async function createTestCase(store: ArtifactStore, outputUri: OutputUriGetter, 
   const id = await createDraftTestCase(store, plan);
   if (!id) return; // a second click while the first is still creating it
   const choice = await vscode.window.showInformationMessage(`Created draft test case ${id} for ${plan.key}.`, 'Open');
-  if (choice === 'Open') await openArtifactSource(outputUri, id);
+  if (choice === 'Open') await openArtifact(outputUri, id);
 }
 
 export function registerQuickFixes(

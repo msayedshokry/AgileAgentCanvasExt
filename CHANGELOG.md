@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: Next Up opens the card, not its JSON
+
+Clicking a row in Next Up, in Show Traceability, on a card's chip or the quick fix's **Open** now opens the item's form on the canvas. The JSON file opens only for an item the canvas has no card for.
+
 ## 0.6.1
 
 ### Feature: Agents ask their teammates

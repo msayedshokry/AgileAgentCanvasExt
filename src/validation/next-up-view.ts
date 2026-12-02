@@ -1,7 +1,7 @@
 // ─── Next Up view (sidebar) ─────────────────────────────────────────────────
 // What the process says to do next, grouped by step: the same answer as
 // `aac query next-up` and the agileagentcanvas_validation_query tool.
-// Click a row to open the artifact where it is defined; Start runs the step's
+// Click a row to open the artifact's form (its JSON when the canvas has no card for it); Start runs the step's
 // skill in chat for that element; Open on Board shows a story's card. Filter
 // by role from the view's title bar.
 
@@ -14,7 +14,7 @@ import { buildProjectIndex } from './project-index';
 import { groupByStep, nextUp, PROCESS_ROLES, startPhrase } from './next-up';
 import { resolveBundledSkillPath } from '../views/skill-launch';
 import type { NextUpGroup, NextUpRow, ProcessRole } from './next-up';
-import { openArtifactSource } from './artifact-files';
+import { openArtifact } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
 import type { ArtifactKind } from './types';
 
@@ -224,7 +224,7 @@ export function registerNextUpView(context: vscode.ExtensionContext, store: Arti
     }),
     vscode.commands.registerCommand('agileagentcanvas.nextUp.open', async (id: unknown) => {
       if (typeof id !== 'string' || !id) return;
-      const opened = await openArtifactSource(outputUri, id).catch((err: unknown) => {
+      const opened = await openArtifact(outputUri, id).catch((err: unknown) => {
         logger.warn(`[validation] Could not open ${id}: ${errMsg(err)}`);
         return false;
       });

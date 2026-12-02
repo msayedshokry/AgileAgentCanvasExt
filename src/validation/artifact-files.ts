@@ -46,6 +46,22 @@ export async function readJsonFiles(root: vscode.Uri): Promise<FileText[]> {
   return out.sort((a, b) => rank(a.path) - rank(b.path) || a.path.localeCompare(b.path));
 }
 
+/** Opens a card's form on the canvas (extension.ts); false when the canvas has no card for the id. */
+export const OPEN_ARTIFACT_DETAIL_COMMAND = 'agileagentcanvas.openArtifactDetail';
+
+/**
+ * Open an artifact the way a person reads it: its form on the canvas, and
+ * only when the canvas has no card for it, the JSON file that defines it.
+ */
+export async function openArtifact(outputUri: OutputUriGetter, id: string): Promise<boolean> {
+  try {
+    if (await vscode.commands.executeCommand<boolean>(OPEN_ARTIFACT_DETAIL_COMMAND, id)) return true;
+  } catch {
+    // The command is not registered (a test host, or before activation ends): the file still opens.
+  }
+  return openArtifactSource(outputUri, id);
+}
+
 /** Open the JSON file that defines `id`, at its line. False when it is not found. */
 export async function openArtifactSource(outputUri: OutputUriGetter, id: string): Promise<boolean> {
   const root = outputUri();

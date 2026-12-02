@@ -19,7 +19,7 @@ import { buildProjectIndex, testFailed, testPassed } from './project-index';
 import { storyCodeFiles } from './code-links';
 import { getValidationConfig } from './config';
 import type { ValidationConfig } from './config';
-import { openArtifactSource } from './artifact-files';
+import { openArtifact } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
 import { localProjectFolder } from './vscode-config';
 import { latestNextUpRows } from './next-up-latest';
@@ -76,7 +76,7 @@ async function pickAndRun(items: SignalItem[], placeholder: string, empty: strin
 
 export function registerCardSignalActions(context: vscode.ExtensionContext, store: ArtifactStore, outputUri: OutputUriGetter): void {
   const reveal = async (id: string) => {
-    if (!(await openArtifactSource(outputUri, id))) void vscode.window.showWarningMessage(`Could not find ${id} in the project files.`);
+    if (!(await openArtifact(outputUri, id))) void vscode.window.showWarningMessage(`Could not find ${id} in the project files.`);
   };
 
   context.subscriptions.push(vscode.commands.registerCommand(CARD_SIGNAL_COMMAND, async (id: unknown, signal: unknown) => {
