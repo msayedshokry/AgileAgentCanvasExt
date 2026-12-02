@@ -5,18 +5,19 @@
 
 import * as cp from 'child_process';
 import type { GitRunner } from '../autonomous-git';
+import { smokeHooksOn } from '../../utils/smoke-hooks';
 
 const GIT_TIMEOUT_MS = 60_000;
 
 export interface ExecResult { stdout: string; stderr: string; code: number }
 
 /**
- * Smoke runs only (scripts/smoke sets both variables): `gh` runs as
- * `node <AAC_SMOKE_GH>`, a stand-in, since execFile without a shell can't
- * start a .cmd shim on Windows.
+ * Smoke runs only (a development/test extension host, see smoke-hooks.ts, with
+ * AAC_SMOKE_GH set): `gh` runs as `node <AAC_SMOKE_GH>`, a stand-in, since
+ * execFile without a shell can't start a .cmd shim on Windows. Exported for tests.
  */
-function resolveTool(tool: string, args: readonly string[]): [string, string[]] {
-  const fakeGh = process.env.AAC_SMOKE_OUT ? process.env.AAC_SMOKE_GH : undefined;
+export function resolveTool(tool: string, args: readonly string[], env: NodeJS.ProcessEnv = process.env): [string, string[]] {
+  const fakeGh = smokeHooksOn(env) ? env.AAC_SMOKE_GH : undefined;
   return tool === 'gh' && fakeGh ? ['node', [fakeGh, ...args]] : [tool, [...args]];
 }
 

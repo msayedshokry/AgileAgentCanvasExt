@@ -9,6 +9,7 @@ import { AgenticKanbanViewProvider } from './views/agentic-kanban-view-provider'
 import { needsYouList, notifyNeedsYou, registerNeedsYou } from './views/needs-you';
 import { showWelcomeBack } from './views/welcome-back';
 import { registerDoNext } from './commands/do-next';
+import { allowSmokeHooks, smokeHooksOn } from './utils/smoke-hooks';
 import { offerRepoToBoard, registerRepoToBoard } from './commands/repo-to-board';
 import { registerQuickTask } from './commands/quick-task';
 import { registerEditorCapture } from './views/editor-capture';
@@ -133,6 +134,9 @@ export function getWorkspaceResolver(): WorkspaceResolver {
 }
 
 export function activate(context: vscode.ExtensionContext) {
+    // Smoke-run hooks switch on only in a development or test extension host, never when installed.
+    const modes = vscode.ExtensionMode as typeof vscode.ExtensionMode | undefined;
+    allowSmokeHooks(!!modes && (context.extensionMode === modes.Development || context.extensionMode === modes.Test));
     /** Open the canvas for queued messages; if it fails to open, drop them so a later canvas doesn't receive them. */
     const openQueuedPanel = async () => {
         try {
@@ -1027,9 +1031,10 @@ export function activate(context: vscode.ExtensionContext) {
         }
     }
 
-    // Real-VS-Code smoke runs only (scripts/smoke sets AAC_SMOKE_OUT): hand the
-    // board a message as its webview would, and return what the board sends back.
-    if (process.env.AAC_SMOKE_OUT) {
+    // Real-VS-Code smoke runs only (a development/test host that scripts/smoke
+    // started, see smoke-hooks.ts): hand the board a message as its webview
+    // would, and return what the board sends back.
+    if (smokeHooksOn()) {
         return {
             smokeBoardMessage: async (message: { type: string; [key: string]: unknown }): Promise<unknown[]> => {
                 const sent: unknown[] = [];
