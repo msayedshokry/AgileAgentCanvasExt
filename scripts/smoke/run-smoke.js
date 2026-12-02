@@ -553,26 +553,90 @@ async function run() {
       if (counts.join() !== '1,1') throw new Error(`stories per issue after the second sync: ${counts.join(', ')}`);
       return said.find(m => /already in sync/.test(m)).replace(/^info: /, '');
     });
-    await step('A story moved to Done closes its issue on the next sync', async () => {
-      const [storyId] = issueCopies(101);
-      const config = vscode.workspace.getConfiguration('agileagentcanvas');
-      // The Done gate wants tests for a story's requirements; an imported issue has none here.
-      await config.update('harness.doneRequiresValidation', false, vscode.ConfigurationTarget.Workspace);
-      try {
-        const sent = await ext.exports.smokeBoardMessage({ type: 'kanban:statusChanged', artifactId: storyId, fromStatus: 'ready-for-dev', toStatus: 'done', artifactType: 'story' });
-        const result = sent.find(m => m && m.type === 'transitionResult');
-        if (!result || !result.ok) throw new Error(`${storyId} not moved to Done: ${JSON.stringify(result)}`);
-        await sleep(1500);
-        answers.warning.push('Apply');
-        await vscode.commands.executeCommand('agileagentcanvas.syncGitHubIssues');
-        await sleep(1500);
-        const calls = fs.readFileSync(process.env.AAC_FAKE_GH_LOG, 'utf8').trim().split('\n');
+    const ghCalls = () => fs.readFileSync(process.env.AAC_FAKE_GH_LOG, 'utf8').trim().split('\n');
+    const moveStory = async (id, fromStatus, toStatus) => {
+      const sent = await ext.exports.smokeBoardMessage({ type: 'kanban:statusChanged', artifactId: id, fromStatus, toStatus, artifactType: 'story' });
+      const result = sent.find(m => m && m.type === 'transitionResult');
+      if (!result || !result.ok) throw new Error(`${id} not moved ${fromStatus} → ${toStatus}: ${JSON.stringify(result)}`);
+      await sleep(1500);
+    };
+    const syncApplying = async () => {
+      answers.warning.push('Apply');
+      await vscode.commands.executeCommand('agileagentcanvas.syncGitHubIssues');
+      await sleep(1500);
+      answers.warning.length = 0;
+    };
+    const storyStatus = (id) => {
+      for (const p of findFiles(ctx, f => f.endsWith('.json'))) {
+        let found;
+        const walk = (v) => {
+          if (found !== undefined) return;
+          if (Array.isArray(v)) v.forEach(walk);
+          else if (v && typeof v === 'object') { if (v.id === id && typeof v.status === 'string') found = v.status; else Object.values(v).forEach(walk); }
+        };
+        try { walk(JSON.parse(fs.readFileSync(p, 'utf8'))); } catch { /* not JSON we read */ }
+        if (found !== undefined) return found;
+      }
+      return undefined;
+    };
+    // The Done gate wants tests for a story's requirements; the imported issues have none here.
+    const ghConfig = vscode.workspace.getConfiguration('agileagentcanvas');
+    await ghConfig.update('harness.doneRequiresValidation', false, vscode.ConfigurationTarget.Workspace);
+    try {
+      await step('A story moved to Done closes its issue on the next sync', async () => {
+        const [storyId] = issueCopies(101);
+        await moveStory(storyId, 'ready-for-dev', 'done');
+        await syncApplying();
+        const calls = ghCalls();
         if (!calls.includes('issue close 101')) throw new Error(`gh calls: ${calls.join(', ')}`);
         if (calls.some(c => /issue close 102/.test(c))) throw new Error('closed #102 too');
         return `${storyId} Done → gh issue close 101`;
-      } finally {
-        await config.update('harness.doneRequiresValidation', undefined, vscode.ConfigurationTarget.Workspace);
+      });
+      await step('A story moved back from Done reopens its issue on the next sync', async () => {
+        const [storyId] = issueCopies(101);
+        await moveStory(storyId, 'done', 'in-progress');
+        await syncApplying();
+        const calls = ghCalls();
+        if (!calls.includes('issue reopen 101')) throw new Error(`gh calls: ${calls.join(', ')}`);
+        return `${storyId} back to In Progress → gh issue reopen 101`;
+      });
+      await step('An issue closed on GitHub marks its story Done on the next sync', async () => {
+        const [storyId] = issueCopies(102);
+        const stateFile = process.env.AAC_FAKE_GH_STATE;
+        const state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : {};
+        fs.writeFileSync(stateFile, JSON.stringify({ ...state, 102: 'CLOSED' }));
+        await syncApplying();
+        const status = storyStatus(storyId);
+        if (status !== 'done') throw new Error(`${storyId} is "${status}" after #102 was closed on GitHub`);
+        if (ghCalls().some(c => /issue (close|reopen) 102/.test(c))) throw new Error('sync changed #102 on GitHub too');
+        return `#102 closed on GitHub → ${storyId} Done`;
+      });
+    } finally {
+      await ghConfig.update('harness.doneRequiresValidation', undefined, vscode.ConfigurationTarget.Workspace);
+    }
+
+    await step('Make card to fix a problem the TypeScript checker reports', async () => {
+      const file = path.join(ws, 'smoke-problem.ts');
+      fs.writeFileSync(file, "export const port: number = 'eighty';\n");
+      const uri = vscode.Uri.file(file);
+      await w.showTextDocument(uri);
+      let problem;
+      for (let i = 0; i < 120 && !problem; i++) {
+        problem = vscode.languages.getDiagnostics(uri).find(d => d.source === 'ts');
+        if (!problem) await sleep(250);
       }
+      if (!problem) throw new Error('the TypeScript checker reported nothing in 30 s');
+      const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', uri, problem.range);
+      const fix = (actions || []).find(a => a.title.startsWith('Make card to fix:'));
+      if (!fix || !fix.command) throw new Error(`no Make card action; offered: ${(actions || []).map(a => a.title).join(' | ')}`);
+      await vscode.commands.executeCommand(fix.command.command, ...(fix.command.arguments || []));
+      await sleep(1500);
+      const all = findFiles(ctx, p => p.endsWith('.json')).map(p => fs.readFileSync(p, 'utf8')).join('\n');
+      const title = `Fix: ${problem.message.split('\n')[0]}`.slice(0, 120);
+      if (!all.includes(JSON.stringify(title).slice(1, -1))) throw new Error(`no card titled "${title}"`);
+      if (!all.includes('smoke-problem.ts')) throw new Error('the card has no file reference');
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      return `${fix.title} → card "${title}"`;
     });
 
     // Do Next Thing (Ctrl+Alt+N): a card waiting on you first, else the top Next Up item.

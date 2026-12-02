@@ -56,7 +56,7 @@ const launch = (runMode, resultFile) => new Promise(resolve => {
     `--user-data-dir=${path.join(root, 'user')}`, `--extensions-dir=${path.join(root, 'ext')}`,
     `--extensionDevelopmentPath=${repo}`, `--extensionTestsPath=${path.join(repo, 'scripts', 'smoke', 'run-smoke.js')}`,
   ], {
-    env: { ...process.env, PATH: pathWithFake, Path: pathWithFake, AAC_SMOKE_OUT: resultFile, AAC_SMOKE_MODE: runMode, AAC_FAKE_GH_LOG: ghLog, ...(repoMode ? {} : { AAC_SMOKE_GH: fakeGh }), ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
+    env: { ...process.env, PATH: pathWithFake, Path: pathWithFake, AAC_SMOKE_OUT: resultFile, AAC_SMOKE_MODE: runMode, AAC_FAKE_GH_LOG: ghLog, AAC_FAKE_GH_STATE: path.join(root, 'gh-state.json'),...(repoMode ? {} : { AAC_SMOKE_GH: fakeGh }), ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
     stdio: 'inherit', shell: process.platform === 'win32',
   });
   const timer = setTimeout(() => child.kill(), 600_000);
