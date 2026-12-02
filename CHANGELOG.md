@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: Duplicate cleanup keeps copies you edited
+
+When **Sync GitHub Issues** offers to remove extra copies of an imported issue, it now leaves any copy whose title or notes you changed by hand, not only copies someone worked on. Those issues are logged for you to merge.
+
 ## 0.6.2
 
 ### Fixed: Saving a story no longer waits on AI
