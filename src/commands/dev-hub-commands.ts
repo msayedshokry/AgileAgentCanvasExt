@@ -24,7 +24,7 @@ const ISSUES_EPIC_TITLE = 'GitHub Issues';
 
 interface StoryLike {
   id: string; title?: string; status?: string; description?: string; userStory?: unknown; githubIssue?: unknown;
-  metadata?: Record<string, unknown>; agentNotes?: unknown[]; devAgentRecord?: unknown;
+  metadata?: Record<string, unknown>; agentNotes?: unknown[]; devAgentRecord?: unknown; notes?: string;
 }
 
 /** Statuses a story has before anyone works on it. */
@@ -40,26 +40,27 @@ export function linkedStories(store: ArtifactStore): LinkedStory[] {
     const issue = s.githubIssue ?? s.metadata?.githubIssue;
     const status = String(s.status ?? '');
     const touched = !UNTOUCHED_STATUSES.has(status) || (s.agentNotes?.length ?? 0) > 0 || s.devAgentRecord !== undefined;
-    return { id: s.id, status, issueNumber: typeof issue === 'number' ? issue : undefined, touched };
+    const content = JSON.stringify([s.title ?? '', s.notes ?? '']);
+    return { id: s.id, status, issueNumber: typeof issue === 'number' ? issue : undefined, touched, content };
   }));
 }
 
 /**
- * Offer to delete extra copies of imported issues that nobody worked on
- * (older syncs re-imported every open issue). Returns how many were removed.
+ * Offer to delete extra copies of imported issues that nobody worked on or
+ * edited (older syncs re-imported every open issue). Returns how many were removed.
  * Exported for tests.
  */
 export async function offerDuplicateRemoval(store: ArtifactStore): Promise<number> {
   const { remove, worked } = duplicateImports(linkedStories(store));
   if (worked.length) {
-    logger.info(`Issues with more than one worked-on story (left as they are): ${worked.map((n) => `#${n}`).join(', ')}`);
+    logger.info(`Issues with extra stories that were worked on or edited (left as they are): ${worked.map((n) => `#${n}`).join(', ')}`);
   }
   if (!remove.length) return 0;
   const lines = remove.slice(0, 12).map((r) => `• ${r.id}: copy of #${r.issueNumber} (keeping ${r.keep})`).join('\n')
     + (remove.length > 12 ? `\n…and ${remove.length - 12} more` : '');
   const choice = await vscode.window.showWarningMessage(
     `Remove ${remove.length} duplicate stor${remove.length === 1 ? 'y' : 'ies'} of imported GitHub issues?`,
-    { modal: true, detail: `Earlier syncs imported some issues more than once. These copies were never worked on.\n\n${lines}` },
+    { modal: true, detail: `Earlier syncs imported some issues more than once. These copies were never worked on or edited.\n\n${lines}` },
     'Remove');
   if (choice !== 'Remove') return 0;
   let removed = 0;

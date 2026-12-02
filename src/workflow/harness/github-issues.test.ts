@@ -64,6 +64,14 @@ describe('duplicateImports', () => {
     });
   });
 
+  it('keeps a copy whose title or notes differ from the kept one (edited by hand)', () => {
+    const c = (id: string, content: string) => ({ id, status: 'ready-for-dev', issueNumber: 7, content });
+    expect(duplicateImports([c('A', '["Login","x"]'), c('B', '["Login (my notes)","x"]'), c('C', '["Login","x"]')])).toEqual({
+      remove: [{ id: 'C', issueNumber: 7, keep: 'A' }],
+      worked: [7],
+    });
+  });
+
   it('finds nothing without duplicates', () => {
     expect(duplicateImports([s('A', 1), s('B', 2)])).toEqual({ remove: [], worked: [] });
   });

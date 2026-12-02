@@ -22,19 +22,23 @@ export interface LinkedStory {
   readonly issueNumber?: number;
   /** Worked on: moved past Ready for Dev, or an agent left notes or a record on it. */
   readonly touched?: boolean;
+  /** What you can edit by hand (title and notes), to tell an edited copy from a plain one. */
+  readonly content?: string;
 }
 
 export interface DuplicateImports {
-  /** Extra copies nobody worked on: safe to delete. */
+  /** Extra copies nobody worked on or edited: safe to delete. */
   readonly remove: readonly { readonly id: string; readonly issueNumber: number; readonly keep: string }[];
-  /** Issues with more than one worked-on copy, left for you to merge. */
+  /** Issues with extra copies that were worked on or edited, left for you to merge. */
   readonly worked: readonly number[];
 }
 
 /**
  * Stories imported more than once for the same issue (older syncs didn't
  * recognise their own imports). Per issue the first worked-on copy is kept,
- * else the first copy; the other untouched copies can go.
+ * else the first copy. Another copy can go only when nobody worked on it and
+ * its title and notes match the kept copy's; one you edited (or imported
+ * after the issue changed on GitHub) stays.
  */
 export function duplicateImports(stories: readonly LinkedStory[]): DuplicateImports {
   const byIssue = new Map<number, LinkedStory[]>();
@@ -49,8 +53,9 @@ export function duplicateImports(stories: readonly LinkedStory[]): DuplicateImpo
     const keep = copies.find((s) => s.touched) ?? copies[0];
     for (const s of copies) {
       if (s === keep) continue;
-      if (s.touched) { if (!worked.includes(issueNumber)) worked.push(issueNumber); }
-      else remove.push({ id: s.id, issueNumber, keep: keep.id });
+      const plainCopy = !s.touched && s.content === keep.content;
+      if (plainCopy) remove.push({ id: s.id, issueNumber, keep: keep.id });
+      else if (!worked.includes(issueNumber)) worked.push(issueNumber);
     }
   }
   return { remove, worked };

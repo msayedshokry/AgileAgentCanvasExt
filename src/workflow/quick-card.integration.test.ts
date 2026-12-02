@@ -205,6 +205,17 @@ describe('cards without planning — real store, relational guards on', () => {
     expect(await offerDuplicateRemoval(store)).toBe(0);
   });
 
+  it('a copy you edited by hand is kept, even though nobody worked on it', async () => {
+    const issue = { kind: 'import' as const, issue: { number: 9, title: 'Issue 9', body: 'Steps', state: 'OPEN' as const, url: 'u/9', labels: [] } };
+    await applyIssueActions([issue, issue, issue], store, tmp);
+    const copies = linkedStories(store).filter(s => s.issueNumber === 9);
+    await store.updateArtifact('story', copies[2].id, { notes: 'Steps\n\nRepro: only on Safari (my note)' } as ArtifactChanges);
+
+    h.warnReply = 'Remove';
+    expect(await offerDuplicateRemoval(store)).toBe(1);
+    expect(linkedStories(store).filter(s => s.issueNumber === 9).map(s => s.id)).toEqual([copies[0].id, copies[2].id]);
+  });
+
   it('a drafted board gets its own epics, even when one of yours has the same title', async () => {
     const yours = epics().find(e => e.status === 'draft')!;
     const storiesBefore = yours.stories?.length ?? 0;
