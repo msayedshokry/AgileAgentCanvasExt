@@ -8,8 +8,6 @@ import { WizardStepsProvider } from './views/wizard-steps-provider';
 import { AgenticKanbanViewProvider } from './views/agentic-kanban-view-provider';
 import { needsYouList, notifyNeedsYou, registerNeedsYou } from './views/needs-you';
 import { showWelcomeBack } from './views/welcome-back';
-import { readRunHistory } from './workflow/harness/run-history';
-import { getOutputFolder } from './workflow/kanban-verdict';
 import { registerDoNext } from './commands/do-next';
 import { offerRepoToBoard, registerRepoToBoard } from './commands/repo-to-board';
 import { registerQuickTask } from './commands/quick-task';
@@ -745,10 +743,7 @@ export function activate(context: vscode.ExtensionContext) {
                     logger.warn(`Failed to restore interrupted sessions: ${err instanceof Error ? err.message : String(err)}`);
                     return 0;
                   })
-                  .then(restored => showWelcomeBack(context, restored, {
-                    readHistory: () => readRunHistory(getOutputFolder(), 200),
-                    waiting: needsYouList,
-                  }))
+                  .then(restored => showWelcomeBack(restored, needsYouList))
                   .catch(err => logger.warn(`Welcome-back summary failed: ${err instanceof Error ? err.message : String(err)}`));
 
                 // ── Start the Autonomy lifecycle (#21) ─────────────────
@@ -1041,6 +1036,12 @@ export function activate(context: vscode.ExtensionContext) {
                 const webview = { postMessage: async (m: unknown) => { sent.push(m); return true; } } as unknown as vscode.Webview;
                 await handleAgenticKanbanMessage(message, artifactStore, context.extensionUri, webview);
                 return sent;
+            },
+            /** Raise an approval checkpoint as a run would; resolves with the user's answer. */
+            smokeRequestApproval: async (artifactId: string): Promise<boolean> => {
+                const { kanbanOrchestrator } = await import('./workflow/kanban-orchestrator.js');
+                const orchestrator = kanbanOrchestrator as unknown as { requestApproval(id: string, workflowId: string, failures: unknown[]): Promise<boolean> };
+                return orchestrator.requestApproval(artifactId, 'dev-story', [{ policyId: 'smoke', failures: ['Smoke approval'], severity: 'warning' }]);
             },
         };
     }

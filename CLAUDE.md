@@ -46,6 +46,8 @@ npx cucumber-js --tags @wip
 npm run smoke:vscode                       # sample project: traceability flows, the board's Done gate, a full card run on a stand-in CLI (Show/Undo), an agent working on its own, every safe command
 node scripts/smoke/smoke.mjs --empty       # first run in an empty folder
 node scripts/smoke/smoke.mjs --jira        # Jira commands against a fake Jira on localhost
+node scripts/smoke/smoke.mjs --reopen      # sample run, then reopen the same workspace (summary with Continue)
+node scripts/smoke/smoke.mjs --repo        # Turn This Repo into a Board on a clone of this repo, with your REAL agent CLI (one paid draft)
 node scripts/smoke/smoke.mjs --perf <dir>  # timings on a copy of a (large) artifacts folder
 ```
 

@@ -51,6 +51,7 @@ import { readVerdictFile, verdictMatchesRun, type KanbanVerdict } from './kanban
 const logger = createLogger('autonomy-lifecycle');
 
 import { errMsg } from '../utils/error';
+import { offerContinue } from '../views/welcome-back';
 
 /**
  * Bind an onDidWriteData listener to a vscode.Terminal. The onDidWriteData
@@ -975,7 +976,8 @@ export class AutonomyLifecycle extends EventEmitter {
       logger.warn(`Run recovery failed: ${errMsg(err)}`);
     }
     if (lines.length > 0) {
-      void vscode.window.showInformationMessage(`Agent runs from your last session: ${lines.join('; ')}.`);
+      // With Continue (Do Next Thing) and Show history, like the welcome-back line.
+      void offerContinue(`Agent runs from your last session: ${lines.join('; ')}.`);
     }
   }
 

@@ -20,11 +20,19 @@ async function run() {
   };
   const w = vscode.window;
   // Record what users would see; answer pickers and dialogs from a queue.
-  const answers = { quickPick: [], inputBox: [], warning: [] };
+  // info: [pattern, reply] pairs; the first whose pattern matches answers (once).
+  const answers = { quickPick: [], inputBox: [], warning: [], info: [] };
   w.showErrorMessage = async (m) => { out.errors.push(String(m)); return undefined; };
   const origWarn = w.showWarningMessage;
   w.showWarningMessage = async (m, ...rest) => { out.warnings.push(String(m)); return answers.warning.shift(); };
-  w.showInformationMessage = async (m) => { out.warnings.push('info: ' + String(m)); return undefined; };
+  w.showInformationMessage = async (m, ...rest) => {
+    out.warnings.push('info: ' + String(m));
+    if (rest[0] && typeof rest[0] === 'object' && rest[0].detail) out.details = [...(out.details || []), String(rest[0].detail)];
+    const buttons = rest.filter(r => typeof r === 'string');
+    if (buttons.length) out.buttons = [...(out.buttons || []), { message: String(m), buttons }];
+    const i = answers.info.findIndex(([re]) => re.test(String(m)));
+    return i < 0 ? undefined : answers.info.splice(i, 1)[0][1];
+  };
   w.showInputBox = async () => answers.inputBox.shift();
   w.showOpenDialog = async () => undefined;
   w.showSaveDialog = async () => undefined;
@@ -53,6 +61,42 @@ async function run() {
   } else {
     // Give the store time to load the project.
     await sleep(8000);
+  }
+
+  if (process.env.AAC_SMOKE_MODE === 'repo') {
+    // A real repo with no board, and the real agent CLI (no stand-in on PATH).
+    await step('First open offers to turn the repo into a board', async () => {
+      const offer = out.warnings.find(m => /turn this repo into a board/i.test(m));
+      if (!offer) throw new Error('no offer shown');
+      return offer;
+    });
+    await step('Turn This Repo into a Board, drafted by the real agent', async () => {
+      answers.info.push([/^Create \d+ stor/, 'Create']);
+      const t = Date.now();
+      await vscode.commands.executeCommand('agileagentcanvas.repoToBoard');
+      const preview = out.warnings.find(m => /^info: Create \d+ stor/.test(m));
+      if (!preview) throw new Error(`no preview; messages: ${out.warnings.concat(out.errors).slice(-4).join(' | ')}`);
+      await sleep(1500);
+      const files = fs.existsSync(ctx) ? findFiles(ctx, p => p.endsWith('.json')) : [];
+      const ready = files.map(p => fs.readFileSync(p, 'utf8')).join('\n').match(/"status":\s*"ready-for-dev"/g) || [];
+      if (!ready.length) throw new Error('no ready-for-dev stories on disk');
+      return `${Math.round((Date.now() - t) / 1000)} s; ${preview.slice(6)} ${ready.length} ready on disk.\n${(out.details || []).slice(-1)[0] || ''}`;
+    });
+    fs.writeFileSync(process.env.AAC_SMOKE_OUT, JSON.stringify(out, null, 2));
+    return;
+  }
+
+  if (process.env.AAC_SMOKE_MODE === 'reopen') {
+    // Second open of the sample run's workspace: what happened while it was closed, with Continue.
+    await step('Reopen says what happened, with Continue', async () => {
+      const shown = (out.buttons || []).filter(b => /^(Welcome back:|Agent runs from your last session:)/.test(b.message));
+      if (!shown.length) throw new Error(`no summary; messages: ${out.warnings.slice(0, 6).join(' | ')}`);
+      const missing = shown.filter(b => !b.buttons.includes('Continue'));
+      if (missing.length) throw new Error(`no Continue on: ${missing.map(b => b.message).join(' | ')}`);
+      return shown.map(b => `${b.message} [${b.buttons.join(' / ')}]`).join(' || ');
+    });
+    fs.writeFileSync(process.env.AAC_SMOKE_OUT, JSON.stringify(out, null, 2));
+    return;
   }
 
   if (process.env.AAC_SMOKE_MODE === 'perf') {
@@ -466,6 +510,13 @@ async function run() {
       if (!all.includes('handle the empty list') || !all.includes('smoke-todo.ts')) throw new Error('the card or its file reference is missing');
       await vscode.commands.executeCommand('workbench.action.closeAllEditors');
       return `light bulb: ${offered.join(' | ')}`;
+    });
+    await step('Approval notification: Approve resolves the checkpoint', async () => {
+      answers.info.push([/needs you/, 'Approve']);
+      const r = await Promise.race([ext.exports.smokeRequestApproval('S-1.1'), sleep(20000).then(() => 'no answer in 20 s')]);
+      if (r !== true) throw new Error(`checkpoint resolved with: ${r}`);
+      const shown = out.warnings.filter(m => /needs you/.test(m)).pop();
+      return shown ? shown.slice(6) : 'approved';
     });
   }
 
