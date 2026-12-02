@@ -40,6 +40,14 @@ The steps follow the open-source [BMAD Method](https://github.com/bmad-code-org/
 
 Not sure which command to use? Ask `@agileagentcanvas /help` and describe what you want to do.
 
+**Already have code?** Skip the planning:
+
+1. Open your repo. The extension offers to **turn this repo into a board** (or click **Start from this repo** on the empty canvas). Your coding agent reads the layout, README, recent commits and TODOs and drafts epics and ready stories. You confirm before anything is created.
+2. Press **Ctrl+Alt+N** (**Do Next Thing**). It opens whatever waits on you, else starts the top Next Up item.
+3. Approve what comes back. A notification tells you when a card needs you, and reopening VS Code says what finished while you were away.
+
+For one-off work, press **Ctrl+Alt+Q** (**Quick Task**) and type what you want, or right-click code or a `TODO` and choose **Make Card**. Each becomes a card your agent can pick up.
+
 ![The guided tour on first open, pointing at the four lanes](images/product-tour.png)
 
 ## Features
@@ -97,6 +105,7 @@ Switch the canvas header from **Plan** to **Agents** to open the board. It turns
 - **Safe by default.** Each card runs on its own git branch. Your tests run after every step, and failures go back to the agent. Nothing merges until you approve it, and you can open a pull request instead.
 - **Spending limits.** Runs are capped at $5 per story and $25 per day by default. **Stop All Agents** stops everything at once.
 - **A page per card.** Open any card to read its brief and acceptance criteria and message the agent directly. Its **Conversation** shows every run as a chat, live: what the agent says, each step it takes, the questions it asks with an answer box right under them, what you told it, and the verdict each run ended with. You never need the terminal to follow a run, though its terminal shows the same steps as they happen. A stopped card offers **Run again**. The **Inbox** collects everything that needs your decision.
+- **Tells you when it needs you.** When a card stops for an approval, a question or a failure, a notification says so, with **Approve** or **Open** right on it (`agileagentcanvas.notifications.needsYou` turns these off; the status-bar count stays).
 - **Hands-off when you want it.** Turn on auto-advance to move cards through implement, review and done on their own. The board only pauses when it needs a decision from you.
 - **Agents with jobs of their own.** In **Agents**, give an agent a name, a role, instructions and skills, then turn on **Works on its own**: pick what starts it (a card added, moved or started, a run finished or stopped, a question, a merged pull request, or anything at all) and/or a schedule, and say what it does each time. **Use the record-keeper example** sets up an agent that logs every board event to `docs/activity-log.md` in a fixed format. Events that arrive while it works wait their turn. Jobs are off until you press **Turn on** (`agileagentcanvas.autopilots.enabled`), so a cloned project never starts agents by itself.
 - **Agents ask each other.** An agent stuck in a teammate's area asks that teammate instead of guessing. The teammate answers once from the card's code, and anything it changes is undone. Give each agent an **Ask me about** line so the others know whom to ask. A question no teammate can answer comes to your Inbox. The card's Activity shows the question and the answer.
@@ -233,6 +242,7 @@ Two gates use the same checks on the Kanban board, both on by default: `agileage
 | `agileagentcanvas.budget.perStoryUsd` / `dailyUsd` | `5` / `25` | Spend caps (`0` turns a cap off) |
 | `agileagentcanvas.kanban.autoAdvance` | `false` | Move cards through implement → review → done automatically |
 | `agileagentcanvas.autoSync` | `true` | Save canvas changes to disk automatically |
+| `agileagentcanvas.notifications.needsYou` | `true` | Notify when a card newly needs you (approval, question, stopped run) |
 | `agileagentcanvas.graphify.pythonPath` | `python` | Python to use if it isn't on PATH |
 | `agileagentcanvas.validation.showInProblems` | `true` | Show project-validation findings in the Problems panel |
 | `agileagentcanvas.validation.rules` | `{}` | Severity per validation rule: `error`, `warning` or `off` |
@@ -257,6 +267,9 @@ All settings are under **Settings → Extensions → Agile Agent Canvas**.
 
 Run these from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`):
 
+- **Do Next Thing** (`Ctrl+Alt+N` / `Cmd+Alt+N`) / **Quick Task** (`Ctrl+Alt+Q` / `Cmd+Alt+Q`)
+- **Turn This Repo into a Board**
+- **Make Card from Selection** / **Make Card and Start Agent** (also on the editor's right-click menu and the light bulb on `TODO` lines and problems)
 - **Open Visual Canvas**
 - **New Project** / **Load Existing Project** / **Switch Project**
 - **Check Agent Harnesses** / **Stop All Agents** / **Show Agent Run History**

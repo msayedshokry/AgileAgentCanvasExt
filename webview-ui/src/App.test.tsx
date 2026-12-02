@@ -2106,6 +2106,14 @@ describe('App - Side Effects', () => {
 
       expect(mockVsCodeApi.postMessage).toHaveBeenCalledWith({ type: 'loadSampleProject' });
     });
+
+    it('should post repoToBoard when Start from this repo is clicked', () => {
+      render(<App />);
+
+      fireEvent.click(screen.getByRole('button', { name: /Start from this repo/ }));
+
+      expect(mockVsCodeApi.postMessage).toHaveBeenCalledWith({ type: 'repoToBoard' });
+    });
   });
 });
 

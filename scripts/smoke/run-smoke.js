@@ -440,9 +440,40 @@ async function run() {
 
   }
 
+  if (process.env.AAC_SMOKE_MODE === 'sample') {
+    // Low-effort paths: one line of text, or a TODO in the editor, becomes a ready card on disk.
+    const storyFiles = () => findFiles(ctx, p => p.endsWith('.json')).map(p => fs.readFileSync(p, 'utf8')).join('\n');
+    await step('Quick Task makes a ready card', async () => {
+      answers.inputBox.push('Smoke quick task: add a health check');
+      await vscode.commands.executeCommand('agileagentcanvas.quickTask');
+      await sleep(1500);
+      const all = storyFiles();
+      if (!all.includes('Smoke quick task: add a health check')) throw new Error('the card is not in the artifacts folder');
+      if (!all.includes('Quick tasks')) throw new Error('no "Quick tasks" epic');
+      return 'card saved under Quick tasks';
+    });
+    await step('Make Card from a TODO line', async () => {
+      const file = path.join(ws, 'smoke-todo.ts');
+      fs.writeFileSync(file, 'export const x = 1;\n// TODO: handle the empty list\n');
+      const editor = await w.showTextDocument(vscode.Uri.file(file));
+      editor.selection = new vscode.Selection(1, 0, 1, 0);
+      const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', editor.document.uri, new vscode.Range(1, 0, 1, 0));
+      const offered = (actions || []).map(a => a.title).filter(t => /TODO/.test(t));
+      if (!offered.length) throw new Error('no TODO action on the light bulb');
+      await vscode.commands.executeCommand('agileagentcanvas.captureCard');
+      await sleep(1500);
+      const all = storyFiles();
+      if (!all.includes('handle the empty list') || !all.includes('smoke-todo.ts')) throw new Error('the card or its file reference is missing');
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      return `light bulb: ${offered.join(' | ')}`;
+    });
+  }
+
   // Every command a user can run, with each picker and dialog cancelled: none may throw,
   // show an error, or hang. Destructive, network and AI-run commands are left out.
   const SKIP = new Set([
+    // Start agent runs (Do Next Thing starts the top Next Up item; repo-to-board asks the agent).
+    'doNext', 'repoToBoard', 'captureCardAndStart',
     'stopAllAgents', 'undoAgentChanges', 'restorePreMigration', 'cleanupStaleMarkdown', 'cleanupTraces', 'releaseLocks',
     'clearJiraToken', 'setJiraToken', 'migrateToRefArch', 'installValidationHook', 'installToIde', 'newProject', 'loadDemoData',
     'syncGitHubIssues', 'autopilot.runNow', 'askAgent', 'continueWorkflow', 'executeWorkflowStep', 'generateVisualPlan',

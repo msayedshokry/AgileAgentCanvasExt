@@ -17,6 +17,7 @@ import type { NextUpGroup, NextUpRow, ProcessRole } from './next-up';
 import { openArtifact } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
 import type { ArtifactKind } from './types';
+import { startCard } from '../workflow/start-card';
 
 const logger = createLogger('validation');
 const VIEW_ID = 'agileagentcanvas.nextUp';
@@ -153,30 +154,9 @@ export function isBoardRun(row: Readonly<NextUpRow>): boolean {
   return row.gap === 'implement' && row.kind === 'story';
 }
 
-/** Start a story's board run (worktree, agent, verdict, review), like Run again on its card. */
-async function startOnBoard(store: ArtifactStore, storyId: string): Promise<void> {
-  const found = store.findArtifactById(storyId);
-  if (!found) {
-    void vscode.window.showWarningMessage(`${storyId} is not in the project any more.`);
-    return;
-  }
-  // Loaded on use, like the chat launch: the board's run machinery is large.
-  const { kanbanOrchestrator } = await import('../workflow/kanban-orchestrator.js');
-  if (!kanbanOrchestrator) {
-    void vscode.window.showWarningMessage('The board is still starting; try again in a moment.');
-    return;
-  }
-  await vscode.commands.executeCommand('agileagentcanvas.openStoryOnBoard', storyId);
-  // A run that can't start (already running, assigned to a person, locked) resolves
-  // as blocked with its reasons rather than throwing: say why instead of doing nothing.
-  // (The promise settles when the run ends; a finished run reports on its card.)
-  kanbanOrchestrator.runAutonomous(found.artifact, {}).then((result) => {
-    if (result?.status === 'blocked' && result.blockedBy?.length) {
-      void vscode.window.showWarningMessage(`Board run for ${storyId}: ${result.blockedBy.join('; ')}`);
-    }
-  }, (err: unknown) => {
-    void vscode.window.showErrorMessage(`Could not start ${storyId} on the board: ${errMsg(err)}`);
-  });
+/** The highest-ranked row that can be started automatically, if any. */
+export function topStartableRow(rows: readonly NextUpRow[] = latestRows): NextUpRow | null {
+  return rows.find(r => !!r.skill && startPhrase(r) !== null) ?? null;
 }
 
 /** The row behind a tree item a menu command was run on. */
@@ -239,7 +219,7 @@ export function registerNextUpView(context: vscode.ExtensionContext, store: Arti
       }
       // A story ready to implement runs on the board, with the agent picked there.
       if (isBoardRun(row)) {
-        await startOnBoard(store, row.id);
+        await startCard(store, row.id);
         return;
       }
       const skillPath = resolveBundledSkillPath(context.extensionPath, row.skill);

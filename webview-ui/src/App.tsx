@@ -1612,7 +1612,18 @@ function App() {
           <p className="empty-state-body" style={{ fontSize: '12px', opacity: 0.8, marginTop: '4px' }}>
             Use the <strong>folder button</strong> in the toolbar to browse for a different folder or create a new one.
           </p>
+          <p className="empty-state-body">
+            Already have code? <strong>Start from this repo</strong> drafts ready stories from it.
+          </p>
           <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button
+              className="empty-state-sample-btn"
+              onClick={() => vscode.postMessage({ type: 'repoToBoard' })}
+              title="Your coding agent reads the repo and drafts epics and ready stories (you confirm before anything is created)"
+            >
+              <Icon name="code" size={16} />
+              Start from this repo
+            </button>
             <button
               className="empty-state-sample-btn"
               onClick={handleSwitchProject}

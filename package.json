@@ -794,6 +794,10 @@
         "isSticky": true,
         "commands": [
           {
+            "name": "quick",
+            "description": "Just do a small task: describe it and the agent builds it (spec or dev mode)"
+          },
+          {
             "name": "vision",
             "description": "Define product vision and problem statement"
           },
@@ -872,10 +876,6 @@
           {
             "name": "ci",
             "description": "Scaffold CI/CD quality pipeline with test execution and quality gates"
-          },
-          {
-            "name": "quick",
-            "description": "Quick spec + dev flow for small changes (spec or dev mode)"
           },
           {
             "name": "design-thinking",
@@ -961,6 +961,30 @@
       }
     ],
     "commands": [
+      {
+        "command": "agileagentcanvas.doNext",
+        "title": "Agile Agent Canvas: Do Next Thing",
+        "icon": "$(play)"
+      },
+      {
+        "command": "agileagentcanvas.quickTask",
+        "title": "Agile Agent Canvas: Quick Task",
+        "icon": "$(zap)"
+      },
+      {
+        "command": "agileagentcanvas.repoToBoard",
+        "title": "Agile Agent Canvas: Turn This Repo into a Board"
+      },
+      {
+        "command": "agileagentcanvas.captureCard",
+        "title": "Make Card from Selection",
+        "category": "Agile Agent Canvas"
+      },
+      {
+        "command": "agileagentcanvas.captureCardAndStart",
+        "title": "Make Card and Start Agent",
+        "category": "Agile Agent Canvas"
+      },
       {
         "command": "agileagentcanvas.autopilot.open",
         "title": "Agile Agent Canvas: Edit Autopilots"
@@ -1344,6 +1368,16 @@
         "command": "agileagentcanvas.newIdea",
         "key": "ctrl+alt+i",
         "mac": "cmd+alt+i"
+      },
+      {
+        "command": "agileagentcanvas.doNext",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n"
+      },
+      {
+        "command": "agileagentcanvas.quickTask",
+        "key": "ctrl+alt+q",
+        "mac": "cmd+alt+q"
       }
     ],
     "viewsContainers": {
@@ -1387,6 +1421,14 @@
     },
     "menus": {
       "commandPalette": [
+        {
+          "command": "agileagentcanvas.captureCard",
+          "when": "editorIsOpen"
+        },
+        {
+          "command": "agileagentcanvas.captureCardAndStart",
+          "when": "editorIsOpen"
+        },
         {
           "command": "agileagentcanvas.goToStep",
           "when": "false"
@@ -1442,7 +1484,24 @@
           "group": "navigation@1"
         }
       ],
+      "editor/context": [
+        {
+          "command": "agileagentcanvas.captureCard",
+          "when": "resourceScheme == file",
+          "group": "aac@1"
+        },
+        {
+          "command": "agileagentcanvas.captureCardAndStart",
+          "when": "resourceScheme == file",
+          "group": "aac@2"
+        }
+      ],
       "view/title": [
+        {
+          "command": "agileagentcanvas.doNext",
+          "when": "view == agileagentcanvas.nextUp",
+          "group": "navigation@0"
+        },
         {
           "command": "agileagentcanvas.nextUp.filterRole",
           "when": "view == agileagentcanvas.nextUp",
@@ -1495,6 +1554,11 @@
             "type": "boolean",
             "default": true,
             "description": "Automatically save canvas changes (drag, rename, status update, etc.) to the artifact files on disk. When disabled, changes remain in-memory until you use the Sync command. Useful if you want to batch edits before writing."
+          },
+          "agileagentcanvas.notifications.needsYou": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show a notification when a card newly needs you (an approval, a question, a stopped run), with a button to approve or open it. The status-bar count is shown either way."
           },
           "agileagentcanvas.autoReloadExternalChanges": {
             "type": "boolean",
@@ -2050,6 +2114,30 @@
         "title": "Get Started with Agile Agent Canvas",
         "description": "Set up AI-assisted agile development with BMAD workflows and a code-aware knowledge graph — in minutes.",
         "steps": [
+          {
+            "id": "agileagentcanvas.getStarted.repoToBoard",
+            "title": "Turn Your Repo into a Board",
+            "description": "Already have code? Your coding agent reads the repo (layout, README, recent commits, TODOs) and drafts epics and ready stories. You confirm before anything is created.\n\n[Turn This Repo into a Board](command:agileagentcanvas.repoToBoard)",
+            "media": {
+              "image": "resources/icons/agileagentcanvas-icon.png",
+              "altText": "Turn your repo into a board"
+            },
+            "completionEvents": [
+              "onCommand:agileagentcanvas.repoToBoard"
+            ]
+          },
+          {
+            "id": "agileagentcanvas.getStarted.doNext",
+            "title": "Do the Next Thing (Ctrl+Alt+N)",
+            "description": "One key: opens the card that waits on you, else starts the top Next Up item. For a one-off task press Ctrl+Alt+Q, or right-click code or a TODO and choose Make Card.\n\n[Do Next Thing](command:agileagentcanvas.doNext)",
+            "media": {
+              "image": "resources/icons/agileagentcanvas-icon.png",
+              "altText": "Do the next thing"
+            },
+            "completionEvents": [
+              "onCommand:agileagentcanvas.doNext"
+            ]
+          },
           {
             "id": "agileagentcanvas.getStarted.openCanvas",
             "title": "Open the Agile Canvas",

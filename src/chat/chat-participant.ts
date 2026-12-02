@@ -2852,6 +2852,10 @@ After refinement, use \`@agileagentcanvas /apply\` to save changes to the JSON f
         const userPrompt = isDevMode ? prompt.replace(/^dev\s*/i, '').trim() : prompt.replace(/^spec\s*/i, '').trim();
 
         stream.markdown(`## Quick ${subCommand === 'dev' ? 'Dev' : 'Spec'}\n\n`);
+        // The board can run the same task on its own branch, with review and undo.
+        if (userPrompt) {
+            stream.button({ command: 'agileagentcanvas.quickTask', title: 'Run it on the board instead', arguments: [userPrompt] });
+        }
 
         const model = await this.getModel();
         if (!model) {
@@ -4919,6 +4923,7 @@ Engage the user in collaborative discussion — ask clarifying questions when us
                 '### Quick-start categories\n',
                 '| Category | Command |',
                 '|---|---|',
+                '| Just get it done | `/quick <task>`, or **Ctrl+Alt+Q** for a board card and **Ctrl+Alt+N** for the next thing |',
                 '| Planning & requirements | `/vision`, `/requirements`, `/epics` |',
                 '| Development | `/dev`, `/stories`, `/quick` |',
                 '| Testing & quality | `/review-code`, `/ci` |',

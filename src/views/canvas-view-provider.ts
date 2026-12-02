@@ -248,6 +248,9 @@ export class AgileAgentCanvasViewProvider implements vscode.WebviewViewProvider 
                 case 'loadSampleProject':
                     await loadSampleProject(this.store, this.extensionUri);
                     break;
+                case 'repoToBoard':
+                    await vscode.commands.executeCommand('agileagentcanvas.repoToBoard');
+                    break;
                 case 'openDetailTab':
                     if (message.artifactId) {
                         this.openDetailTab(message.artifactId);

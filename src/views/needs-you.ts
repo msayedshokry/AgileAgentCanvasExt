@@ -6,8 +6,9 @@
 // event wiring live in registerNeedsYou().
 
 import * as vscode from 'vscode';
-import { kanbanProgress, type KanbanProgressEvent } from '../workflow/kanban-orchestrator';
+import { kanbanOrchestrator, kanbanProgress, type KanbanProgressEvent } from '../workflow/kanban-orchestrator';
 import { autoScheduler } from '../workflow/auto-scheduler';
+import { createNeedsYouToasts } from './needs-you-toast';
 
 export type AttentionKind = 'approval' | 'stopped' | 'paused' | 'autopilot' | 'question' | 'proposal' | 'assigned';
 
@@ -20,11 +21,14 @@ export interface AttentionItem {
   readonly cardId?: string;
   /** Texts the user needs to see: an agent's questions, or proposed card titles. */
   readonly details?: readonly string[];
+  /** Listed, but not announced with a notification (something else already told the user). */
+  readonly quiet?: boolean;
 }
 
 export interface AttentionExtra {
   readonly cardId?: string;
   readonly details?: readonly string[];
+  readonly quiet?: boolean;
 }
 
 export class NeedsYouTracker {
@@ -81,6 +85,7 @@ export class NeedsYouTracker {
       artifactId, kind, reason, since: prev?.since ?? now,
       ...(extra.cardId ? { cardId: extra.cardId } : {}),
       ...(extra.details?.length ? { details: [...extra.details] } : {}),
+      ...(extra.quiet ? { quiet: true } : {}),
     });
     return true;
   }
@@ -127,11 +132,17 @@ export function registerNeedsYou(
     item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
     item.show();
   };
-  const changed = () => { render(); onChange(tracker.list()); };
+  const toasts = createNeedsYouToasts({
+    focusCard,
+    approve: async (artifactId) => kanbanOrchestrator?.resolveApproval(artifactId, true) ?? false,
+    enabled: () => vscode.workspace.getConfiguration('agileagentcanvas').get<boolean>('notifications.needsYou', true),
+  });
+  const changed = () => { render(); onChange(tracker.list()); toasts.update(tracker.list()); };
   active = { tracker, changed };
 
   context.subscriptions.push(
     item,
+    toasts,
     kanbanProgress.event((evt) => { if (tracker.onProgress(evt)) changed(); }),
     vscode.commands.registerCommand('agileagentcanvas.showNeedsYou', async () => {
       const list = tracker.list();

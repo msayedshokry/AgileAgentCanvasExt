@@ -10,6 +10,10 @@
 
 Clicking a row in Next Up, in Show Traceability, on a card's chip or the quick fix's **Open** now opens the item's form on the canvas. The JSON file opens only for an item the canvas has no card for.
 
+### Feature: Start from the code you have
+
+**Turn This Repo into a Board** drafts epics and ready stories from your repo's layout, README, commits and TODOs; it's offered when a code folder has no board yet. **Do Next Thing** (Ctrl+Alt+N) opens what waits on you or starts the top Next Up item. **Quick Task** (Ctrl+Alt+Q) and **Make Card** (right-click code or the light bulb on a TODO or problem) turn one line into a card. A notification with **Approve** or **Open** appears when a card needs you (`agileagentcanvas.notifications.needsYou`), and reopening VS Code says what finished while you were away.
+
 ## 0.6.1
 
 ### Feature: Agents ask their teammates

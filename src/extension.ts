@@ -6,7 +6,14 @@ import { AgileAgentCanvasChatParticipant } from './chat/chat-participant';
 import { ArtifactsTreeProvider } from './views/artifacts-tree-provider';
 import { WizardStepsProvider } from './views/wizard-steps-provider';
 import { AgenticKanbanViewProvider } from './views/agentic-kanban-view-provider';
-import { registerNeedsYou } from './views/needs-you';
+import { needsYouList, notifyNeedsYou, registerNeedsYou } from './views/needs-you';
+import { showWelcomeBack } from './views/welcome-back';
+import { readRunHistory } from './workflow/harness/run-history';
+import { getOutputFolder } from './workflow/kanban-verdict';
+import { registerDoNext } from './commands/do-next';
+import { offerRepoToBoard, registerRepoToBoard } from './commands/repo-to-board';
+import { registerQuickTask } from './commands/quick-task';
+import { registerEditorCapture } from './views/editor-capture';
 import { registerDevHubCommands } from './commands/dev-hub-commands';
 import { registerAutopilots, type CardSource } from './workflow/autopilot/autopilot-scheduler';
 import { AgentSessionsViewProvider } from './views/agent-sessions-view-provider';
@@ -237,6 +244,13 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(agentProgress.event((p) => agenticKanbanProvider.broadcast({ type: 'kanban:progress', ...p })));
     // Developer hub: project context, metrics, release notes, GitHub Issues sync, story CodeLens.
     registerDevHubCommands(context, artifactStore, (artifactId) => agenticKanbanProvider.broadcast({ type: 'kanban:focusCard', artifactId }));
+    // One key for the next useful thing: what waits on you, the top Next Up item, or a new board/task.
+    registerDoNext(context, artifactStore, (artifactId) => agenticKanbanProvider.broadcast({ type: 'kanban:focusCard', artifactId }));
+    // An existing codebase becomes a first board without a PRD.
+    registerRepoToBoard(context, artifactStore);
+    // A card from one line of text (Ctrl+Alt+Q), and from code in the editor.
+    registerQuickTask(context, artifactStore);
+    registerEditorCapture(context, artifactStore);
     registerAutopilots(context, (id) => epicOf(artifactStore, id), artifactStore as unknown as CardSource);
     // Skills agents can be given (Agents dialog); bundled ones ship in resources/_aac/skills.
     setBundledSkillsRoot(path.join(context.extensionPath, 'resources', '_aac', 'skills'));
@@ -724,9 +738,18 @@ export function activate(context: vscode.ExtensionContext) {
                 // Now that artifacts are loaded, scan traces and push agent
                 // state to the kanban so the user can see which artifacts
                 // were mid-execution and resume or abandon them.
-                restoreInterruptedSessions(agenticKanbanProvider).catch(err => {
-                  logger.warn(`Failed to restore interrupted sessions: ${err instanceof Error ? err.message : String(err)}`);
-                });
+                // Then say in one line what happened while the project was closed
+                // (the restored runs are announced there, not as separate toasts).
+                restoreInterruptedSessions(agenticKanbanProvider)
+                  .catch(err => {
+                    logger.warn(`Failed to restore interrupted sessions: ${err instanceof Error ? err.message : String(err)}`);
+                    return 0;
+                  })
+                  .then(restored => showWelcomeBack(context, restored, {
+                    readHistory: () => readRunHistory(getOutputFolder(), 200),
+                    waiting: needsYouList,
+                  }))
+                  .catch(err => logger.warn(`Welcome-back summary failed: ${err instanceof Error ? err.message : String(err)}`));
 
                 // ── Start the Autonomy lifecycle (#21) ─────────────────
                 // After artifacts are loaded we know the story universe, so
@@ -751,6 +774,8 @@ export function activate(context: vscode.ExtensionContext) {
 
             } catch {
                 logger.info(`Output folder not found (new project?): ${outputUri.fsPath}`);
+                // A code folder with no board yet: offer to draft one from the repo.
+                void offerRepoToBoard(context).catch(err => logger.warn(`Repo-to-board offer failed: ${err instanceof Error ? err.message : String(err)}`));
             }
 
             // Set context key so the Agentic Kanban view shows in the sidebar.
@@ -1173,6 +1198,9 @@ async function openCanvasPanel(context: vscode.ExtensionContext, store: Artifact
                 case 'loadSampleProject':
                     await loadSampleProject(store, context.extensionUri);
                     break;
+                case 'repoToBoard':
+                    await vscode.commands.executeCommand('agileagentcanvas.repoToBoard');
+                    break;
                 case 'openDetailTab':
                     if (message.artifactId) {
                         openDetailTab(message.artifactId, context, store);
@@ -1566,17 +1594,19 @@ async function cleanupStaleMarkdownFiles(folderUri: vscode.Uri): Promise<{ count
     return { count };
 }
 
-async function restoreInterruptedSessions(kanbanProvider: AgenticKanbanViewProvider): Promise<void> {
+/** Put runs VS Code closed on back on their cards; returns how many were restored. */
+async function restoreInterruptedSessions(kanbanProvider: AgenticKanbanViewProvider): Promise<number> {
   const traceRecorder = getTraceRecorder();
   const interrupted = await traceRecorder.scanInterruptedSessions();
 
   if (interrupted.length === 0) {
     logger.debug('[Restore] No interrupted sessions found');
-    return;
+    return 0;
   }
 
   logger.info(`[Restore] Found ${interrupted.length} interrupted session(s) — restoring agent state`);
 
+  let restored = 0;
   for (const session of interrupted) {
     if (!session.artifactId) {
       logger.debug(`[Restore] Skipping session ${session.sessionId} — no artifact ID`);
@@ -1613,8 +1643,12 @@ async function restoreInterruptedSessions(kanbanProvider: AgenticKanbanViewProvi
       }
     );
 
+    // Also list it under "needs you", so the status bar and Inbox show it.
+    notifyNeedsYou(session.artifactId, 'stopped', 'Interrupted when VS Code closed', { quiet: true });
+    restored++;
     logger.info(`[Restore] Restored agent state for ${session.artifactId} (${session.workflowId})`);
   }
+  return restored;
 }
 
 export function deactivate() {
