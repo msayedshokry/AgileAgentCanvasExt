@@ -15,7 +15,9 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-smoke-run-'));
 const ws = path.join(root, 'taskflow-pro');
 // --empty: a first-time user in an empty folder; default: a copy of the sample project.
 // --perf <folder>: time the everyday commands on a copy of a (large) project's artifacts folder.
-const empty = process.argv.includes('--empty');
+// --empty-next: an empty folder where the first thing pressed is Do Next Thing (repo to board, stand-in agent).
+const emptyNext = process.argv.includes('--empty-next');
+const empty = process.argv.includes('--empty') || emptyNext;
 // --repo: a clone of this repo's recent history, no board yet, on the REAL agent CLI (uses its sign-in).
 // --reopen: after the sample run, open the same workspace again (welcome-back line).
 const repoMode = process.argv.includes('--repo');
@@ -24,6 +26,8 @@ const perfAt = process.argv.indexOf('--perf');
 const perfSrc = perfAt >= 0 ? process.argv[perfAt + 1] : undefined;
 if (repoMode) execFileSync('git', ['clone', '-q', '--depth', '40', `file://${repo.replace(/\\/g, '/')}`, ws]);
 else if (empty) fs.mkdirSync(ws, { recursive: true });
+// A tiny code project with no board yet, so Do Next Thing turns it into one.
+if (emptyNext) fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ name: 'smoke-app', scripts: { test: 'node --test' } }, null, 2));
 else fs.cpSync(perfSrc ?? path.join(repo, 'resources', 'sample-project'), path.join(ws, '.agileagentcanvas-context'), { recursive: true });
 fs.mkdirSync(path.join(root, 'user', 'User'), { recursive: true });
 fs.writeFileSync(path.join(root, 'user', 'User', 'settings.json'), JSON.stringify({
@@ -48,7 +52,7 @@ const pathWithFake = repoMode ? realPath : `${bin}${path.delimiter}${realPath}`;
 // --jira: a fake Jira on localhost for the Jira commands (never a real site).
 const jira = process.argv.includes('--jira') ? await startFakeJira() : undefined;
 const code = process.platform === 'win32' ? 'code.cmd' : 'code';
-const mode = repoMode ? 'repo' : empty ? 'empty' : perfSrc ? 'perf' : 'sample';
+const mode = repoMode ? 'repo' : emptyNext ? 'empty-next' : empty ? 'empty' : perfSrc ? 'perf' : 'sample';
 // Not spawnSync: the fake Jira answers from this process while VS Code runs.
 const launch = (runMode, resultFile) => new Promise(resolve => {
   const child = spawn(code, [

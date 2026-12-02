@@ -13,7 +13,9 @@ vi.mock('vscode', () => ({
     executeCommand: async (id: string, arg?: unknown) => { h.executed.push([id, arg]); },
   },
   window: { setStatusBarMessage: () => ({ dispose: () => undefined }) },
+  workspace: { workspaceFolders: [{ uri: { fsPath: '/repo' } }] },
 }));
+vi.mock('../workflow/repo-board', () => ({ looksLikeCodeRepo: () => true }));
 vi.mock('../views/needs-you', () => ({ needsYouList: () => h.waiting }));
 vi.mock('../validation/next-up-view', () => ({ topStartableRow: () => h.top }));
 
@@ -24,21 +26,30 @@ import type { NextUpRow } from '../validation/next-up';
 const waiting: AttentionItem = { artifactId: 'S-1', kind: 'approval', reason: 'Approval needed', since: 1 };
 const row = { id: 'S-2', gap: 'implement', kind: 'story', skill: 'aac-dev-story' } as unknown as NextUpRow;
 
+const planned = { hasArtifacts: true, isCodeRepo: true };
+const codeNoBoard = { hasArtifacts: false, isCodeRepo: true };
+const emptyFolder = { hasArtifacts: false, isCodeRepo: false };
+
 describe('chooseNextAction', () => {
   it('opens what waits on you before anything else', () => {
-    expect(chooseNextAction([waiting], row, true)).toEqual({ kind: 'needs-you', item: waiting });
+    expect(chooseNextAction([waiting], row, planned)).toEqual({ kind: 'needs-you', item: waiting });
+    expect(chooseNextAction([waiting], row, codeNoBoard)).toEqual({ kind: 'needs-you', item: waiting });
+  });
+
+  it('turns a code folder with no board into one, even though Next Up has a first step', () => {
+    expect(chooseNextAction([], row, codeNoBoard)).toEqual({ kind: 'repo-to-board' });
   });
 
   it('starts the top Next Up item when nothing waits', () => {
-    expect(chooseNextAction([], row, true)).toEqual({ kind: 'next-up', row });
+    expect(chooseNextAction([], row, planned)).toEqual({ kind: 'next-up', row });
   });
 
-  it('turns the repo into a board when the project is empty', () => {
-    expect(chooseNextAction([], null, false)).toEqual({ kind: 'repo-to-board' });
+  it('follows Next Up in an empty folder with no code (its first step)', () => {
+    expect(chooseNextAction([], row, emptyFolder)).toEqual({ kind: 'next-up', row });
   });
 
   it('asks for a quick task when the plan has nothing left to start', () => {
-    expect(chooseNextAction([], null, true)).toEqual({ kind: 'quick-task' });
+    expect(chooseNextAction([], null, planned)).toEqual({ kind: 'quick-task' });
   });
 });
 
@@ -46,6 +57,10 @@ describe('hasArtifacts', () => {
   it('ignores empty lists, empty objects and plain values', () => {
     expect(hasArtifacts({ epics: [], prd: {}, projectName: 'x' })).toBe(false);
     expect(hasArtifacts(undefined)).toBe(false);
+  });
+
+  it("ignores the store's empty default containers", () => {
+    expect(hasArtifacts({ requirements: { functional: [], nonFunctional: [], additional: [] }, epics: [], currentStep: 'vision', uiState: { zoom: 1 } })).toBe(false);
   });
 
   it('sees any epic or document', () => {

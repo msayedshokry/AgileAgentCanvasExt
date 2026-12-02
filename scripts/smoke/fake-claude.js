@@ -32,6 +32,17 @@ let prompt = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => { prompt += d; });
 process.stdin.on('end', () => {
+  // Turn This Repo into a Board: answer with a small board, as JSON on stdout.
+  if (prompt.includes('setting up a work board for an existing codebase')) {
+    console.log(JSON.stringify({ epics: [{
+      title: 'Smoke: first steps',
+      stories: [
+        { title: 'Smoke: add a README', userStory: 'explain what the project is for', acceptanceCriteria: ['README.md says what the project does'] },
+        { title: 'Smoke: add a first test', acceptanceCriteria: ['npm test runs one passing test'] },
+      ],
+    }] }));
+    return;
+  }
   // Asked as a teammate: try an edit (the board undoes it), then answer.
   const answerAt = /Write your answer \(only the JSON object\) to this file, creating it: (.+)/.exec(prompt);
   if (answerAt && prompt.includes('asks you a question in your area')) {

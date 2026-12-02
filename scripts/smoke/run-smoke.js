@@ -86,6 +86,24 @@ async function run() {
     return;
   }
 
+  if (process.env.AAC_SMOKE_MODE === 'empty-next') {
+    // A first-time user in an empty folder presses Ctrl+Alt+N before anything else.
+    await step('Do Next Thing on an empty folder turns it into a board', async () => {
+      answers.info.push([/^Create \d+ stor/, 'Create']);
+      await vscode.commands.executeCommand('agileagentcanvas.doNext');
+      const preview = out.warnings.find(m => /^info: Create \d+ stor/.test(m));
+      if (!preview) throw new Error(`no preview; messages: ${out.warnings.concat(out.errors).slice(-4).join(' | ')}`);
+      await sleep(1500);
+      const all = fs.existsSync(ctx) ? findFiles(ctx, p => p.endsWith('.json')).map(p => fs.readFileSync(p, 'utf8')).join('\n') : '';
+      for (const title of ['Smoke: add a README', 'Smoke: add a first test']) {
+        if (!all.includes(title)) throw new Error(`"${title}" not on disk`);
+      }
+      return preview.slice(6);
+    });
+    fs.writeFileSync(process.env.AAC_SMOKE_OUT, JSON.stringify(out, null, 2));
+    return;
+  }
+
   if (process.env.AAC_SMOKE_MODE === 'reopen') {
     // Second open of the sample run's workspace: what happened while it was closed, with Continue.
     await step('Reopen says what happened, with Continue', async () => {
