@@ -3005,9 +3005,24 @@ body.ac-force-dark {
   line-height: 1.5;
 }
 
-/* .empty-state-sample-btn: primary button, styles/buttons.css. */
+/* .empty-state-sample-btn: primary button, styles/buttons.css. The one main
+   action ("Start from this repo"); the other two are secondary .btn below it. */
 .empty-state-sample-btn {
   margin-top: 16px;
+}
+
+.empty-state-secondary {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.empty-state-hint {
+  margin-top: 16px;
+  font-size: 12px;
+  opacity: 0.8;
 }
 
 /* Toast notifications */

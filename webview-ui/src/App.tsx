@@ -1606,26 +1606,20 @@ function App() {
           <div className="empty-state-icon"><Icon name="empty-canvas" size={48} /></div>
           <h2 className="empty-state-title">No artifacts loaded</h2>
           <p className="empty-state-body">
-            Use <strong>Agile Agent Canvas: Load Existing Project</strong> to load a project,
-            or click <strong>Add</strong> in the toolbar to create your first artifact.
+            Already have code? Your coding agent reads this repo and drafts epics and ready stories.
+            You confirm before anything is created.
           </p>
-          <p className="empty-state-body" style={{ fontSize: '12px', opacity: 0.8, marginTop: '4px' }}>
-            Use the <strong>folder button</strong> in the toolbar to browse for a different folder or create a new one.
-          </p>
-          <p className="empty-state-body">
-            Already have code? <strong>Start from this repo</strong> drafts ready stories from it.
-          </p>
-          <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <button
+            className="empty-state-sample-btn"
+            onClick={() => vscode.postMessage({ type: 'repoToBoard' })}
+            title="Your coding agent reads the repo and drafts epics and ready stories (you confirm before anything is created)"
+          >
+            <Icon name="code" size={16} />
+            Start from this repo
+          </button>
+          <div className="empty-state-secondary">
             <button
-              className="empty-state-sample-btn"
-              onClick={() => vscode.postMessage({ type: 'repoToBoard' })}
-              title="Your coding agent reads the repo and drafts epics and ready stories (you confirm before anything is created)"
-            >
-              <Icon name="code" size={16} />
-              Start from this repo
-            </button>
-            <button
-              className="empty-state-sample-btn"
+              className="btn"
               onClick={handleSwitchProject}
               title="Browse for an existing folder or create a new project folder"
             >
@@ -1633,7 +1627,7 @@ function App() {
               Browse / New Folder
             </button>
             <button
-              className="empty-state-sample-btn"
+              className="btn"
               onClick={() => vscode.postMessage({ type: 'loadSampleProject' })}
               title="Create a sample project with all artifact types and dependencies"
             >
@@ -1641,6 +1635,9 @@ function App() {
               Create Sample Project
             </button>
           </div>
+          <p className="empty-state-body empty-state-hint">
+            Or run <strong>Agile Agent Canvas: Load Existing Project</strong>, or click <strong>Add</strong> in the toolbar to create your first artifact.
+          </p>
         </div>
       )}
       {externalChange && (
