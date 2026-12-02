@@ -68,6 +68,16 @@ Screenshots come from the real extension, built from the branch you are changing
 5. Look at every image before committing: no tooltips, no notifications, no sign-in prompts or error banners, nothing personal. The test profile turns Codeburn off (`agileagentcanvas.codeburn.enabled: false`): its status bar item shows your real AI spend, so never shoot with it on. It also uses VS Code's simple file dialogs and custom dialogs, so save prompts (Export image) and confirmations (Sign off) appear inside the window and can be answered with keys.
 
    If clicks or keys don't reach the canvas, or Windows won't bring the window to the front while you work, drive it over DevTools instead: start the test profile's `Code.exe` with `--remote-debugging-port=9333` (the `code` launcher drops the flag), then send keys and clicks and take captures through the DevTools protocol. If the canvas stays blank with `ERR_NAME_NOT_RESOLVED` on its assets, close VS Code, delete `vsc-user\Service Worker` and start it again.
+
+   `scripts/readme-assets/vscode-cdp-shot.mjs` does this in one command and needs no focus, so it runs while you work. It opens a fresh folder in its own profile, runs palette commands and saves one PNG per theme:
+
+   ```bash
+   node scripts/readme-assets/vscode-cdp-shot.mjs                        # empty code folder, canvas, light + dark
+   node scripts/readme-assets/vscode-cdp-shot.mjs --folder sample --theme dark --command "Agile Agent Canvas: Show Thread"
+   node scripts/readme-assets/vscode-cdp-shot.mjs --vsix out.vsix        # the packaged build, for README images
+   ```
+
+   Without `--vsix` it runs your checkout as the extension under development: fine for checking a UI change, but take README images with `--vsix`. Options are listed at the top of the file.
 6. Close the test window. Its files stay in `%TEMP%\aac-readme\<id>`, which setup-vscode.ps1 prints. Each checkout (each worktree) gets its own folder and window, so two sessions taking screenshots at once neither wipe nor drive each other's window.
 
 ## Text
