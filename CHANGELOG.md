@@ -4,6 +4,8 @@
 
 ## 0.6.2
 
+Open a repo, press one key, approve what comes back: the board can start from the code you have instead of a plan. Saves are fast and schema-correct, and GitHub Issues sync imports each issue once. Full notes: [docs/changelog/0.6.2.md](docs/changelog/0.6.2.md).
+
 ### Feature: Start from the code you have
 
 **Turn This Repo into a Board** drafts epics and ready stories from your repo's layout, README, commits and TODOs; it's offered when a code folder has no board yet, and it's the main button on the empty canvas (**Start from this repo**). **Do Next Thing** (Ctrl+Alt+N) opens what waits on you, drafts a board for a code folder that has none, or starts the top Next Up item. **Quick Task** (Ctrl+Alt+Q) and **Make Card** (right-click code or the light bulb on a TODO or problem) turn one line into a card. A notification with **Approve** or **Open** appears when a card needs you (`agileagentcanvas.notifications.needsYou`), and reopening VS Code says what finished or waits, with **Continue**. Quick cards start with placeholder criteria that **Fill with AI** can write.
