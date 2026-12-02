@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: GitHub Issues sync imports each issue once
+
+**Sync GitHub Issues** didn't recognise stories it had imported, so every sync imported each open issue again, and closing or reopening issues from the board never happened. Imports were also refused under the new draft "GitHub Issues" epic, and each one started an AI run to write acceptance criteria. Now an issue is imported once, as a Ready for Dev story with a default criterion, and later syncs close and reopen it as its story moves.
+
 ### Changed: Traceability is easy to find
 
 **Show Traceability** was only in the Command Palette. Now it is also a button on the Next Up view, **Traceability** in the canvas's ⋯ menu, and a link under **Needs attention** on the Thread's project page, which opens on the gaps. Coverage warnings in Problems (an untested, unimplemented or unproven requirement, a failing test) offer it as a quick fix, on the matching filter.

@@ -12,6 +12,7 @@ import { readRunHistory } from '../workflow/harness/run-history';
 import { computeMetrics, renderMetricsMarkdown, renderReleaseNotes, storiesFromCommitSubjects, type DoneStory } from '../workflow/harness/dev-insights';
 import { parseIssues, planIssueSync, type LinkedStory, type SyncAction } from '../workflow/harness/github-issues';
 import { execTool } from '../workflow/harness/git-cli';
+import { createCard, ensureEpic } from '../workflow/quick-card';
 import { getOutputFolder } from '../workflow/kanban-verdict';
 import { costTracker } from '../chat/cost-tracker';
 import { createLogger } from '../utils/logger';
@@ -21,7 +22,19 @@ const logger = createLogger('dev-hub-commands');
 const ISSUE_SYNC_STATE = 'agileagentcanvas.issueSyncStatuses';
 const ISSUES_EPIC_TITLE = 'GitHub Issues';
 
-interface StoryLike { id: string; title?: string; status?: string; description?: string; userStory?: unknown; metadata?: Record<string, unknown> }
+interface StoryLike { id: string; title?: string; status?: string; description?: string; userStory?: unknown; githubIssue?: unknown; metadata?: Record<string, unknown> }
+
+/**
+ * Each story with the GitHub issue it was imported from. The store flattens
+ * `metadata` onto the story, so the link is `githubIssue` on the story itself
+ * (`metadata.githubIssue` is read too, for hand-written files). Exported for tests.
+ */
+export function linkedStories(store: ArtifactStore): LinkedStory[] {
+  return epicsOf(store).flatMap((e) => (e.stories ?? []).map((s) => {
+    const issue = s.githubIssue ?? s.metadata?.githubIssue;
+    return { id: s.id, status: String(s.status ?? ''), issueNumber: typeof issue === 'number' ? issue : undefined };
+  }));
+}
 interface EpicLike { id: string; title?: string; stories?: StoryLike[] }
 
 const root = (): string | undefined => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -107,11 +120,7 @@ async function syncGitHubIssues(context: vscode.ExtensionContext, store: Artifac
     return;
   }
   const issues = parseIssues(list.stdout);
-  const stories: LinkedStory[] = epicsOf(store).flatMap((e) => (e.stories ?? []).map((s) => ({
-    id: s.id,
-    status: String(s.status ?? ''),
-    issueNumber: typeof s.metadata?.githubIssue === 'number' ? s.metadata.githubIssue : undefined,
-  })));
+  const stories = linkedStories(store);
   const last = new Map(Object.entries(context.workspaceState.get<Record<string, string>>(ISSUE_SYNC_STATE, {})));
   const actions = planIssueSync(issues, stories, last);
   if (actions.length === 0) {
@@ -133,22 +142,18 @@ async function syncGitHubIssues(context: vscode.ExtensionContext, store: Artifac
 /** Exported for tests. */
 export async function applyIssueActions(actions: SyncAction[], store: ArtifactStore, cwd: string): Promise<void> {
   let failed = 0;
-  let epicId = epicsOf(store).find((e) => e.title === ISSUES_EPIC_TITLE)?.id;
+  let epicId: string | undefined;
   for (const a of actions) {
     try {
       if (a.kind === 'import') {
-        if (!epicId) {
-          const epic = store.createEpic();
-          await store.updateArtifact('epic', epic.id, { title: ISSUES_EPIC_TITLE, goal: 'Work imported from GitHub Issues', status: 'ready' } as ArtifactChanges);
-          epicId = epic.id;
-        }
-        const story = store.createStory(epicId);
-        await store.updateArtifact('story', story.id, {
+        // Like a quick card: a ready holding epic, a default acceptance criterion
+        // (so no AI run per issue to write some), and no empty story left on failure.
+        epicId ??= await ensureEpic(store, ISSUES_EPIC_TITLE, 'Work imported from GitHub Issues');
+        await createCard(store, {
           title: a.issue.title,
           notes: `${a.issue.body}\n\nGitHub: ${a.issue.url}`.trim(),
-          status: 'ready-for-dev',
           metadata: { githubIssue: a.issue.number, githubUrl: a.issue.url },
-        } as ArtifactChanges);
+        }, epicId);
       } else if (a.kind === 'close-issue') {
         const r = await execTool('gh', ['issue', 'close', String(a.issueNumber), '--comment', `Completed on the Agile Agent Canvas board (${a.storyId}).`], cwd);
         if (r.code !== 0) throw new Error(r.stderr);

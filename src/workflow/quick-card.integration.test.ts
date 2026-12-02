@@ -13,6 +13,7 @@ import * as path from 'path';
 const h = vi.hoisted(() => ({
   settings: { 'harness.relationalGuards': true, autoSync: false } as Record<string, unknown>,
   info: [] as string[],
+  asks: 0,
 }));
 
 vi.mock('vscode', () => {
@@ -77,7 +78,7 @@ vi.mock('vscode', () => {
 
 // No agent in tests: policy auto-fixes that would ask one fall back to defaults at once.
 vi.mock('./harness/board-ask', () => ({
-  askBoardModel: async () => ({ ok: false, error: 'no agent in tests' }),
+  askBoardModel: async () => { h.asks++; return { ok: false, error: 'no agent in tests' }; },
   signalFor: () => ({ signal: new AbortController().signal, dispose: () => {} }),
 }));
 
@@ -85,7 +86,8 @@ import * as vscode from 'vscode';
 import { ArtifactStore } from '../state/artifact-store';
 import type { ArtifactChanges } from '../types';
 import { createCard, createQuickCard, DEFAULT_CRITERION, QUICK_EPIC_TITLE } from './quick-card';
-import { applyIssueActions } from '../commands/dev-hub-commands';
+import { applyIssueActions, linkedStories } from '../commands/dev-hub-commands';
+import { planIssueSync } from './harness/github-issues';
 
 const SAMPLE = path.resolve(__dirname, '../../resources/sample-project');
 
@@ -101,6 +103,7 @@ beforeEach(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-quick-card-'));
   fs.cpSync(SAMPLE, tmp, { recursive: true });
   h.info = [];
+  h.asks = 0;
   const context = {
     subscriptions: [],
     globalState: { get: () => undefined, update: async () => {} },
@@ -143,15 +146,37 @@ describe('cards without planning — real store, relational guards on', () => {
     expect(statusOf(id)).toBe('backlog');
   });
 
-  it('a GitHub issue imports as a Ready for Dev story', async () => {
-    await applyIssueActions([{
-      kind: 'import',
-      issue: { number: 42, title: 'Crash on empty list', body: 'Steps…', state: 'OPEN', url: 'https://example.test/issues/42', labels: [] },
-    }], store, tmp);
-    expect(h.info).toEqual(['Issue sync applied 1 change(s).']);
+  it('GitHub issues import as Ready for Dev stories, linked to their issue, with no AI run', async () => {
+    const issue = (n: number, title: string) =>
+      ({ kind: 'import' as const, issue: { number: n, title, body: 'Steps…', state: 'OPEN' as const, url: `https://example.test/issues/${n}`, labels: [] } });
+    await applyIssueActions([issue(42, 'Crash on empty list'), issue(43, 'Slow search')], store, tmp);
+    expect(h.info).toEqual(['Issue sync applied 2 change(s).']);
+    // Each story has a criterion, so the required-fields policy never asks the agent.
+    expect(h.asks).toBe(0);
     const epic = epicTitled('GitHub Issues');
     expect(epic?.status).toBe('ready');
+    expect(epics().filter(e => e.title === 'GitHub Issues')).toHaveLength(1);
     const story = epic?.stories?.find(s => s.title === 'Crash on empty list');
     expect(story?.status).toBe('ready-for-dev');
+    // The store flattens metadata onto the story: the link is `githubIssue` on it.
+    expect(store.findArtifactById(story!.id)?.artifact).toMatchObject({
+      githubIssue: 42,
+      notes: 'Steps…\n\nGitHub: https://example.test/issues/42',
+    });
+  });
+
+  it('a second sync, even after a reload, recognises imported issues and imports nothing again', async () => {
+    const issues = [42, 43].map(n => ({ number: n, title: `Issue ${n}`, body: '', state: 'OPEN' as const, url: `https://example.test/issues/${n}`, labels: [] }));
+    await applyIssueActions(issues.map(issue => ({ kind: 'import' as const, issue })), store, tmp);
+    expect(planIssueSync(issues, linkedStories(store), new Map())).toEqual([]);
+
+    await store.syncToFiles();
+    const reloaded = new ArtifactStore({
+      subscriptions: [], globalState: { get: () => undefined, update: async () => {} },
+      workspaceState: { get: () => undefined, update: async () => {} }, secrets: {},
+    } as unknown as vscode.ExtensionContext);
+    await reloaded.loadFromFolder(vscode.Uri.file(tmp));
+    expect(linkedStories(reloaded).filter(s => s.issueNumber).map(s => s.issueNumber).sort()).toEqual([42, 43]);
+    expect(planIssueSync(issues, linkedStories(reloaded), new Map())).toEqual([]);
   });
 });

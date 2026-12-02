@@ -25,6 +25,8 @@ export interface CardDraft {
   readonly acceptanceCriteria?: readonly string[];
   readonly references?: readonly StoryReference[];
   readonly status?: 'ready-for-dev' | 'backlog';
+  /** Extra story metadata (e.g. the GitHub issue it came from). */
+  readonly metadata?: Readonly<Record<string, unknown>>;
 }
 
 interface EpicLike { id: string; title?: string; status?: string }
@@ -68,6 +70,7 @@ export async function createCard(store: CardStore, draft: CardDraft, epicId: str
   const criteria = draft.acceptanceCriteria?.length ? draft.acceptanceCriteria : [DEFAULT_CRITERION];
   changes.acceptanceCriteria = criteria.map((criterion, i) => ({ id: `AC-${i + 1}`, criterion }));
   if (draft.references?.length) changes.references = [...draft.references];
+  if (draft.metadata) changes.metadata = { ...draft.metadata };
   try {
     await store.updateArtifact('story', story.id, changes as ArtifactChanges);
   } catch (err) {
