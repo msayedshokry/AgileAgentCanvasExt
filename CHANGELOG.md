@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.2
+
 ### Fixed: Saving a story no longer waits on AI
 
 Saving a story that had no user story or acceptance criteria yet, such as one just added on the canvas, asked the board's agent to write them and waited up to a minute for its answer, on every save. Edits now fill missing fields with placeholders straight away and never call AI. To have them written, click **Fill with AI** on the story's card: it shows while the user story or criteria are empty or placeholders, and fills only those.
