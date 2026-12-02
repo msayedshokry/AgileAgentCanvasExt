@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardTitle, createCard, createQuickCard, ensureEpic, QUICK_EPIC_TITLE, type CardStore } from './quick-card';
+import { cardTitle, createCard, createQuickCard, DEFAULT_CRITERION, ensureEpic, QUICK_EPIC_TITLE, type CardStore } from './quick-card';
 
 interface FakeEpic { id: string; title?: string; goal?: string; status?: string; stories: Array<Record<string, unknown>> }
 
@@ -64,6 +64,7 @@ describe('createQuickCard', () => {
       title: 'Add a dark mode toggle',
       status: 'ready-for-dev',
       userStory: { asA: 'developer', iWant: 'Add a dark mode toggle', soThat: '' },
+      acceptanceCriteria: [{ id: 'AC-1', criterion: DEFAULT_CRITERION }],
     });
   });
 

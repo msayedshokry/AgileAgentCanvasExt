@@ -130,7 +130,8 @@ async function syncGitHubIssues(context: vscode.ExtensionContext, store: Artifac
   await context.workspaceState.update(ISSUE_SYNC_STATE, snapshot);
 }
 
-async function applyIssueActions(actions: SyncAction[], store: ArtifactStore, cwd: string): Promise<void> {
+/** Exported for tests. */
+export async function applyIssueActions(actions: SyncAction[], store: ArtifactStore, cwd: string): Promise<void> {
   let failed = 0;
   let epicId = epicsOf(store).find((e) => e.title === ISSUES_EPIC_TITLE)?.id;
   for (const a of actions) {
