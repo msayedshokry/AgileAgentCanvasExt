@@ -10,9 +10,20 @@ const GIT_TIMEOUT_MS = 60_000;
 
 export interface ExecResult { stdout: string; stderr: string; code: number }
 
+/**
+ * Smoke runs only (scripts/smoke sets both variables): `gh` runs as
+ * `node <AAC_SMOKE_GH>`, a stand-in, since execFile without a shell can't
+ * start a .cmd shim on Windows.
+ */
+function resolveTool(tool: string, args: readonly string[]): [string, string[]] {
+  const fakeGh = process.env.AAC_SMOKE_OUT ? process.env.AAC_SMOKE_GH : undefined;
+  return tool === 'gh' && fakeGh ? ['node', [fakeGh, ...args]] : [tool, [...args]];
+}
+
 export function execTool(tool: string, args: readonly string[], cwd?: string, timeoutMs = GIT_TIMEOUT_MS): Promise<ExecResult> {
+  const [file, fileArgs] = resolveTool(tool, args);
   return new Promise((resolve) => {
-    cp.execFile(tool, [...args], { cwd, timeout: timeoutMs, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    cp.execFile(file, fileArgs, { cwd, timeout: timeoutMs, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       const code = err ? (typeof err.code === 'number' ? err.code : 1) : 0;
       resolve({ stdout: String(stdout ?? ''), stderr: String(stderr ?? '') || (err && !stderr ? err.message : ''), code });
     });

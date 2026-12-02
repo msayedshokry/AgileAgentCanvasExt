@@ -519,6 +519,41 @@ async function run() {
       return shown ? shown.slice(6) : 'approved';
     });
 
+    // Sync GitHub Issues against the stand-in gh (scripts/smoke/fake-gh.js): two open issues.
+    const issueCopies = (n) => {
+      const ids = new Set();
+      for (const p of findFiles(ctx, f => f.endsWith('.json'))) {
+        const walk = (v) => {
+          if (Array.isArray(v)) v.forEach(walk);
+          else if (v && typeof v === 'object') {
+            if (v.githubIssue === n && typeof v.id === 'string') ids.add(v.id);
+            Object.values(v).forEach(walk);
+          }
+        };
+        try { walk(JSON.parse(fs.readFileSync(p, 'utf8'))); } catch { /* not JSON we read */ }
+      }
+      return ids.size;
+    };
+    await step('Sync GitHub Issues imports each open issue once', async () => {
+      answers.warning.push('Apply');
+      await vscode.commands.executeCommand('agileagentcanvas.syncGitHubIssues');
+      await sleep(1500);
+      const counts = [issueCopies(101), issueCopies(102)];
+      if (counts.join() !== '1,1') throw new Error(`stories per issue: #101 ${counts[0]}, #102 ${counts[1]}; messages: ${out.warnings.slice(-3).join(' | ')}`);
+      return 'one story each for #101 and #102';
+    });
+    await step('A second sync imports nothing again', async () => {
+      const before = out.warnings.length;
+      answers.warning.length = 0; // an Apply prompt now would be a bug: nothing answers it
+      await vscode.commands.executeCommand('agileagentcanvas.syncGitHubIssues');
+      await sleep(1500);
+      const said = out.warnings.slice(before);
+      if (!said.some(m => /already in sync/.test(m))) throw new Error(`said: ${said.join(' | ') || 'nothing'}`);
+      const counts = [issueCopies(101), issueCopies(102)];
+      if (counts.join() !== '1,1') throw new Error(`stories per issue after the second sync: ${counts.join(', ')}`);
+      return said.find(m => /already in sync/.test(m)).replace(/^info: /, '');
+    });
+
     // Do Next Thing (Ctrl+Alt+N): a card waiting on you first, else the top Next Up item.
     // Commands the extension runs are logged by wrapping executeCommand (same API object).
     const execLog = [];

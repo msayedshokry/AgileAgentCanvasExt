@@ -38,6 +38,10 @@ fs.mkdirSync(bin, { recursive: true });
 const fake = path.join(repo, 'scripts', 'smoke', 'fake-claude.js');
 fs.writeFileSync(path.join(bin, 'claude.cmd'), `@node "${fake}" %*\r\n`);
 fs.writeFileSync(path.join(bin, 'claude'), `#!/bin/sh\nexec node "${fake}" "$@"\n`, { mode: 0o755 });
+// And a stand-in `gh` (scripts/smoke/fake-gh.js) for Sync GitHub Issues: the extension runs it
+// as `node fake-gh.js` when AAC_SMOKE_GH is set (git-cli.ts); its calls go to gh.log.
+const fakeGh = path.join(repo, 'scripts', 'smoke', 'fake-gh.js');
+const ghLog = path.join(root, 'gh.log');
 const realPath = process.env.PATH ?? process.env.Path ?? '';
 const pathWithFake = repoMode ? realPath : `${bin}${path.delimiter}${realPath}`;
 
@@ -52,7 +56,7 @@ const launch = (runMode, resultFile) => new Promise(resolve => {
     `--user-data-dir=${path.join(root, 'user')}`, `--extensions-dir=${path.join(root, 'ext')}`,
     `--extensionDevelopmentPath=${repo}`, `--extensionTestsPath=${path.join(repo, 'scripts', 'smoke', 'run-smoke.js')}`,
   ], {
-    env: { ...process.env, PATH: pathWithFake, Path: pathWithFake, AAC_SMOKE_OUT: resultFile, AAC_SMOKE_MODE: runMode, ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
+    env: { ...process.env, PATH: pathWithFake, Path: pathWithFake, AAC_SMOKE_OUT: resultFile, AAC_SMOKE_MODE: runMode, AAC_FAKE_GH_LOG: ghLog, ...(repoMode ? {} : { AAC_SMOKE_GH: fakeGh }), ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
     stdio: 'inherit', shell: process.platform === 'win32',
   });
   const timer = setTimeout(() => child.kill(), 600_000);
