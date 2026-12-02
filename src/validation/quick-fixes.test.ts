@@ -2,7 +2,7 @@
 
 import { describe, it, expect } from 'vitest';
 import type { BmadArtifacts } from '../types';
-import { findingForDiagnostic, removeReferenceChanges, storeUpdate } from './quick-fixes';
+import { findingForDiagnostic, removeReferenceChanges, storeUpdate, traceabilityFilterFor } from './quick-fixes';
 import { validateProject } from './validate';
 
 describe('removeReferenceChanges', () => {
@@ -56,5 +56,15 @@ describe('storeUpdate', () => {
 
   it('passes epic and story changes through unchanged', () => {
     expect(storeUpdate('story', { requirementRefs: ['FR-1'] })).toEqual({ requirementRefs: ['FR-1'] });
+  });
+});
+
+describe('traceabilityFilterFor', () => {
+  it('sends requirement coverage gaps to the gaps filter and failures to the failing one', () => {
+    expect(traceabilityFilterFor('unverified-requirement')).toBe('gaps');
+    expect(traceabilityFilterFor('unimplemented-requirement')).toBe('gaps');
+    expect(traceabilityFilterFor('unproven-requirement')).toBe('failing');
+    expect(traceabilityFilterFor('failing-test-case')).toBe('failing');
+    expect(traceabilityFilterFor('duplicate-id')).toBeUndefined();
   });
 });

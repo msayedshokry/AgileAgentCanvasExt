@@ -1388,6 +1388,7 @@ function App() {
     onStartTour: handleStartTour,
     onAsk: handleOpenAsk,
     onSprintView: handleOpenSprintView,
+    onTraceability: () => vscode.postMessage({ type: 'showTraceability' }),
     onJira: handleOpenJira,
     onGraphify: handleOpenGraphify,
     graphifyReady,

@@ -54,7 +54,12 @@ export interface TraceabilityView {
   history?: readonly CoverageEntry[];
   nonce: string;
   cspSource: string;
+  /** Open on this filter (a link that asked for the gaps), instead of the last one used. */
+  filter?: TraceabilityFilter;
 }
+
+export type TraceabilityFilter = 'all' | 'gaps' | 'failing';
+export const TRACEABILITY_FILTERS: readonly TraceabilityFilter[] = ['all', 'gaps', 'failing'];
 
 const CHART_POINTS = 60;
 const CHART_W = 320;
@@ -80,7 +85,7 @@ export function trendSvg(history: readonly CoverageEntry[]): string {
   </figure>`;
 }
 
-export function traceabilityHtml({ rows, history = [], nonce, cspSource }: TraceabilityView): string {
+export function traceabilityHtml({ rows, history = [], nonce, cspSource, filter }: TraceabilityView): string {
   const since = history[0];
   const c = coverageOf(rows);
   const was = (key: keyof Coverage) => (since ? percent(since[key], since.requirements) : undefined);
@@ -189,7 +194,9 @@ ${trendSvg(history)}
   };
   document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button[data-filter]'); if (b) show(b.dataset.filter); });
   document.querySelector('table').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) vscode.postMessage({ type: 'open', id: b.dataset.open }); });
-  show((vscode.getState() || {}).filter || 'all');
+  // A link that opens the panel on a filter wins over the last one used, once.
+  window.addEventListener('message', e => { if (e.data && e.data.type === 'filter') show(e.data.filter); });
+  show(${filter && TRACEABILITY_FILTERS.includes(filter) ? `'${filter}'` : "(vscode.getState() || {}).filter || 'all'"});
 </script>
 </body></html>`;
 }

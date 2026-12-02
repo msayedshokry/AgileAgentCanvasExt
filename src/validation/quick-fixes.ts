@@ -74,6 +74,19 @@ export async function applyCardFix(store: ArtifactStore, cardId: unknown, messag
   await vscode.commands.executeCommand(command, diagnosticMessage(finding));
 }
 
+/** Coverage problems the traceability matrix shows, and the filter that shows them. */
+const TRACEABILITY_RULES: Readonly<Record<string, 'gaps' | 'failing'>> = {
+  'unverified-requirement': 'gaps',
+  'unimplemented-requirement': 'gaps',
+  'unproven-requirement': 'failing',
+  'failing-test-case': 'failing',
+};
+
+/** For a coverage problem, the traceability filter that lists it with the others like it. */
+export function traceabilityFilterFor(ruleId: string): 'gaps' | 'failing' | undefined {
+  return TRACEABILITY_RULES[ruleId];
+}
+
 class ValidationQuickFixes implements vscode.CodeActionProvider {
   constructor(private readonly store: ArtifactStore, private readonly shownFindings: FindingsGetter) {}
 
@@ -85,12 +98,18 @@ class ValidationQuickFixes implements vscode.CodeActionProvider {
     return ours.flatMap(diagnostic => {
       const f = findingForDiagnostic(findings, diagnostic.message);
       if (!f) return [];
+      // Coverage problems also open the matrix, where every requirement's gaps sit side by side.
+      const filter = traceabilityFilterFor(f.ruleId);
+      const trace = filter
+        ? [action(`Show ${filter === 'gaps' ? 'coverage gaps' : 'failing requirements'} in the traceability matrix`, diagnostic,
+          { command: 'agileagentcanvas.showTraceability', title: 'Show Traceability', arguments: [{ filter }] })]
+        : [];
       const draft = planDraftTest(f, ctx);
       if (draft) {
-        return [action(draft.title, diagnostic, { command: CREATE_TEST_COMMAND, title: 'Create test case', arguments: [diagnostic.message] })];
+        return [action(draft.title, diagnostic, { command: CREATE_TEST_COMMAND, title: 'Create test case', arguments: [diagnostic.message] }), ...trace];
       }
       const plan = planFix(f, ctx);
-      return plan ? [action(plan.title, diagnostic, { command: APPLY_COMMAND, title: plan.title, arguments: [diagnostic.message] })] : [];
+      return [...(plan ? [action(plan.title, diagnostic, { command: APPLY_COMMAND, title: plan.title, arguments: [diagnostic.message] })] : []), ...trace];
     });
   }
 }

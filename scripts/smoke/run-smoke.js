@@ -117,6 +117,30 @@ async function run() {
     if (!tabs.includes('Traceability')) throw new Error(`no Traceability tab: ${tabs.join(', ')}`);
   });
 
+  await step('Show Traceability on the gaps filter (Thread link), and from a coverage warning in Problems', async () => {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await vscode.commands.executeCommand('agileagentcanvas.showTraceability', { filter: 'gaps' });
+    await sleep(1000);
+    await vscode.commands.executeCommand('agileagentcanvas.showTraceability', { filter: 'failing' }); // already open: switches, no second tab
+    await sleep(500);
+    const tabs = w.tabGroups.all.flatMap(g => g.tabs.map(t => t.label)).filter(l => l === 'Traceability');
+    if (tabs.length !== 1) throw new Error(`expected one Traceability tab, got ${tabs.length}`);
+    // A coverage warning (an untested requirement) offers the matrix as a quick fix.
+    let target;
+    for (let i = 0; i < 10 && !target; i++) {
+      target = vscode.languages.getDiagnostics().flatMap(([uri, ds]) => ds.map(d => ({ uri, d })))
+        .find(x => x.d.source === 'aac' && /no test case verifying/.test(x.d.message));
+      if (!target) await sleep(1000);
+    }
+    if (!target) throw new Error('no "no test case verifying" warning in Problems');
+    // Code action providers answer for an open document only.
+    await vscode.workspace.openTextDocument(target.uri);
+    const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', target.uri, target.d.range);
+    const titles = (actions || []).map(a => a.title);
+    if (!titles.includes('Show coverage gaps in the traceability matrix')) throw new Error('no traceability quick fix: ' + titles.join(' | '));
+    return titles.join(' | ');
+  });
+
   await step('Create Baseline', async () => {
     answers.inputBox.push('v1');
     await vscode.commands.executeCommand('agileagentcanvas.createBaseline');

@@ -40,3 +40,15 @@ describe('traceability panel', () => {
     expect(svg).toContain('points="0.0,47.0 160.0,32.0 320.0,2.0"');
   });
 });
+
+describe('traceability panel: opening on a filter', () => {
+  const html = (filter?: 'all' | 'gaps' | 'failing') => traceabilityHtml({ rows: [row({})], nonce: 'n', cspSource: 'c', ...(filter ? { filter } : {}) });
+  it('opens on the requested filter, and otherwise on the last one used', () => {
+    expect(html('gaps')).toContain("show('gaps');");
+    expect(html()).toContain("show((vscode.getState() || {}).filter || 'all');");
+  });
+  it('ignores a filter it does not know, and listens for one while open', () => {
+    expect(html('nonsense' as never)).toContain("show((vscode.getState() || {}).filter || 'all');");
+    expect(html()).toContain("e.data.type === 'filter'");
+  });
+});

@@ -23,6 +23,8 @@ interface ToolbarProps {
   schemaValidating?: boolean;
   schemaFixing?: boolean;
   onSprintView?: () => void;
+  /** Show Traceability: every requirement with its stories, tests and results. */
+  onTraceability?: () => void;
   onJira?: () => void;
   onGraphify?: () => void;
   graphifyReady?: boolean;
@@ -91,7 +93,7 @@ const ROOT_TYPES: Set<Artifact['type']> = new Set([
   'epic', 'requirement', 'prd', 'architecture', 'vision', 'product-brief',
 ]);
 
-export function Toolbar({ onAddArtifact, selectedArtifact, onBreakDown, onEnhance, onElicit, themeOverride, onToggleTheme, onSwitchProject, activeFolderName, onExport, onImport, onHelp, onStartTour, onAsk, schemaIssueCount, onFixSchemas, onValidateSchemas, schemaValidating, schemaFixing, onSprintView, onJira, onGraphify, graphifyReady, onCatalogue, onGeneratePlan, onToggleIdeas, ideasOpen, ideasCount, sections }: ToolbarProps) {
+export function Toolbar({ onAddArtifact, selectedArtifact, onBreakDown, onEnhance, onElicit, themeOverride, onToggleTheme, onSwitchProject, activeFolderName, onExport, onImport, onHelp, onStartTour, onAsk, schemaIssueCount, onFixSchemas, onValidateSchemas, schemaValidating, schemaFixing, onSprintView, onTraceability, onJira, onGraphify, graphifyReady, onCatalogue, onGeneratePlan, onToggleIdeas, ideasOpen, ideasCount, sections }: ToolbarProps) {
   const showPlan = sections?.plan ?? true;
   const showProject = sections?.project ?? true;
   const showMenu = sections?.menu ?? true;
@@ -305,6 +307,17 @@ export function Toolbar({ onAddArtifact, selectedArtifact, onBreakDown, onEnhanc
               >
                 <span className="toolbar-popover-icon"><Icon name="sprint" size={16} /></span>
                 <span className="toolbar-popover-label">Sprint Plan</span>
+              </button>
+            )}
+            {onTraceability && (
+              <button
+                className="toolbar-popover-item"
+                onClick={() => { onTraceability(); setOverflowOpen(false); }}
+                role="menuitem"
+                title="Every requirement with its stories, test cases and results"
+              >
+                <span className="toolbar-popover-icon"><Icon name="shield" size={16} /></span>
+                <span className="toolbar-popover-label">Traceability</span>
               </button>
             )}
             {onJira && (

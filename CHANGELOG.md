@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed: Traceability is easy to find
+
+**Show Traceability** was only in the Command Palette. Now it is also a button on the Next Up view, **Traceability** in the canvas's ⋯ menu, and a link under **Needs attention** on the Thread's project page, which opens on the gaps. Coverage warnings in Problems (an untested, unimplemented or unproven requirement, a failing test) offer it as a quick fix, on the matching filter.
+
 ### Fixed: Next Up opens the card, not its JSON
 
 Clicking a row in Next Up, in Show Traceability, on a card's chip or the quick fix's **Open** now opens the item's form on the canvas. The JSON file opens only for an item the canvas has no card for.

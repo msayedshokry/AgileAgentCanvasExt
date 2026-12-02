@@ -68,6 +68,12 @@ describe('ThreadView — project home', () => {
     expect(within(home).getByRole('button', { name: /E-1/ })).toBeInTheDocument();
   });
 
+  it('opens the traceability matrix on its gaps from Needs attention', () => {
+    render(<ThreadView artifacts={items} selectedId={null} onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show gaps in the traceability matrix' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'showTraceability', filter: 'gaps' });
+  });
+
   it('starts a next step through the extension', () => {
     render(<ThreadView artifacts={items} selectedId={null} onSelect={vi.fn()} onOpenDetail={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Start fix for S-2' }));

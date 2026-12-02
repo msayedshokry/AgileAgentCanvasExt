@@ -10,11 +10,18 @@ import { buildProjectIndex } from './project-index';
 import { getValidationConfig } from './config';
 import { buildMatrix } from './matrix';
 import { COVERAGE_HISTORY_FILE, readCoverageHistory } from './coverage';
-import { traceabilityHtml } from './traceability-html';
+import { TRACEABILITY_FILTERS, traceabilityHtml, type TraceabilityFilter } from './traceability-html';
 import { openArtifact } from './artifact-files';
 import type { OutputUriGetter } from './artifact-files';
 
 const REFRESH_DEBOUNCE_MS = 500;
+export const SHOW_TRACEABILITY_COMMAND = 'agileagentcanvas.showTraceability';
+
+/** The filter a caller asked for: "gaps", or { filter: "gaps" }; undefined for anything else (a tree item, nothing). */
+export function traceabilityFilterOf(arg: unknown): TraceabilityFilter | undefined {
+  const f = typeof arg === 'string' ? arg : arg && typeof arg === 'object' ? (arg as { filter?: unknown }).filter : undefined;
+  return typeof f === 'string' && (TRACEABILITY_FILTERS as readonly string[]).includes(f) ? f as TraceabilityFilter : undefined;
+}
 const ID = /^[A-Za-z0-9][\w./:-]{0,119}$/;
 
 async function readHistoryText(folder: vscode.Uri | null): Promise<string | undefined> {
@@ -27,15 +34,19 @@ export function registerTraceabilityPanel(context: vscode.ExtensionContext, stor
   let panel: vscode.WebviewPanel | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const render = async () => {
+  const render = async (filter?: TraceabilityFilter) => {
     if (!panel) return;
     const rows = buildMatrix(buildProjectIndex(store.getState()), getValidationConfig());
     const history = readCoverageHistory(await readHistoryText(outputUri()));
-    panel.webview.html = traceabilityHtml({ rows, history, nonce: randomBytes(16).toString('base64'), cspSource: panel.webview.cspSource });
+    panel.webview.html = traceabilityHtml({ rows, history, nonce: randomBytes(16).toString('base64'), cspSource: panel.webview.cspSource, ...(filter ? { filter } : {}) });
   };
 
-  const show = async () => {
-    if (panel) { panel.reveal(); return; }
+  const show = async (filter?: TraceabilityFilter) => {
+    if (panel) {
+      panel.reveal();
+      if (filter) void panel.webview.postMessage({ type: 'filter', filter });
+      return;
+    }
     panel = vscode.window.createWebviewPanel('agileagentcanvas.traceability', 'Traceability', vscode.ViewColumn.Active, {
       enableScripts: true, localResourceRoots: [],
     });
@@ -50,9 +61,10 @@ export function registerTraceabilityPanel(context: vscode.ExtensionContext, stor
       if (!opened) void vscode.window.showInformationMessage(`${m.id} is not written in any artifact file.`);
     });
     panel.onDidDispose(() => { sub.dispose(); if (timer) clearTimeout(timer); panel = undefined; });
-    await render();
+    await render(filter);
   };
 
-  context.subscriptions.push(vscode.commands.registerCommand('agileagentcanvas.showTraceability', () =>
-    show().catch((err: unknown) => { void vscode.window.showErrorMessage(`Could not show traceability: ${errMsg(err)}`); })));
+  // From a link or button: optionally the filter to open on ("gaps", "failing"); anything else is ignored.
+  context.subscriptions.push(vscode.commands.registerCommand(SHOW_TRACEABILITY_COMMAND, (arg?: unknown) =>
+    show(traceabilityFilterOf(arg)).catch((err: unknown) => { void vscode.window.showErrorMessage(`Could not show traceability: ${errMsg(err)}`); })));
 }

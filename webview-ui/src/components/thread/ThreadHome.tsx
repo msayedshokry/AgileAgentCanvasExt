@@ -4,7 +4,7 @@
  */
 import type { Artifact } from '../../types';
 import { nextUpRoles, type HomeFilter, type ProjectHome } from './thread-model';
-import { act, Bar, Expandable, RefButton } from './thread-parts';
+import { act, Bar, Expandable, RefButton, showTraceability } from './thread-parts';
 
 const NEXT_LIMIT = 3;
 const GAP_LIMIT = 5;
@@ -123,6 +123,10 @@ export function ThreadHome({ h, onSelect, artifacts = [], agentStatuses, filter 
               </li>
             )} />
           )}
+          <button type="button" className="thread-btn is-small" onClick={() => showTraceability(h.gaps.length ? 'gaps' : undefined)}
+            title="Every requirement with its stories, test cases and results">
+            {h.gaps.length ? 'Show gaps in the traceability matrix' : 'Show the traceability matrix'}
+          </button>
         </section>
 
         <Activity h={h} artifacts={artifacts} agentStatuses={agentStatuses} onSelect={onSelect} />

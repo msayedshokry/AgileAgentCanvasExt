@@ -208,6 +208,7 @@ describe('Toolbar', () => {
       onImport: vi.fn(),
       onJira: vi.fn(),
       onSprintView: vi.fn(),
+      onTraceability: vi.fn(),
       onAsk: vi.fn(),
       onCatalogue: vi.fn(),
       onHelp: vi.fn(),
@@ -245,9 +246,18 @@ describe('Toolbar', () => {
       render(<Toolbar {...defaultProps} {...overflowProps} />);
       openOverflow();
       expect(overflowLabels()).toEqual([
-        'Export', 'Import', 'Validate schemas', 'Sprint Plan',
+        'Export', 'Import', 'Validate schemas', 'Sprint Plan', 'Traceability',
         'Jira', 'graphify', 'Catalogue', 'Help',
       ]);
+    });
+
+    it('opens Show Traceability from the menu, and closes the menu', () => {
+      const onTraceability = vi.fn();
+      render(<Toolbar {...defaultProps} {...overflowProps} onTraceability={onTraceability} />);
+      openOverflow();
+      fireEvent.click(screen.getByRole('menuitem', { name: /Traceability/ }));
+      expect(onTraceability).toHaveBeenCalledOnce();
+      expect(document.querySelector('.toolbar-popover--right')).not.toBeInTheDocument();
     });
 
     it('renders Ask button outside the overflow menu (always-visible starting point)', () => {

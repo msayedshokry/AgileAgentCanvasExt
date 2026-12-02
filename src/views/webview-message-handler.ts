@@ -158,6 +158,11 @@ export async function handleCommonWebviewMessage(
             return true;
         }
 
+        case 'showTraceability':
+            // The ⋯ menu, or the Thread's project page (on the gaps filter): the filter is checked there.
+            await vscode.commands.executeCommand('agileagentcanvas.showTraceability', { filter: message.filter });
+            return true;
+
         case 'cardSignal':
             // Status chip click (tests / code / UX / Next up) on a canvas card.
             await vscode.commands.executeCommand('agileagentcanvas.cardSignal', message.id, message.signal);

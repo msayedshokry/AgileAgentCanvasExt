@@ -1454,6 +1454,11 @@
           "group": "navigation"
         },
         {
+          "command": "agileagentcanvas.showTraceability",
+          "when": "view == agileagentcanvas.nextUp",
+          "group": "navigation"
+        },
+        {
           "command": "agileagentcanvas.openCanvas",
           "when": "view == agileagentcanvas.artifactsTree",
           "group": "navigation"
