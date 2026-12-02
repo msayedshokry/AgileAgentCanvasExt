@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed: Fill with AI shows on quick cards and imported issues
+
+Cards from **Quick Task**, **Make Card** and **Sync GitHub Issues** got a fixed acceptance criterion, which hid **Fill with AI**. They now get the usual placeholder criteria, so the card offers to have them written.
+
 ### Fixed: Duplicate cleanup keeps copies you edited
 
 When **Sync GitHub Issues** offers to remove extra copies of an imported issue, it now leaves any copy whose title or notes you changed by hand, not only copies someone worked on. Those issues are logged for you to merge.

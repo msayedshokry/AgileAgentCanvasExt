@@ -10,7 +10,6 @@ import type { ArtifactChanges, StoryReference } from '../types';
 export const QUICK_EPIC_TITLE = 'Quick tasks';
 const QUICK_EPIC_GOAL = 'Small tasks started without planning';
 const MAX_TITLE = 120;
-export const DEFAULT_CRITERION = "The change the title describes is made, and the project's existing checks still pass.";
 
 export type CardStore = Pick<ArtifactStore, 'getState' | 'createEpic' | 'createStory' | 'updateArtifact' | 'deleteArtifact'>;
 
@@ -69,10 +68,11 @@ export async function createCard(store: CardStore, draft: CardDraft, epicId: str
     userStory: { asA: 'developer', iWant: draft.iWant?.trim() || title, soThat: '' },
   };
   if (draft.notes?.trim()) changes.notes = draft.notes.trim();
-  // Always at least one criterion: without one, the required-fields policy asks
-  // the board's agent to write some, a blocking AI run on every quick card.
-  const criteria = draft.acceptanceCriteria?.length ? draft.acceptanceCriteria : [DEFAULT_CRITERION];
-  changes.acceptanceCriteria = criteria.map((criterion, i) => ({ id: `AC-${i + 1}`, criterion }));
+  // Without criteria, the save fills placeholder ones (never AI), which the
+  // card's "Fill with AI" button then offers to replace.
+  if (draft.acceptanceCriteria?.length) {
+    changes.acceptanceCriteria = draft.acceptanceCriteria.map((criterion, i) => ({ id: `AC-${i + 1}`, criterion }));
+  }
   if (draft.references?.length) changes.references = [...draft.references];
   if (draft.metadata) changes.metadata = { ...draft.metadata };
   try {

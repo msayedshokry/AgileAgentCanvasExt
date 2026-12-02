@@ -87,7 +87,8 @@ vi.mock('./harness/board-ask', () => ({
 import * as vscode from 'vscode';
 import { ArtifactStore } from '../state/artifact-store';
 import type { ArtifactChanges } from '../types';
-import { createCard, createQuickCard, DEFAULT_CRITERION, QUICK_EPIC_TITLE } from './quick-card';
+import { createCard, createQuickCard, QUICK_EPIC_TITLE } from './quick-card';
+import { missingStoryFields } from '../types/story-fields';
 import { applyIssueActions, linkedStories, offerDuplicateRemoval } from '../commands/dev-hub-commands';
 import { createBoard } from './repo-board';
 import { planIssueSync } from './harness/github-issues';
@@ -140,8 +141,9 @@ describe('cards without planning — real store, relational guards on', () => {
     expect(epicTitled(QUICK_EPIC_TITLE)?.status).toBe('ready');
     expect(statusOf(id)).toBe('ready-for-dev');
     expect(store.findArtifactById(id)?.artifact?.title).toBe('Add a health check endpoint');
-    // A default criterion, so the required-fields policy never asks the agent to write some.
-    expect(store.findArtifactById(id)?.artifact?.acceptanceCriteria).toEqual([{ id: 'AC-1', criterion: DEFAULT_CRITERION }]);
+    // The save filled placeholder criteria without asking the agent, so the card offers Fill with AI for them.
+    expect(h.asks).toBe(0);
+    expect(missingStoryFields(store.findArtifactById(id)?.artifact)).toEqual(['acceptanceCriteria']);
   });
 
   it('a card under one of your draft epics waits in Backlog instead of failing', async () => {
@@ -156,7 +158,7 @@ describe('cards without planning — real store, relational guards on', () => {
       ({ kind: 'import' as const, issue: { number: n, title, body: 'Steps…', state: 'OPEN' as const, url: `https://example.test/issues/${n}`, labels: [] } });
     await applyIssueActions([issue(42, 'Crash on empty list'), issue(43, 'Slow search')], store, tmp);
     expect(h.info).toEqual(['Issue sync applied 2 change(s).']);
-    // Each story has a criterion, so the required-fields policy never asks the agent.
+    // Saves never ask the agent; missing criteria become placeholders.
     expect(h.asks).toBe(0);
     const epic = epicTitled('GitHub Issues');
     expect(epic?.status).toBe('ready');
