@@ -70,17 +70,25 @@ const pathWithFake = repoMode ? realPath : `${bin}${path.delimiter}${realPath}`;
 
 // --jira: a fake Jira on localhost for the Jira commands (never a real site).
 const jira = process.argv.includes('--jira') ? await startFakeJira() : undefined;
-const code = process.platform === 'win32' ? 'code.cmd' : 'code';
+// --cdp <port>: VS Code with DevTools on that port (for screenshots of a run while it happens).
+// The `code` launcher drops --remote-debugging-port, so the app binary starts directly.
+const cdpAt = process.argv.indexOf('--cdp');
+const cdpPort = cdpAt >= 0 ? process.argv[cdpAt + 1] : undefined;
+const appBinary = process.platform === 'win32'
+  ? path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Microsoft VS Code', 'Code.exe')
+  : process.platform === 'darwin' ? '/Applications/Visual Studio Code.app/Contents/MacOS/Electron' : 'code';
+const code = cdpPort ? appBinary : process.platform === 'win32' ? 'code.cmd' : 'code';
 const mode = repoMode ? 'repo' : cardMode ? 'card' : emptyNext ? 'empty-next' : empty ? 'empty' : perfSrc ? 'perf' : 'sample';
 // Not spawnSync: the fake Jira answers from this process while VS Code runs.
 const launch = (runMode, resultFile) => new Promise(resolve => {
   const child = spawn(code, [
-    ws, '--wait', '--new-window', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes',
+    ...(cdpPort ? [`--remote-debugging-port=${cdpPort}`] : []),
+    ws, ...(cdpPort ? [] : ['--wait']), '--new-window', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes',
     `--user-data-dir=${path.join(root, 'user')}`, `--extensions-dir=${path.join(root, 'ext')}`,
     `--extensionDevelopmentPath=${repo}`, `--extensionTestsPath=${path.join(repo, 'scripts', 'smoke', 'run-smoke.js')}`,
   ], {
     env: { ...process.env, PATH: pathWithFake, Path: pathWithFake, AAC_SMOKE_OUT: resultFile, AAC_SMOKE_MODE: runMode, AAC_FAKE_GH_LOG: ghLog, ...(retryTest ? { AAC_SMOKE_RETRY_TEST: '1' } : {}), AAC_FAKE_GH_STATE: path.join(root, 'gh-state.json'),...(repoMode ? {} : { AAC_SMOKE_GH: fakeGh }), ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
-    stdio: 'inherit', shell: process.platform === 'win32',
+    stdio: 'inherit', shell: process.platform === 'win32' && !cdpPort,
   });
   // --repo on a local model can take ~10 minutes for the draft alone.
   const timer = setTimeout(() => child.kill(), cardMode ? 1_800_000 : repoMode ? 900_000 : 600_000);

@@ -111,6 +111,10 @@ async function run() {
       const sent = await board({ type: 'kanban:statusChanged', artifactId: storyId, fromStatus: 'ready-for-dev', toStatus: 'in-progress', artifactType: 'story' });
       const result = sent.find(m => m && m.type === 'transitionResult');
       if (!result || !result.ok) throw new Error('not started: ' + JSON.stringify(result));
+      // Show what a person watching would look at: Agent Sessions and the card's terminal.
+      await sleep(3000);
+      await vscode.commands.executeCommand('agileagentcanvas.agentSessions.focus').then(undefined, () => undefined);
+      await vscode.commands.executeCommand('workbench.action.terminal.focus').then(undefined, () => undefined);
       if (process.env.AAC_SMOKE_RETRY_TEST) {
         // --retry-test: as soon as the first verdict is in (before the board's test step, ~2 s later),
         // add an acceptance test the agent never saw. The board must send its failure back for a retry.
