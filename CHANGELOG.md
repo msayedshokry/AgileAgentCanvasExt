@@ -30,6 +30,10 @@ Every save now checks the file against its schema and repairs what it can, wheth
 
 Clicking a row in Next Up, in Show Traceability, on a card's chip or the quick fix's **Open** now opens the item's form on the canvas. The JSON file opens only for an item the canvas has no card for.
 
+### Fixed: Cards you drag to start are checked with your tests
+
+With auto-advance off (the default), a card dragged to In Progress took the agent's COMPLETED at its word: your tests only ran in the auto-advance loop. Now, after the agent finishes, the project's test command runs in your checkout (`agileagentcanvas.agents.verifyCommand`, or the test line of the project context). Failing output goes back to the agent for another attempt, up to `kanban.maxIterations`; if the tests still fail, the card goes back to its column with the command that failed. Found with a real run on Pi and a local model.
+
 ### Fixed: One-answer requests no longer pick up a repo above them
 
 Build with AI, Turn This Repo into a Board, plans and other one-answer requests run the agent in a private temporary folder. When a folder above it was a git repository (a home folder kept in git, or a stray one in the temp folder), OpenCode treated that whole repository as its project and spent minutes snapshotting it before answering. Git now stops at the private folder. A board draft may take up to 10 minutes (it was 5), since a local model behind OpenCode needs about 8; the progress notification cancels it sooner.

@@ -16,7 +16,14 @@ vi.mock('vscode', () => ({
   },
   workspace: {
     getConfiguration: vi.fn(() => ({ get: (_k: string, d: string) => d })),
+    workspaceFolders: [{ uri: { fsPath: '/repo' } }],
   },
+}));
+
+// The project's own tests after a dragged implement run (card-isolation.verifyCard).
+const verifyMock = vi.hoisted(() => ({ results: [] as Array<undefined | { passed: boolean; command: string; exitCode: number; timedOut: boolean; tail: string }>, cwds: [] as string[] }));
+vi.mock('./harness/card-isolation', () => ({
+  verifyCard: vi.fn(async (cwd: string) => { verifyMock.cwds.push(cwd); return verifyMock.results.shift(); }),
 }));
 
 vi.mock('./kanban-orchestrator', () => ({ kanbanOrchestrator: null }));
@@ -173,6 +180,58 @@ describe('LaneTransitionEngine', () => {
       (c: any[]) => c[0] === 'story' && c[1] === 'S-1' && c[2]?.status === 'ready-for-dev'
     );
     expect(revertCalls.length).toBe(0);
+  });
+
+  describe('a dragged implement run is checked with the project tests', () => {
+    const failing = { passed: false, command: 'npm test', exitCode: 1, timedOut: false, tail: 'AssertionError: expected [D,C,B,A] to equal [A,B,C,D]' };
+    const passing = { passed: true, command: 'npm test', exitCode: 0, timedOut: false, tail: '' };
+    const flush = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 0)); };
+    const reverts = (store: any) => store.updateArtifact.mock.calls.filter((c: any[]) => c[2]?.status === 'ready-for-dev');
+    const fixRequests = (store: any) => store.updateArtifact.mock.calls.filter((c: any[]) => c[2]?.metadata?.fixRequests);
+
+    beforeEach(() => {
+      verifyMock.results = [];
+      verifyMock.cwds = [];
+      mocks.terminal.launchHarness.mockResolvedValue({ kind: 'cli', sessionId: 'session-1' });
+      mocks.terminal.getTerminalSession.mockReturnValue(undefined);
+      mocks.verdict.current = { verdict: 'COMPLETED', summary: 'agent done' };
+      vi.mocked(vscode.window.showWarningMessage).mockClear();
+    });
+
+    it('tests that fail go back to the agent with the output, and a passing retry keeps the card', async () => {
+      verifyMock.results = [failing, passing];
+      const store = fakeStore('ready-for-dev');
+      await new LaneTransitionEngine(store, fakeExecutor()).handleTransition('S-1', 'ready-for-dev', 'in-progress', 'story');
+      await flush();
+      expect(verifyMock.cwds).toEqual(['/repo', '/repo']);
+      expect(mocks.terminal.launchHarness).toHaveBeenCalledTimes(2);
+      expect(fixRequests(store)[0][2].metadata.fixRequests[0]).toMatchObject({
+        failing_criterion: 'Verification failed (exit 1): `npm test`',
+        reproduction: failing.tail,
+      });
+      expect(reverts(store)).toHaveLength(0);
+      expect(store._peekStatus()).toBe('in-progress');
+    });
+
+    it('tests still failing after the last attempt stop the card with the command, not COMPLETED', async () => {
+      verifyMock.results = [failing, failing, failing];
+      const store = fakeStore('ready-for-dev');
+      await new LaneTransitionEngine(store, fakeExecutor()).handleTransition('S-1', 'ready-for-dev', 'in-progress', 'story');
+      await flush();
+      expect(mocks.terminal.launchHarness).toHaveBeenCalledTimes(3); // kanban.maxIterations default
+      expect(reverts(store)).toHaveLength(1);
+      const warning = String(vi.mocked(vscode.window.showWarningMessage).mock.calls.at(-1)?.[0]);
+      expect(warning).toContain('Tests still failing after 3 attempt(s): npm test');
+    });
+
+    it('no known test command: the verdict stands as before', async () => {
+      verifyMock.results = [undefined];
+      const store = fakeStore('ready-for-dev');
+      await new LaneTransitionEngine(store, fakeExecutor()).handleTransition('S-1', 'ready-for-dev', 'in-progress', 'story');
+      await flush();
+      expect(mocks.terminal.launchHarness).toHaveBeenCalledTimes(1);
+      expect(reverts(store)).toHaveLength(0);
+    });
   });
 
   it('single-shot terminal path: a BLOCKED verdict that asks a teammate or the user keeps the card where it is', async () => {

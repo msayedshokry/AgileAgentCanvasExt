@@ -27,7 +27,13 @@ import { runViaLanguageModel } from './harness/headless-lm-run';
 import { readVerdictFile, resultFilePath, getOutputFolder, verdictReason } from './kanban-verdict';
 import type { KanbanVerdict } from './kanban-verdict';
 import { getA2AOutboundClient } from '../acp/agent-bus/a2a-outbound-client';
-import { isKanbanAutoAdvanceEnabled } from './kanban-settings';
+import { getKanbanMaxIterations, isKanbanAutoAdvanceEnabled } from './kanban-settings';
+import { verifyCard } from './harness/card-isolation';
+import { verifyFixRequest } from './harness/verify-gate';
+import type { ArtifactChanges } from '../types';
+
+/** The run a story dragged to In Progress gets (see TRANSITION_RULES). */
+const IMPLEMENT_WORKFLOW = 'aac-kanban-dev-executor';
 import { kanbanOrchestrator, kanbanProgress } from './kanban-orchestrator';
 import { verdictFailure } from './harness/agent-failure';
 
@@ -315,6 +321,72 @@ export class LaneTransitionEngine {
   }
 
   /**
+   * After a dragged implement run says COMPLETED: run the project's test
+   * command in the checkout (agents.verifyCommand, or the test line of
+   * project-context.md). Failing tests go back to the agent as a fix request
+   * for another attempt, up to kanban.maxIterations; after the last attempt
+   * the run counts as BLOCKED. No known command: the verdict stands.
+   */
+  private async verifyDraggedRun(
+    artifactId: string,
+    artifactType: string,
+    workflowId: string,
+    preDragStatus: string,
+    attempt: number,
+  ): Promise<'passed' | 'retrying' | KanbanVerdict> {
+    const cwd = vscode.workspace.workspaceFolders?.[0]?.uri?.fsPath;
+    if (!cwd) return 'passed';
+    // The verdict is the agent's last write; its terminal stays open for you to read,
+    // so give the CLI a moment to exit rather than waiting for the terminal to close.
+    if (terminalExecutor.getTerminalSession(artifactId)) await new Promise((r) => setTimeout(r, 2000));
+    const verify = await verifyCard(cwd);
+    if (!verify || verify.passed) return 'passed';
+    logger.info(`[E2] ${artifactId} tests failed after attempt ${attempt} (${verify.command})`);
+    try {
+      // Lifted to the story's top level by the store, so the next run's brief shows it.
+      await this.store.updateArtifact(artifactType, artifactId, { metadata: { fixRequests: [verifyFixRequest(verify)] } } as ArtifactChanges);
+    } catch (err) {
+      logger.debug(`[E2] Could not attach the test failure to ${artifactId}: ${errMsg(err)}`);
+    }
+    const stopped = (why: string): KanbanVerdict => ({ verdict: 'BLOCKED', summary: why });
+    if (attempt >= getKanbanMaxIterations()) {
+      return stopped(`Tests still failing after ${attempt} attempt(s): ${verify.command}`);
+    }
+    const found = this.store.findArtifactById(artifactId);
+    if (!found?.artifact) return stopped(`Tests failed (${verify.command}) and the card is gone`);
+    // The run is over (its verdict is in) but its terminal may stay open, holding the card's
+    // lock until you close it: free the card for the next attempt, as for an answered question.
+    concurrencyQueue.release(artifactId);
+    if (!concurrencyQueue.tryAcquire(artifactId, 'lane-transition', `verify-retry-${artifactId}-${Date.now()}`)) {
+      return stopped(`Tests failed (${verify.command}) and another run holds the card`);
+    }
+    const launch = await terminalExecutor.launchHarness(workflowId, found.artifact, this.store, {
+      lmRunner: () => runViaLanguageModel(this.executor, workflowId, found.artifact, this.store),
+      revertStatusOnInterrupt: preDragStatus,
+    });
+    if (launch.kind === 'blocked') {
+      concurrencyQueue.release(artifactId);
+      return stopped(`Tests failed (${verify.command}); another attempt could not start: ${launch.verdict.summary}`);
+    }
+    // A language-model run has no terminal to release the lock when it ends.
+    if (launch.kind === 'lm') concurrencyQueue.release(artifactId);
+    try {
+      kanbanProgress.fire({ artifactId, agentState: { status: 'running', workflowId } });
+    } catch {
+      // emitter may be disposed
+    }
+    const sessionId = launch.kind === 'cli' ? launch.sessionId : `lm-${workflowId}-${artifactId}-${Date.now()}`;
+    logger.info(`[E2] ${artifactId}: tests failed, attempt ${attempt + 1} with the failing output (session: ${sessionId})`);
+    this.watchSingleShotVerdict(
+      artifactId, artifactType, workflowId, preDragStatus,
+      launch.kind === 'lm' ? launch.verdict : undefined,
+      { runId: sessionId, startedAtMs: Date.now(), ...(launch.kind === 'lm' ? { harness: 'vscode-lm' } : {}) },
+      attempt + 1,
+    );
+    return 'retrying';
+  }
+
+  /**
    * Background watcher for single-shot terminal launches that returned
    * `terminal_launched` immediately. Polls the verdict JSON the agent
    * should write, and on a non-success verdict reverts the artifact to
@@ -332,6 +404,8 @@ export class LaneTransitionEngine {
     verdictPromise?: Promise<KanbanVerdict>,
     /** The run, for its run-history entry. */
     run?: { readonly runId: string; readonly startedAtMs: number; readonly harness?: string },
+    /** Which attempt this is, when failing tests sent the work back to the agent. */
+    attempt = 1,
   ): void {
     const resultPath = resultFilePath(getOutputFolder(), artifactId, workflowId);
     const timeoutMs = 20 * 60 * 1000;
@@ -357,10 +431,18 @@ export class LaneTransitionEngine {
       }
       const successVerdicts = new Set(['COMPLETED', 'APPROVED']);
       if (successVerdicts.has(verdict.verdict)) {
-        logger.info(`[E2] ${artifactId} (${workflowId}) verdict: ${verdict.verdict} — letting existing transition flow advance`);
-        // The run is over: the canvas picks up what the agent changed.
-        void terminalExecutor.finishCardEdits(artifactId);
-        return;
+        // An implement run: the project's own tests decide, not the agent's word (as with auto-advance).
+        const checked = workflowId === IMPLEMENT_WORKFLOW && verdict.verdict === 'COMPLETED'
+          ? await this.verifyDraggedRun(artifactId, artifactType, workflowId, preDragStatus, attempt)
+          : 'passed';
+        if (checked === 'retrying') return;
+        if (checked === 'passed') {
+          logger.info(`[E2] ${artifactId} (${workflowId}) verdict: ${verdict.verdict} — letting existing transition flow advance`);
+          // The run is over: the canvas picks up what the agent changed.
+          void terminalExecutor.finishCardEdits(artifactId);
+          return;
+        }
+        verdict = checked; // tests still failing: handled below like any other stop
       }
 
       // The agent stopped to ask the user or a teammate: the card waits for the answer
