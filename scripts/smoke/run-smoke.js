@@ -111,6 +111,21 @@ async function run() {
       const sent = await board({ type: 'kanban:statusChanged', artifactId: storyId, fromStatus: 'ready-for-dev', toStatus: 'in-progress', artifactType: 'story' });
       const result = sent.find(m => m && m.type === 'transitionResult');
       if (!result || !result.ok) throw new Error('not started: ' + JSON.stringify(result));
+      if (process.env.AAC_SMOKE_RETRY_TEST) {
+        // --retry-test: as soon as the first verdict is in (before the board's test step, ~2 s later),
+        // add an acceptance test the agent never saw. The board must send its failure back for a retry.
+        for (let i = 0; i < 1800 && !runsOf().length; i++) await sleep(500);
+        fs.mkdirSync(path.join(ws, 'test'), { recursive: true });
+        fs.writeFileSync(path.join(ws, 'test', 'acceptance-order.test.js'), [
+          "const test = require('node:test');",
+          "const assert = require('node:assert');",
+          "test('S-1.3 acceptance: src/order.js exports orderTasks(tasks), task ids in dependency order', () => {",
+          "  const { orderTasks } = require('../src/order.js');",
+          "  assert.deepStrictEqual(orderTasks([{ id: 'B', dependsOn: ['A'] }, { id: 'A', dependsOn: [] }, { id: 'C', dependsOn: ['B'] }]), ['A', 'B', 'C']);",
+          '});',
+          '',
+        ].join('\n'));
+      }
       // A failing test sends the work back to the agent, so wait for the outcome, not the first verdict:
       // the card stopped (back in Ready for Dev), or the last run COMPLETED with the project's tests passing.
       let outcome;
@@ -119,7 +134,14 @@ async function run() {
         const runs = runsOf();
         const last = runs[runs.length - 1];
         if (statusOf() === 'ready-for-dev' && runs.length) outcome = 'stopped';
-        else if (last && last.verdict === 'COMPLETED' && testsPass()) { await sleep(20000); if (runsOf().length === runs.length) outcome = 'passed'; }
+        else if (last && last.verdict === 'COMPLETED' && testsPass()) {
+          // A failure sent back means another attempt: wait for its verdict, not just passing files.
+          const d = JSON.parse(fs.readFileSync(cardFile(), 'utf8'));
+          const fixSent = ((d.content || d).fixRequests || []).length > 0;
+          if (fixSent && runs.length < 2) continue;
+          await sleep(20000);
+          if (runsOf().length === runs.length) outcome = 'passed';
+        }
       }
       run = runsOf().pop();
       if (!run) throw new Error(`no verdict after 25 min; card is ${statusOf()}; messages: ${out.warnings.concat(out.errors).slice(-4).join(' | ')}`);

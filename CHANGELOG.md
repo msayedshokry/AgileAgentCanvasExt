@@ -32,7 +32,11 @@ Clicking a row in Next Up, in Show Traceability, on a card's chip or the quick f
 
 ### Fixed: Cards you drag to start are checked with your tests
 
-With auto-advance off (the default), a card dragged to In Progress took the agent's COMPLETED at its word: your tests only ran in the auto-advance loop. Now, after the agent finishes, the project's test command runs in your checkout (`agileagentcanvas.agents.verifyCommand`, or the test line of the project context). Failing output goes back to the agent for another attempt, up to `kanban.maxIterations`; if the tests still fail, the card goes back to its column with the command that failed. Found with a real run on Pi and a local model.
+With auto-advance off (the default), a card dragged to In Progress took the agent's COMPLETED at its word: your tests only ran in the auto-advance loop. Now, after the agent finishes, the project's test command runs in your checkout (`agileagentcanvas.agents.verifyCommand`, or the test line of the project context). Failing output goes back to the agent for another attempt, up to `kanban.maxIterations`; if the tests still fail, the card goes back to its column with the command that failed. A command that can't run there (`npm test` in a folder with no package.json or no test script) is skipped rather than failing every attempt. A card dragged again no longer takes its previous run's answer as the new one.
+
+### Fixed: A card's terminal and trace are readable
+
+A card's terminal started with its long launch command and printed full file paths that wrapped into fragments, with nothing while the model was thinking. It now opens on a clean screen with a header naming the card, the agent and the step, shows paths relative to the project, and prints "· thinking…" when the model starts to think. In **Agent Sessions**, a run tied to a card has **Conversation** in place of **View trace**: it opens the card's page, where every step of the run reads as a chat. Other rows' **View trace** finds their trace again.
 
 ### Fixed: One-answer requests no longer pick up a repo above them
 

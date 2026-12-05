@@ -24,6 +24,8 @@ const repoMode = process.argv.includes('--repo');
 const reopen = process.argv.includes('--reopen');
 // --card: the sample project as its own git repo; one story (S-1.3) runs on the agent from --harness.
 const cardMode = process.argv.includes('--card');
+// --retry-test (with --card): once the first verdict is in, add an acceptance test the agent hasn't seen, so a retry must follow.
+const retryTest = process.argv.includes('--retry-test');
 const harnessAt = process.argv.indexOf('--harness');
 const harness = harnessAt >= 0 ? process.argv[harnessAt + 1] : undefined;
 const perfAt = process.argv.indexOf('--perf');
@@ -77,7 +79,7 @@ const launch = (runMode, resultFile) => new Promise(resolve => {
     `--user-data-dir=${path.join(root, 'user')}`, `--extensions-dir=${path.join(root, 'ext')}`,
     `--extensionDevelopmentPath=${repo}`, `--extensionTestsPath=${path.join(repo, 'scripts', 'smoke', 'run-smoke.js')}`,
   ], {
-    env: { ...process.env, PATH: pathWithFake, Path: pathWithFake, AAC_SMOKE_OUT: resultFile, AAC_SMOKE_MODE: runMode, AAC_FAKE_GH_LOG: ghLog, AAC_FAKE_GH_STATE: path.join(root, 'gh-state.json'),...(repoMode ? {} : { AAC_SMOKE_GH: fakeGh }), ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
+    env: { ...process.env, PATH: pathWithFake, Path: pathWithFake, AAC_SMOKE_OUT: resultFile, AAC_SMOKE_MODE: runMode, AAC_FAKE_GH_LOG: ghLog, ...(retryTest ? { AAC_SMOKE_RETRY_TEST: '1' } : {}), AAC_FAKE_GH_STATE: path.join(root, 'gh-state.json'),...(repoMode ? {} : { AAC_SMOKE_GH: fakeGh }), ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
     stdio: 'inherit', shell: process.platform === 'win32',
   });
   // --repo on a local model can take ~10 minutes for the draft alone.
