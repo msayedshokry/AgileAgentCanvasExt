@@ -86,6 +86,47 @@ async function run() {
     return;
   }
 
+  if (process.env.AAC_SMOKE_MODE === 'card') {
+    // One real card run on the agent picked with --harness: worktree off, auto-advance off.
+    const board = ext.exports.smokeBoardMessage;
+    const storyId = 'S-1.3';
+    const cardFile = () => findFiles(ctx, f => f.endsWith(`${path.sep}${storyId}.json`) && f.includes(`${path.sep}stories${path.sep}`))[0];
+    const statusOf = () => { const d = JSON.parse(fs.readFileSync(cardFile(), 'utf8')); return (d.content || d).status; };
+    const historyFile = path.join(ctx, 'agent-run-history.jsonl');
+    const runsOf = () => fs.existsSync(historyFile)
+      ? fs.readFileSync(historyFile, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(h => h.artifactId === storyId)
+      : [];
+    let run;
+    await step(`Card run: ${storyId} runs on the agent and reports a verdict`, async () => {
+      const cfg = vscode.workspace.getConfiguration('agileagentcanvas');
+      await cfg.update('agents.isolation', 'none', vscode.ConfigurationTarget.Workspace);
+      await cfg.update('kanban.autoAdvance', false, vscode.ConfigurationTarget.Workspace);
+      const f = cardFile();
+      const d = JSON.parse(fs.readFileSync(f, 'utf8'));
+      (d.content && d.content.status !== undefined ? d.content : d).status = 'ready-for-dev';
+      fs.writeFileSync(f, JSON.stringify(d, null, 2));
+      await sleep(4000);
+      const t = Date.now();
+      const sent = await board({ type: 'kanban:statusChanged', artifactId: storyId, fromStatus: 'ready-for-dev', toStatus: 'in-progress', artifactType: 'story' });
+      const result = sent.find(m => m && m.type === 'transitionResult');
+      if (!result || !result.ok) throw new Error('not started: ' + JSON.stringify(result));
+      for (let i = 0; i < 780 && !runsOf().length; i++) await sleep(1000);
+      run = runsOf().pop();
+      if (!run) throw new Error(`no verdict after 13 min; card is ${statusOf()}; messages: ${out.warnings.concat(out.errors).slice(-4).join(' | ')}`);
+      await sleep(5000);
+      return `${Math.round((Date.now() - t) / 1000)} s on ${run.harness}: ${run.verdict}${run.summary ? ` — ${String(run.summary).slice(0, 240)}` : ''}; card now ${statusOf()}`;
+    });
+    await step('Card run: the verdict counts as the agent finishing the work', async () => {
+      if (!run) throw new Error('no run');
+      if (run.verdict !== 'COMPLETED') throw new Error(`verdict ${run.verdict}: ${String(run.summary || '').slice(0, 300)}`);
+      const sent = await board({ type: 'kanban:getCardChanges', artifactId: storyId });
+      const changes = (sent.find(m => m && m.type === 'kanban:cardChanges') || {}).changes || [];
+      return `card ${statusOf()}; changed: ${changes.map(c => `${c.kind} ${c.file}`).join(', ') || 'nothing'}`;
+    });
+    fs.writeFileSync(process.env.AAC_SMOKE_OUT, JSON.stringify(out, null, 2));
+    return;
+  }
+
   if (process.env.AAC_SMOKE_MODE === 'empty-next') {
     // A first-time user in an empty folder presses Ctrl+Alt+N before anything else.
     await step('Do Next Thing on an empty folder turns it into a board', async () => {

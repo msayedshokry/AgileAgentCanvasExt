@@ -49,6 +49,7 @@ node scripts/smoke/smoke.mjs --jira        # Jira commands against a fake Jira o
 node scripts/smoke/smoke.mjs --reopen      # sample run, then reopen the same workspace (summary with Continue)
 node scripts/smoke/smoke.mjs --empty-next  # a code folder with no board: Do Next Thing drafts one (stand-in agent)
 node scripts/smoke/smoke.mjs --repo        # Turn This Repo into a Board on a clone of this repo, with your REAL agent CLI (one paid draft)
+node scripts/smoke/smoke.mjs --card --harness pi   # one sample story (S-1.3) run for real on the agent you name; --harness works with --repo too
 node scripts/smoke/smoke.mjs --perf <dir>  # timings on a copy of a (large) artifacts folder
 ```
 

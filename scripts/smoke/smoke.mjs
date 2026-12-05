@@ -22,6 +22,8 @@ const empty = process.argv.includes('--empty') || emptyNext;
 // --reopen: after the sample run, open the same workspace again (welcome-back line).
 const repoMode = process.argv.includes('--repo');
 const reopen = process.argv.includes('--reopen');
+// --card: the sample project as its own git repo; one story (S-1.3) runs on the agent from --harness.
+const cardMode = process.argv.includes('--card');
 const harnessAt = process.argv.indexOf('--harness');
 const harness = harnessAt >= 0 ? process.argv[harnessAt + 1] : undefined;
 const perfAt = process.argv.indexOf('--perf');
@@ -34,6 +36,13 @@ if (repoMode) {
   if (emptyNext) fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ name: 'smoke-app', scripts: { test: 'node --test' } }, null, 2));
 } else {
   fs.cpSync(perfSrc ?? path.join(repo, 'resources', 'sample-project'), path.join(ws, '.agileagentcanvas-context'), { recursive: true });
+}
+if (cardMode) {
+  // Its own repo, so the run's changes are measured here and not against a .git higher up (%TEMP% may have one).
+  const git = (...args) => execFileSync('git', args, { cwd: ws, stdio: 'ignore' });
+  fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ name: 'taskflow-pro', private: true, scripts: { test: 'node --test' } }, null, 2));
+  git('init', '-q'); git('add', '-A');
+  git('-c', 'user.name=smoke', '-c', 'user.email=smoke@example.test', 'commit', '-q', '-m', 'sample project');
 }
 fs.mkdirSync(path.join(root, 'user', 'User'), { recursive: true });
 fs.writeFileSync(path.join(root, 'user', 'User', 'settings.json'), JSON.stringify({
@@ -60,7 +69,7 @@ const pathWithFake = repoMode ? realPath : `${bin}${path.delimiter}${realPath}`;
 // --jira: a fake Jira on localhost for the Jira commands (never a real site).
 const jira = process.argv.includes('--jira') ? await startFakeJira() : undefined;
 const code = process.platform === 'win32' ? 'code.cmd' : 'code';
-const mode = repoMode ? 'repo' : emptyNext ? 'empty-next' : empty ? 'empty' : perfSrc ? 'perf' : 'sample';
+const mode = repoMode ? 'repo' : cardMode ? 'card' : emptyNext ? 'empty-next' : empty ? 'empty' : perfSrc ? 'perf' : 'sample';
 // Not spawnSync: the fake Jira answers from this process while VS Code runs.
 const launch = (runMode, resultFile) => new Promise(resolve => {
   const child = spawn(code, [
@@ -72,7 +81,7 @@ const launch = (runMode, resultFile) => new Promise(resolve => {
     stdio: 'inherit', shell: process.platform === 'win32',
   });
   // --repo on a local model can take ~10 minutes for the draft alone.
-  const timer = setTimeout(() => child.kill(), repoMode ? 900_000 : 600_000);
+  const timer = setTimeout(() => child.kill(), repoMode || cardMode ? 900_000 : 600_000);
   child.on('exit', status => { clearTimeout(timer); resolve({ status }); });
   child.on('error', error => { clearTimeout(timer); resolve({ status: null, error }); });
 });
