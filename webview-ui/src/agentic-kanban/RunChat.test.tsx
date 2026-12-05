@@ -5,6 +5,7 @@ import { RunChat, stepKind, useRunThread } from './RunChat';
 import type { TranscriptItem } from '@ext-src/workflow/harness/run-transcript';
 
 const postMessage = vi.fn();
+vi.mock('./AgentTerminal', () => ({ AgentTerminal: ({ sessionId }: { sessionId: string }) => <div data-testid="live-term" data-sid={sessionId} /> }));
 vi.mock('../vscodeApi', () => ({ vscode: { postMessage: (m: unknown) => postMessage(m) } }));
 
 beforeEach(() => { postMessage.mockClear(); cleanup(); });
@@ -73,6 +74,25 @@ describe('the conversation on the card page', () => {
     expect(['WebFetch', 'web_search'].map(stepKind)).toEqual(['web', 'web']);
     expect(stepKind('TodoWrite')).toBe('edit');
     expect(stepKind('Task')).toBe('tool');
+  });
+
+  it('shows the same runs as their terminal reads, and back as a chat', () => {
+    render(<RunChat artifactId="S-1" running={false} answerInThread={false} items={[run, step('Read', 'src/a.js'), step('Bash', 'npm test', 'Exit code 1'), { kind: 'verdict', verdict: 'NEEDS_FIXES', summary: 'Tests fail' }]} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    const term = screen.getByLabelText("The run's terminal");
+    expect(term.textContent).toContain('▶ Claude Code · aac-kanban-dev-executor');
+    expect(term.textContent).toContain('→ Read src/a.js');
+    expect(term.querySelector('.run-chat-term-line--bad')?.textContent).toContain('✗ Exit code 1');
+    expect(term.textContent).toContain('■ NEEDS FIXES: Tests fail');
+    fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+    expect(screen.queryByLabelText("The run's terminal")).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Chat' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it("shows the live terminal while the card runs, when the embedded terminal is on", async () => {
+    render(<RunChat artifactId="S-1" running liveTerminal answerInThread={false} items={[run]} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect((await screen.findByTestId('live-term')).getAttribute('data-sid')).toBe('S-1');
   });
 
   it('folds a long run of steps into one line that opens', () => {

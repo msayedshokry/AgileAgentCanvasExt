@@ -4,11 +4,15 @@
 // ended. The thread comes from the extension (kanban:runThread*) and is read
 // by run-transcript.ts. Agent text is shown as text, never as HTML.
 
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { vscode } from '../vscodeApi';
 import { isRunOpen, toTranscript, withRelativePaths, type TranscriptItem } from '@ext-src/workflow/harness/run-transcript';
+import { terminalLines } from '@ext-src/workflow/harness/stream-view';
 import { AnswerQuestions } from './RunInsights';
 import './RunChat.css';
+
+// The live terminal (xterm) loads only when it is shown.
+const AgentTerminal = lazy(() => import('./AgentTerminal').then((m) => ({ default: m.AgentTerminal })));
 
 /** More steps than this in a row fold into one summary line. */
 const FOLD_STEPS = 4;
@@ -186,9 +190,35 @@ interface RunChatProps {
   readonly running: boolean;
   /** The agent waits for an answer: the box goes under its question in the thread. */
   readonly answerInThread: boolean;
+  /** The run's own terminal can be shown live here (the embedded terminal is on). */
+  readonly liveTerminal?: boolean;
 }
 
-export function RunChat({ artifactId, items, running, answerInThread }: RunChatProps) {
+type ThreadView = 'chat' | 'terminal';
+
+/** How a terminal line reads: the run header, a step, a failure, the end. */
+function terminalTone(line: string): string {
+  if (line.startsWith('▶')) return 'head';
+  if (line.startsWith('→')) return 'step';
+  if (/^\s*✗/.test(line)) return 'bad';
+  if (line.startsWith('✓') || line.startsWith('■')) return 'end';
+  if (line.startsWith('·') || line.startsWith('●')) return 'dim';
+  if (line.startsWith('> ')) return 'you';
+  return 'text';
+}
+
+/** The run as its terminal reads, from the saved thread: kept after the terminal closes. */
+function TerminalText({ items }: { items: readonly TranscriptItem[] }) {
+  const lines = useMemo(() => terminalLines(items), [items]);
+  return (
+    <pre className="run-chat-terminal" aria-label="The run's terminal">
+      {lines.map((line, i) => <span key={i} className={`run-chat-term-line run-chat-term-line--${terminalTone(line)}`}>{line || ' '}{'\n'}</span>)}
+    </pre>
+  );
+}
+
+export function RunChat({ artifactId, items, running, answerInThread, liveTerminal = false }: RunChatProps) {
+  const [view, setView] = useState<ThreadView>('chat');
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const blocks = useMemo(() => group(items), [items]);
@@ -199,7 +229,7 @@ export function RunChat({ artifactId, items, running, answerInThread }: RunChatP
   useEffect(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [items, open]);
+  }, [items, open, view]);
 
   if (items.length === 0 && !running) return null;
 
@@ -260,14 +290,38 @@ export function RunChat({ artifactId, items, running, answerInThread }: RunChatP
 
   return (
     <section className="run-chat" aria-label="Conversation with the agent">
-      <h3 className="card-page-section-title">Conversation</h3>
+      <div className="run-chat-head">
+        <h3 className="card-page-section-title">Conversation</h3>
+        <div className="run-chat-views" role="tablist" aria-label="Show the run as">
+          {(['chat', 'terminal'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              className={`run-chat-view${view === v ? ' run-chat-view--on' : ''}`}
+              onClick={() => { stick.current = true; setView(v); }}
+            >
+              {v === 'chat' ? 'Chat' : 'Terminal'}
+            </button>
+          ))}
+        </div>
+      </div>
+      {view === 'terminal' && liveTerminal && running ? (
+        // The live terminal: what the agent prints now, and where you can type to it.
+        <div className="run-chat-live">
+          <Suspense fallback={<p className="run-chat-empty">Opening the terminal…</p>}>
+            <AgentTerminal sessionId={artifactId} interactive />
+          </Suspense>
+        </div>
+      ) : (
       <div
-        className="run-chat-thread"
+        className={`run-chat-thread${view === 'terminal' ? ' run-chat-thread--terminal' : ''}`}
         ref={scroller}
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < STICK_PX; }}
         aria-live="polite"
       >
-        {rendered}
+        {view === 'terminal' ? <TerminalText items={items} /> : rendered}
         {open && (
           <p className="run-chat-working" role="status">
             <span className="run-chat-working-dots" aria-hidden="true"><i /><i /><i /></span>
@@ -276,6 +330,7 @@ export function RunChat({ artifactId, items, running, answerInThread }: RunChatP
         )}
         {items.length === 0 && running && <p className="run-chat-empty">This run does not report its steps here. Its terminal shows its output.</p>}
       </div>
+      )}
     </section>
   );
 }

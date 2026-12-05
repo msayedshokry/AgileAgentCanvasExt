@@ -1,6 +1,7 @@
 // A card's terminal shows what the agent is doing, read from its event stream.
 import { describe, it, expect } from 'vitest';
-import { StreamView, streamResult, viewLine } from './stream-view';
+import { StreamView, streamResult, terminalLines, viewLine } from './stream-view';
+import { toTranscript } from './run-transcript';
 
 const ev = (o: unknown) => JSON.stringify(o);
 const lines = (...events: unknown[]) => events.map((e) => (typeof e === 'string' ? e : ev(e))).join('\n') + '\n';
@@ -100,5 +101,16 @@ describe('the terminal stays short and says when the model is thinking', () => {
     ];
     expect(out.filter((l) => l === '· thinking…')).toHaveLength(2);
     expect(out[0]).toBe('· thinking…');
+  });
+});
+
+describe("a card's thread as its terminal reads", () => {
+  it('opens each run with its header, shows each step, and ends with the verdict', () => {
+    const items = toTranscript([
+      ev({ type: 'aac_run', harness: 'Pi CLI', workflowId: 'aac-kanban-dev-executor', sessionId: 's', at: '' }),
+      ev({ type: 'tool_execution_start', toolCallId: 'a', toolName: 'read', args: { path: 'src/a.js' } }),
+      ev({ type: 'aac_verdict', verdict: 'NEEDS_FIXES', summary: 'Tests fail' }),
+    ]);
+    expect(terminalLines(items)).toEqual(['▶ Pi CLI · aac-kanban-dev-executor', '', '→ read src/a.js', '■ NEEDS FIXES: Tests fail']);
   });
 });

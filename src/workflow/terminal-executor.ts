@@ -163,7 +163,7 @@ function streamViewLaunch(threadFile: string | undefined, title?: string): Strea
 }
 
 /** Start the card's thread for this run (the card page's conversation); undefined if it cannot be written. */
-function openThread(artifactId: string, run: { sessionId: string; harness: string; workflowId: string }): string | undefined {
+function openThread(artifactId: string, run: { sessionId: string; harness: string; workflowId: string; cwd?: string }): string | undefined {
   try {
     return recordRunStart(getOutputFolder(), artifactId, run);
   } catch (err) {
@@ -834,7 +834,8 @@ export class TerminalExecutor implements vscode.Disposable {
       // The assignee's model applies only when its CLI is the one running this step.
       const model = assignee?.harness === adapter.id ? assignee.model : undefined;
       const inProcessNodeTests = shouldRunNodeTestsInProcess(process.platform, posture, nodeVersion);
-      threadFile = openThread(artifactId, { sessionId, harness: adapter.label, workflowId });
+      const runDir = options?.cwd ?? workspaceDir;
+      threadFile = openThread(artifactId, { sessionId, harness: adapter.label, workflowId, ...(runDir ? { cwd: runDir } : {}) });
       const view = streamViewLaunch(threadFile, `${artifactId} · ${adapter.label} · ${workflowId}`);
       streamsEvents = !!view && !!adapter.streamArgs;
       const spec = buildHarnessLaunch(adapter, { binary, promptFile, resultPath, posture, workspaceDir, session, model, inProcessNodeTests, ...(board ? { board } : {}), ...(view ? { view } : {}) });

@@ -293,7 +293,7 @@ export function AgenticDetailPanel({
           )}
 
           {/* ── The runs as a conversation: what the agent says and does, and what you told it ── */}
-          <RunChat artifactId={item.id} items={thread} running={isRunning} answerInThread={askInThread} />
+          <RunChat artifactId={item.id} items={thread} running={isRunning} answerInThread={askInThread} liveTerminal={terminalInteractive} />
 
           {/* ── What the last run changed in your checkout: show or undo it ── */}
           <CardChanges artifactId={item.id} running={isRunning} />

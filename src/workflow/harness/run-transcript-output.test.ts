@@ -1,7 +1,7 @@
 // What each step returned (a grep's matches, a command's output), kept on its
 // row so the card page can show it, collapsed, like the step itself.
 import { describe, it, expect } from 'vitest';
-import { toTranscript, MAX_OUTPUT_LINES } from './run-transcript';
+import { toTranscript, withRelativePaths, MAX_OUTPUT_LINES } from './run-transcript';
 
 const ev = (o: unknown) => JSON.stringify(o);
 const tools = (lines: string[]) => toTranscript(lines).filter((i) => i.kind === 'tool');
@@ -73,5 +73,15 @@ describe("a step's output", () => {
       ev({ type: 'tool_execution_end', toolCallId: 'd', toolName: 'write', result: { content: [{ type: 'text', text: '  \n' }] } }),
     ]);
     expect(step).not.toHaveProperty('output');
+  });
+
+  it("reads each run's paths relative to the folder it worked in (a card's own worktree)", () => {
+    const items = withRelativePaths(toTranscript([
+      ev({ type: 'aac_run', harness: 'Pi', workflowId: 'w', sessionId: 's1', at: '', cwd: '/work/app/.wt/S-1' }),
+      ev({ type: 'tool_execution_start', toolCallId: 'a', toolName: 'read', args: { path: '/work/app/.wt/S-1/src/a.js' } }),
+      ev({ type: 'aac_run', harness: 'Pi', workflowId: 'w', sessionId: 's2', at: '' }),
+      ev({ type: 'tool_execution_start', toolCallId: 'b', toolName: 'read', args: { path: '/work/app/src/b.js' } }),
+    ]), '/work/app');
+    expect(items.filter((i) => i.kind === 'tool').map((i) => (i.kind === 'tool' ? i.detail : ''))).toEqual(['src/a.js', 'src/b.js']);
   });
 });

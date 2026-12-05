@@ -24,7 +24,7 @@ export const THREAD = {
 } as const;
 
 export type TranscriptItem =
-  | { readonly kind: 'run'; readonly harness: string; readonly workflowId: string; readonly at: string; readonly sessionId: string }
+  | { readonly kind: 'run'; readonly harness: string; readonly workflowId: string; readonly at: string; readonly sessionId: string; readonly cwd?: string }
   /** The CLI said it started (and with which model, when it says). */
   | { readonly kind: 'start'; readonly model?: string }
   | { readonly kind: 'agent'; readonly text: string }
@@ -231,7 +231,7 @@ export class TranscriptBuilder {
       case THREAD.run:
         this.flush();
         this.runEnded = false;
-        this.push({ kind: 'run', harness: str(e.harness) ?? 'agent', workflowId: str(e.workflowId) ?? '', at: str(e.at) ?? '', sessionId: str(e.sessionId) ?? '' });
+        this.push({ kind: 'run', harness: str(e.harness) ?? 'agent', workflowId: str(e.workflowId) ?? '', at: str(e.at) ?? '', sessionId: str(e.sessionId) ?? '', ...(str(e.cwd) ? { cwd: str(e.cwd) } : {}) });
         this.piStop = undefined;
         return;
       case THREAD.you:
@@ -403,10 +403,13 @@ export function relativePaths(text: string, root: string | undefined): string {
 
 /** The items with paths inside the project shown relative to it (the card page's view of a run). */
 export function withRelativePaths(items: readonly TranscriptItem[], root: string | undefined): readonly TranscriptItem[] {
-  if (!rootPatterns(root)) return items;
-  const rel = (t: string): string => relativePaths(t, root);
+  if (!rootPatterns(root) && !items.some((i) => i.kind === 'run' && i.cwd)) return items;
+  // Each run's paths are relative to the folder it worked in (a card's worktree), the project otherwise.
+  let runRoot = root;
+  const rel = (t: string): string => relativePaths(relativePaths(t, runRoot), root);
   return items.map((item) => {
     switch (item.kind) {
+      case 'run': runRoot = item.cwd ?? root; return item;
       case 'tool': return { ...item, detail: rel(item.detail), ...(item.failed ? { failed: rel(item.failed) } : {}), ...(item.output ? { output: rel(item.output) } : {}) };
       case 'agent': case 'output': case 'notice': return { ...item, text: rel(item.text) };
       case 'verdict': return item.summary ? { ...item, summary: rel(item.summary) } : item;

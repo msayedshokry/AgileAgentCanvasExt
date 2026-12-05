@@ -40,7 +40,7 @@ A card's terminal started with its long launch command and printed full file pat
 
 ### New: Each step's output in the card's Conversation
 
-Every step in a card's **Conversation** now sits on one line with an icon for its kind (read, edit, search, command, web), the file or command it worked on, why it failed when it did, and how many lines it returned. Click it to see what it returned: the grep matches, the command's output, the file it read. The output stays with the card's history, and paths read relative to the project.
+Every step in a card's **Conversation** now sits on one line with an icon for its kind (read, edit, search, command, web), the file or command it worked on, why it failed when it did, and how many lines it returned. Click it to see what it returned: the grep matches, the command's output, the file it read. The output stays with the card's history, and paths read relative to the project, or to the card's own worktree when it runs in one. **Chat | Terminal** above the Conversation shows the same runs as their terminal printed them, kept after the terminal closes; with the embedded terminal on, a running card's Terminal is the live one you can type into.
 
 ### Fixed: One-answer requests no longer pick up a repo above them
 

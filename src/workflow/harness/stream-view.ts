@@ -123,6 +123,27 @@ export function viewLine(line: string): string[] {
   return toTranscript([line]).flatMap(itemLines);
 }
 
+/**
+ * A card's whole thread as its terminal reads (the card page's Terminal tab):
+ * each run opens with the header its terminal printed, and ends with the
+ * card's verdict.
+ */
+export function terminalLines(items: readonly TranscriptItem[]): string[] {
+  const out: string[] = [];
+  for (const item of items) {
+    if (item.kind === 'run') {
+      if (out.length) out.push('');
+      out.push(`▶ ${item.harness}${item.workflowId ? ` · ${item.workflowId}` : ''}`, '');
+    } else if (item.kind === 'verdict') {
+      out.push(`■ ${item.verdict.replace(/_/g, ' ')}${item.summary ? `: ${item.summary}` : ''}`);
+    } else {
+      out.push(...itemLines(item));
+    }
+  }
+  while (out.at(-1) === '') out.pop();
+  return out;
+}
+
 /** What the agent said last in a captured stream: a chat turn's answer when it wrote no reply file. */
 export function streamResult(output: string): string | undefined {
   return lastAgentText(toTranscript(output.split(/\r?\n/)));

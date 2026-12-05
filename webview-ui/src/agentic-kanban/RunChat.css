@@ -223,3 +223,69 @@
 .run-chat-notice--severe .run-chat-step-icon { color: var(--run-chat-bad); }
 
 .run-chat-empty { margin: 0; font-size: 12.5px; color: var(--ink-3); }
+
+/* ── Chat | Terminal: the same runs, read as a chat or as their terminal ── */
+.run-chat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2, 8px); }
+.run-chat-head .card-page-section-title { margin: 0; }
+.run-chat-views {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 7px;
+  background: var(--run-chat-bubble);
+}
+.run-chat-view {
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+.run-chat-view:hover { color: var(--ink); }
+.run-chat-view:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
+.run-chat-view--on {
+  background: var(--vscode-editor-background, var(--paper));
+  color: var(--ink);
+  font-weight: var(--weight-strong, 600);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+.run-chat-thread--terminal {
+  padding: 0;
+  border: var(--rule-width, 1px) solid var(--rule);
+  border-radius: 8px;
+  background: var(--vscode-terminal-background, var(--vscode-panel-background, var(--paper)));
+}
+.run-chat-terminal {
+  margin: 0;
+  padding: 10px 12px;
+  font-family: var(--vscode-editor-font-family, var(--font-mono, monospace));
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--vscode-terminal-foreground, var(--ink));
+}
+.run-chat-term-line--head { color: var(--vscode-terminal-ansiBlue, var(--accent)); font-weight: var(--weight-strong, 600); }
+.run-chat-term-line--step { color: var(--vscode-terminal-ansiBrightBlack, var(--ink-3)); }
+.run-chat-term-line--bad { color: var(--vscode-terminal-ansiRed, var(--run-chat-bad)); }
+.run-chat-term-line--end { color: var(--vscode-terminal-ansiGreen, var(--run-chat-ok)); font-weight: var(--weight-strong, 600); }
+.run-chat-term-line--dim { color: var(--vscode-terminal-ansiBrightBlack, var(--ink-3)); font-style: italic; }
+.run-chat-term-line--you { color: var(--vscode-terminal-ansiYellow, var(--ink-2)); }
+.run-chat-thread--terminal .run-chat-working { padding: 0 12px 10px; }
+
+.run-chat-live {
+  height: min(62vh, 480px);
+  padding: 6px;
+  border-radius: 8px;
+  border: var(--rule-width, 1px) solid var(--rule);
+  background: var(--vscode-terminal-background, var(--vscode-panel-background, var(--paper)));
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .run-chat-view { transition: none; }
+}

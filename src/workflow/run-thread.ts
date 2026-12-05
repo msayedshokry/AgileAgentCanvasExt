@@ -35,8 +35,8 @@ function trim(file: string): void {
   fs.writeFileSync(file, tail.slice(tail.indexOf('\n') + 1), 'utf-8');
 }
 
-/** A run started on the card. */
-export function recordRunStart(outputFolder: string, cardId: string, run: { sessionId: string; harness: string; workflowId: string }): string {
+/** A run started on the card; `cwd` is the folder it works in (the card's own worktree when isolated). */
+export function recordRunStart(outputFolder: string, cardId: string, run: { sessionId: string; harness: string; workflowId: string; cwd?: string }): string {
   const file = threadPath(outputFolder, cardId);
   trim(file);
   append(file, { type: THREAD.run, ...run, at: new Date().toISOString() });
