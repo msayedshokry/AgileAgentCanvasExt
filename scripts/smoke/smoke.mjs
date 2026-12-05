@@ -22,17 +22,25 @@ const empty = process.argv.includes('--empty') || emptyNext;
 // --reopen: after the sample run, open the same workspace again (welcome-back line).
 const repoMode = process.argv.includes('--repo');
 const reopen = process.argv.includes('--reopen');
+const harnessAt = process.argv.indexOf('--harness');
+const harness = harnessAt >= 0 ? process.argv[harnessAt + 1] : undefined;
 const perfAt = process.argv.indexOf('--perf');
 const perfSrc = perfAt >= 0 ? process.argv[perfAt + 1] : undefined;
-if (repoMode) execFileSync('git', ['clone', '-q', '--depth', '40', `file://${repo.replace(/\\/g, '/')}`, ws]);
-else if (empty) fs.mkdirSync(ws, { recursive: true });
-// A tiny code project with no board yet, so Do Next Thing turns it into one.
-if (emptyNext) fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ name: 'smoke-app', scripts: { test: 'node --test' } }, null, 2));
-else fs.cpSync(perfSrc ?? path.join(repo, 'resources', 'sample-project'), path.join(ws, '.agileagentcanvas-context'), { recursive: true });
+if (repoMode) {
+  execFileSync('git', ['clone', '-q', '--depth', '40', `file://${repo.replace(/\\/g, '/')}`, ws]);
+} else if (empty) {
+  fs.mkdirSync(ws, { recursive: true });
+  // --empty-next: a tiny code project with no board yet, so Do Next Thing turns it into one.
+  if (emptyNext) fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ name: 'smoke-app', scripts: { test: 'node --test' } }, null, 2));
+} else {
+  fs.cpSync(perfSrc ?? path.join(repo, 'resources', 'sample-project'), path.join(ws, '.agileagentcanvas-context'), { recursive: true });
+}
 fs.mkdirSync(path.join(root, 'user', 'User'), { recursive: true });
 fs.writeFileSync(path.join(root, 'user', 'User', 'settings.json'), JSON.stringify({
   'security.workspace.trust.enabled': false, 'workbench.startupEditor': 'none', 'update.mode': 'none',
   'telemetry.telemetryLevel': 'off', 'chat.disableAIFeatures': true, 'extensions.ignoreRecommendations': true,
+  // --harness <id>: the board's agent for this run (e.g. opencode, pi with --repo); its own model settings apply.
+  ...(harness ? { 'agileagentcanvas.agents.harness': harness } : {}),
 }, null, 2));
 const outFile = path.join(root, 'result.json');
 
