@@ -81,7 +81,7 @@ const launch = (runMode, resultFile) => new Promise(resolve => {
     stdio: 'inherit', shell: process.platform === 'win32',
   });
   // --repo on a local model can take ~10 minutes for the draft alone.
-  const timer = setTimeout(() => child.kill(), repoMode || cardMode ? 900_000 : 600_000);
+  const timer = setTimeout(() => child.kill(), cardMode ? 1_800_000 : repoMode ? 900_000 : 600_000);
   child.on('exit', status => { clearTimeout(timer); resolve({ status }); });
   child.on('error', error => { clearTimeout(timer); resolve({ status: null, error }); });
 });

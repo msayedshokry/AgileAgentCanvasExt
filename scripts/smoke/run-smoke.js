@@ -97,6 +97,7 @@ async function run() {
       ? fs.readFileSync(historyFile, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(h => h.artifactId === storyId)
       : [];
     let run;
+    const testsPass = () => require('child_process').spawnSync('npm', ['test'], { cwd: ws, shell: true, stdio: 'ignore', timeout: 120000 }).status === 0;
     await step(`Card run: ${storyId} runs on the agent and reports a verdict`, async () => {
       const cfg = vscode.workspace.getConfiguration('agileagentcanvas');
       await cfg.update('agents.isolation', 'none', vscode.ConfigurationTarget.Workspace);
@@ -110,18 +111,34 @@ async function run() {
       const sent = await board({ type: 'kanban:statusChanged', artifactId: storyId, fromStatus: 'ready-for-dev', toStatus: 'in-progress', artifactType: 'story' });
       const result = sent.find(m => m && m.type === 'transitionResult');
       if (!result || !result.ok) throw new Error('not started: ' + JSON.stringify(result));
-      for (let i = 0; i < 780 && !runsOf().length; i++) await sleep(1000);
+      // A failing test sends the work back to the agent, so wait for the outcome, not the first verdict:
+      // the card stopped (back in Ready for Dev), or the last run COMPLETED with the project's tests passing.
+      let outcome;
+      for (let i = 0; i < 100 && !outcome; i++) {
+        await sleep(15000);
+        const runs = runsOf();
+        const last = runs[runs.length - 1];
+        if (statusOf() === 'ready-for-dev' && runs.length) outcome = 'stopped';
+        else if (last && last.verdict === 'COMPLETED' && testsPass()) { await sleep(20000); if (runsOf().length === runs.length) outcome = 'passed'; }
+      }
       run = runsOf().pop();
-      if (!run) throw new Error(`no verdict after 13 min; card is ${statusOf()}; messages: ${out.warnings.concat(out.errors).slice(-4).join(' | ')}`);
-      await sleep(5000);
-      return `${Math.round((Date.now() - t) / 1000)} s on ${run.harness}: ${run.verdict}${run.summary ? ` — ${String(run.summary).slice(0, 240)}` : ''}; card now ${statusOf()}`;
+      if (!run) throw new Error(`no verdict after 25 min; card is ${statusOf()}; messages: ${out.warnings.concat(out.errors).slice(-4).join(' | ')}`);
+      const attempts = runsOf().length;
+      return `${Math.round((Date.now() - t) / 1000)} s, ${attempts} attempt(s) on ${run.harness}; last verdict ${run.verdict}; outcome ${outcome || 'still running'}; card now ${statusOf()}`;
     });
-    await step('Card run: the verdict counts as the agent finishing the work', async () => {
+    await step('Card run: the board only accepts the work when the project tests pass', async () => {
       if (!run) throw new Error('no run');
-      if (run.verdict !== 'COMPLETED') throw new Error(`verdict ${run.verdict}: ${String(run.summary || '').slice(0, 300)}`);
+      const d = JSON.parse(fs.readFileSync(cardFile(), 'utf8'));
+      const story = d.content || d;
+      const fix = (story.fixRequests || [])[0];
       const sent = await board({ type: 'kanban:getCardChanges', artifactId: storyId });
       const changes = (sent.find(m => m && m.type === 'kanban:cardChanges') || {}).changes || [];
-      return `card ${statusOf()}; changed: ${changes.map(c => `${c.kind} ${c.file}`).join(', ') || 'nothing'}`;
+      const passing = testsPass();
+      const status = statusOf();
+      // Either the tests pass and the card stays In Progress, or they don't and the card was stopped.
+      if (passing && status !== 'in-progress') throw new Error(`tests pass but the card is ${status}`);
+      if (!passing && status !== 'ready-for-dev') throw new Error(`tests fail but the card is ${status} (the run was taken at its word)`);
+      return `npm test ${passing ? 'passes' : 'fails'}; card ${status}; failure sent to the agent: ${fix ? fix.failing_criterion : 'none needed'}; changed: ${changes.map(c => `${c.kind} ${c.file}`).join(', ') || 'nothing'}`;
     });
     fs.writeFileSync(process.env.AAC_SMOKE_OUT, JSON.stringify(out, null, 2));
     return;

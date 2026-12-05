@@ -32,6 +32,22 @@ let prompt = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => { prompt += d; });
 process.stdin.on('end', () => {
+  // smoke --card with the stand-in: the first attempt leaves a failing test; once the board sends
+  // the failing output back (a "Verification failed" fix request in the brief), it fixes it.
+  if (process.env.AAC_SMOKE_MODE === 'card' && prompt.includes('write a verdict JSON to EXACTLY this file path')) {
+    const fixed = prompt.includes('Verification failed');
+    writeIn(path.join('test', 'smoke-order.test.js'),
+      "const test = require('node:test');\nconst assert = require('node:assert');\n"
+      + `test('tasks come out in order', () => assert.deepStrictEqual(${fixed ? "['A', 'B']" : "['B', 'A']"}, ['A', 'B']));\n`);
+    const at = prompt.indexOf('write a verdict JSON to EXACTLY this file path');
+    const block = /```\s*\n\s*(.+?)\s*\n\s*```/s.exec(prompt.slice(at));
+    const runId = /"run_id": "([^"]+)"/.exec(prompt)?.[1];
+    const verdictPath = block[1].trim();
+    fs.mkdirSync(path.dirname(verdictPath), { recursive: true });
+    fs.writeFileSync(verdictPath, JSON.stringify({ verdict: 'COMPLETED', summary: fixed ? 'Fixed the order test' : 'Added the order test', ...(runId ? { run_id: runId } : {}) }));
+    console.log('done');
+    return;
+  }
   // Turn This Repo into a Board: answer with a small board, as JSON on stdout.
   if (prompt.includes('setting up a work board for an existing codebase')) {
     console.log(JSON.stringify({ epics: [{
