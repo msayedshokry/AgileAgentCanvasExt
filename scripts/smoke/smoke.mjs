@@ -71,7 +71,8 @@ const launch = (runMode, resultFile) => new Promise(resolve => {
     env: { ...process.env, PATH: pathWithFake, Path: pathWithFake, AAC_SMOKE_OUT: resultFile, AAC_SMOKE_MODE: runMode, AAC_FAKE_GH_LOG: ghLog, AAC_FAKE_GH_STATE: path.join(root, 'gh-state.json'),...(repoMode ? {} : { AAC_SMOKE_GH: fakeGh }), ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
     stdio: 'inherit', shell: process.platform === 'win32',
   });
-  const timer = setTimeout(() => child.kill(), 600_000);
+  // --repo on a local model can take ~10 minutes for the draft alone.
+  const timer = setTimeout(() => child.kill(), repoMode ? 900_000 : 600_000);
   child.on('exit', status => { clearTimeout(timer); resolve({ status }); });
   child.on('error', error => { clearTimeout(timer); resolve({ status: null, error }); });
 });

@@ -16,7 +16,9 @@ const IMPORT_ISSUES = 'Import GitHub issues too';
 const YES = 'Yes';
 const NOT_NOW = 'Not now';
 const NEVER = "Don't ask again";
-const TIMEOUT_MS = 5 * 60 * 1000;
+// A local model behind a CLI with a large prompt (OpenCode with many skills) needs
+// about 5-6 minutes for a draft; the progress notification can cancel it sooner.
+const TIMEOUT_MS = 10 * 60 * 1000;
 
 type BoardStore = Parameters<typeof createBoard>[0] & Pick<ArtifactStore, 'syncToFiles'>;
 
