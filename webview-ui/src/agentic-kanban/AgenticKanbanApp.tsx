@@ -36,6 +36,7 @@ import {
   AgentInfo,
   KanbanToast,
   artifactToKanbanItem,
+  hasUsefulTrace,
   isAgenticType,
 } from './kanban-helpers';
 
@@ -1378,7 +1379,7 @@ export function AgenticKanbanApp({ initialArtifacts }: AgenticKanbanAppProps) {
           onMoveBacklog={() => { handleDrop(contextMenu.item.id, 'backlog'); setContextMenu(null); }}
           onMoveReady={contextMenu.item.status !== 'ready-for-dev' ? () => { handleDrop(contextMenu.item.id, 'ready-for-dev'); setContextMenu(null); } : undefined}
           onMoveDone={contextMenu.item.status === 'review' ? () => { handleDrop(contextMenu.item.id, 'done'); setContextMenu(null); } : undefined}
-          onViewTrace={contextMenu.item.agentState?.sessionId
+          onViewTrace={hasUsefulTrace(contextMenu.item.agentState?.sessionId)
             ? () => { vscode.postMessage({ type: 'kanban:viewTrace', sessionId: contextMenu.item.agentState!.sessionId }); setContextMenu(null); }
             : undefined}
           onJumpToTerminal={contextMenu.item.agentState?.terminalId

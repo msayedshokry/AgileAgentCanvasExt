@@ -36,7 +36,7 @@ With auto-advance off (the default), a card dragged to In Progress took the agen
 
 ### Fixed: A card's terminal and trace are readable
 
-A card's terminal started with its long launch command and printed full file paths that wrapped into fragments, with nothing while the model was thinking. It now opens on a clean screen with a header naming the card, the agent and the step, shows paths relative to the project, and prints "· thinking…" when the model starts to think. In **Agent Sessions**, a run tied to a card has **Conversation** in place of **View trace**: it opens the card's page, where every step of the run reads as a chat. Other rows' **View trace** finds their trace again.
+A card's terminal started with its long launch command and printed full file paths that wrapped into fragments, with nothing while the model was thinking. It now opens on a clean screen with a header naming the card, the agent and the step, shows paths relative to the project, and prints "· thinking…" when the model starts to think. In **Agent Sessions**, a run tied to a card has **Conversation** in place of **View trace**: it opens the card's page, where every step of the run reads as a chat; the card's menu and page no longer offer such a run's near-empty trace. Other rows' **View trace** finds their trace again.
 
 ### Fixed: One-answer requests no longer pick up a repo above them
 

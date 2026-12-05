@@ -8,6 +8,7 @@ import { KANBAN_COLUMNS, normalizeToKanbanColumn, type KanbanItem } from '../com
 import { vscode } from '../vscodeApi';
 import type { AgentTeamView } from './agent-team-view';
 import type { AgentInfo } from './kanban-helpers';
+import { hasUsefulTrace } from './kanban-helpers';
 import { cardState, checkLabel, runsOn, stepLabel } from './card-side-model';
 import { EpicBreakdown } from './EpicOverview';
 import { EpicContextEditor } from './EpicContextEditor';
@@ -219,7 +220,7 @@ export function CardSide({ item, team, onEditTeam, onOpenCard, stories, question
               ) : null}
             </>
           )}
-          {item.agentState?.sessionId && (
+          {hasUsefulTrace(item.agentState?.sessionId) && (
             <button className="card-side-link" onClick={() => vscode.postMessage({ type: 'kanban:viewTrace', sessionId: item.agentState!.sessionId })}>
               Open the run trace
             </button>

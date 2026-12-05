@@ -207,3 +207,12 @@ export function getInitials(name: string): string {
     .slice(0, 2)
     .join('');
 }
+
+/**
+ * Whether a run's trace is worth opening. A terminal run (`term-…`) records
+ * only its launch in the trace; its steps are the card page's conversation,
+ * so the board offers that instead. ACP sessions keep their trace.
+ */
+export function hasUsefulTrace(sessionId: string | undefined): sessionId is string {
+  return !!sessionId && !sessionId.startsWith('term-');
+}

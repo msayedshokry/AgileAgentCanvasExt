@@ -261,6 +261,13 @@ describe('AgenticKanbanApp — detail panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open the run trace' }));
     expect(posted('kanban:viewTrace')).toEqual([{ type: 'kanban:viewTrace', sessionId: 'acp-session-4' }]);
   });
+
+  it("offers no trace for a terminal run: its steps are this page's conversation", () => {
+    renderBoard([story('term-run', 'in-progress', 'Terminal Story')]);
+    send({ type: 'agentStateUpdated', artifactId: 'term-run', agentState: { status: 'running', sessionId: 'term-aac-kanban-dev-executor-term-run-1796497521175' } });
+    fireEvent.click(card('Terminal Story'));
+    expect(screen.queryByRole('button', { name: 'Open the run trace' })).not.toBeInTheDocument();
+  });
 });
 
 // ── Toolbar ─────────────────────────────────────────────────────────────────
