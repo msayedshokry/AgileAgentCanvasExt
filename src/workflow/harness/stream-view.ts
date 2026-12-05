@@ -6,7 +6,7 @@
 // card page's conversation (run-transcript.ts). Lines that are not events
 // pass through unchanged.
 
-import { lastAgentText, toTranscript, TranscriptBuilder, type TranscriptItem } from './run-transcript';
+import { lastAgentText, relativePaths, toTranscript, TranscriptBuilder, type TranscriptItem } from './run-transcript';
 
 /** How one item reads in a terminal. */
 function itemLines(item: TranscriptItem): string[] {
@@ -43,31 +43,20 @@ export interface StreamViewOptions {
 const THINKING_START = /"thinking_start"|"type":\s*"(?:thinking|reasoning)"/;
 export const THINKING_LINE = '· thinking…';
 
-/**
- * `C:\proj` or `C:/proj`, any case: inside it a path prints relative (`root` +
- * separator removed), and the folder itself prints as `.` (`self`).
- */
-function rootPatterns(root: string | undefined): { inside: RegExp; self: RegExp } | undefined {
-  const trimmed = root?.replace(/[\\/]+$/, '');
-  if (!trimmed) return undefined;
-  const escaped = trimmed.split(/[\\/]/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]');
-  return { inside: new RegExp(`${escaped}[\\\\/]`, 'gi'), self: new RegExp(`${escaped}(?=[\\s'"\`,;)]|$)`, 'gi') };
-}
-
 export class StreamView {
   private pending = '';
   private readonly builder = new TranscriptBuilder();
   private printed = 0;
   /** Tool rows printed before they were known to fail. */
   private readonly printedTools = new Set<number>();
-  private readonly root: { inside: RegExp; self: RegExp } | undefined;
+  private readonly root: string | undefined;
   /** A thinking line was printed and no step has started since. */
   private thinkingShown = false;
   /** The last line printed, so a thinking line never follows another. */
   private lastLine = '';
 
   constructor(options: StreamViewOptions = {}) {
-    this.root = rootPatterns(options.root);
+    this.root = options.root;
   }
 
   feed(chunk: string): string[] {
@@ -95,8 +84,7 @@ export class StreamView {
   }
 
   private short(lines: string[]): string[] {
-    const root = this.root;
-    return root ? lines.map((line) => line.replace(root.inside, '').replace(root.self, '.')) : lines;
+    return this.root ? lines.map((line) => relativePaths(line, this.root)) : lines;
   }
 
   /** Drops a thinking line right after another; remembers the last line. */

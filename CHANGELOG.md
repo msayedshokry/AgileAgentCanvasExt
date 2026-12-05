@@ -38,6 +38,10 @@ With auto-advance off (the default), a card dragged to In Progress took the agen
 
 A card's terminal started with its long launch command and printed full file paths that wrapped into fragments, with nothing while the model was thinking. It now opens on a clean screen with a header naming the card, the agent and the step, shows paths relative to the project, and prints "· thinking…" when the model starts to think. In **Agent Sessions**, a run tied to a card has **Conversation** in place of **View trace**: it opens the card's page, where every step of the run reads as a chat; the card's menu and page no longer offer such a run's near-empty trace. Other rows' **View trace** finds their trace again.
 
+### New: Each step's output in the card's Conversation
+
+Every step in a card's **Conversation** now sits on one line with an icon for its kind (read, edit, search, command, web), the file or command it worked on, why it failed when it did, and how many lines it returned. Click it to see what it returned: the grep matches, the command's output, the file it read. The output stays with the card's history, and paths read relative to the project.
+
 ### Fixed: One-answer requests no longer pick up a repo above them
 
 Build with AI, Turn This Repo into a Board, plans and other one-answer requests run the agent in a private temporary folder. When a folder above it was a git repository (a home folder kept in git, or a stray one in the temp folder), OpenCode treated that whole repository as its project and spent minutes snapshotting it before answering. Git now stops at the private folder. A board draft may take up to 10 minutes (it was 5), since a local model behind OpenCode needs about 8; the progress notification cancels it sooner.

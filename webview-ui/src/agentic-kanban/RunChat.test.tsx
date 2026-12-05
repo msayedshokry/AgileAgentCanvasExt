@@ -1,7 +1,7 @@
 // The card page's conversation with the agent.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
-import { RunChat, useRunThread } from './RunChat';
+import { RunChat, stepKind, useRunThread } from './RunChat';
 import type { TranscriptItem } from '@ext-src/workflow/harness/run-transcript';
 
 const postMessage = vi.fn();
@@ -33,6 +33,46 @@ describe('the conversation on the card page', () => {
     expect(verdict.className).toContain('run-chat-result--waiting');
     expect(verdict.textContent).toContain('No task API to call yet.');
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it("keeps a step's output collapsed under it, with its size, and opens it on click", () => {
+    const grep: TranscriptItem = { kind: 'tool', name: 'Grep', detail: 'orderTasks', output: 'src/order.js:5:function orderTasks\ntest/a.test.js:3:orderTasks(' };
+    const plain = step('Read', 'src/tasks.js');
+    render(<RunChat artifactId="S-1" running={false} answerInThread={false} items={[run, grep, plain]} />);
+    const head = screen.getByText('orderTasks').closest('summary')!;
+    expect(head.textContent).toContain('2 lines');
+    const more = head.closest('details')!;
+    expect(more.open).toBe(false);
+    fireEvent.click(head);
+    expect(more.open).toBe(true);
+    expect(more.querySelector('pre')!.textContent).toBe('src/order.js:5:function orderTasks\ntest/a.test.js:3:orderTasks(');
+    // A step with nothing to show stays a plain row.
+    expect(screen.getByText('src/tasks.js').closest('summary')).toBeNull();
+  });
+
+  it('a failed step keeps its reason in view and its full output one click away', () => {
+    const failed: TranscriptItem = { kind: 'tool', name: 'bash', detail: 'npm test', failed: 'AssertionError: expected 1 to equal 2', output: 'AssertionError: expected 1 to equal 2\n    at test/a.test.js:3:1' };
+    render(<RunChat artifactId="S-1" running={false} answerInThread={false} items={[run, failed]} />);
+    const why = screen.getByTitle('AssertionError: expected 1 to equal 2');
+    expect(why.closest('summary')).not.toBeNull();
+    expect(screen.getByText('npm test').closest('li')!.className).toContain('run-chat-step--failed');
+  });
+
+  it("keeps a long failure on the step's line and the whole of it on hover", () => {
+    render(<RunChat artifactId="S-1" running={false} answerInThread={false} items={[run, step('Bash', 'npm test', 'Exit code 1\nnpm ERR! Test failed')]} />);
+    const why = screen.getByText('Exit code 1');
+    expect(why.getAttribute('title')).toBe('Exit code 1\nnpm ERR! Test failed');
+    expect(why.closest('li')!.querySelector('[data-kind="run"]')).not.toBeNull();
+  });
+
+  it('gives each kind of step its icon, whatever the CLI calls it', () => {
+    expect(['Read', 'read_file', 'view'].map(stepKind)).toEqual(['read', 'read', 'read']);
+    expect(['Edit', 'write', 'apply_patch', 'MultiEdit'].map(stepKind)).toEqual(['edit', 'edit', 'edit', 'edit']);
+    expect(['Grep', 'glob', 'search_file_content'].map(stepKind)).toEqual(['search', 'search', 'search']);
+    expect(['Bash', 'shell', 'command_execution', 'run_shell_command'].map(stepKind)).toEqual(['run', 'run', 'run', 'run']);
+    expect(['WebFetch', 'web_search'].map(stepKind)).toEqual(['web', 'web']);
+    expect(stepKind('TodoWrite')).toBe('edit');
+    expect(stepKind('Task')).toBe('tool');
   });
 
   it('folds a long run of steps into one line that opens', () => {
@@ -83,6 +123,8 @@ describe('the conversation on the card page', () => {
     send({ type: 'kanban:runThreadAppend', artifactId: 'S-1', lines: [JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Hello' }] } })] });
     send({ type: 'kanban:runThreadAppend', artifactId: 'S-2', lines: ['ignored'] });
     expect(result.current.map((i) => i.kind)).toEqual(['you', 'agent']);
+    send({ type: 'kanban:runThread', artifactId: 'S-1', root: '/work/app', lines: [JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'See /work/app/src/order.js' }] } })] });
+    expect(result.current[0]).toMatchObject({ kind: 'agent', text: 'See src/order.js' });
     unmount();
     expect(postMessage).toHaveBeenCalledWith({ type: 'kanban:runThreadClose', artifactId: 'S-1' });
   });

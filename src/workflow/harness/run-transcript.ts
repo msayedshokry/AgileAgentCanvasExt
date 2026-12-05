@@ -30,7 +30,11 @@ export type TranscriptItem =
   | { readonly kind: 'agent'; readonly text: string }
   /** The agent asked you something (board_ask) and waits for the answer. */
   | { readonly kind: 'ask'; readonly questions: readonly string[] }
-  | { readonly kind: 'tool'; readonly name: string; readonly detail: string; readonly failed?: string; readonly id?: string }
+  | {
+    readonly kind: 'tool'; readonly name: string; readonly detail: string; readonly failed?: string; readonly id?: string;
+    /** What the step returned (matches, a command's output), capped; shown collapsed on the card page. */
+    readonly output?: string;
+  }
   /** A warning or error the CLI reported outside a tool call. */
   | { readonly kind: 'notice'; readonly text: string; readonly severe: boolean }
   | { readonly kind: 'you'; readonly text: string; readonly at: string }
@@ -45,6 +49,9 @@ type Tool = Extract<TranscriptItem, { kind: 'tool' }>;
 const MAX_DETAIL = 160;
 /** Longest reason or notice shown. */
 const MAX_REASON = 400;
+/** A step's output keeps this many lines (and characters); the rest is counted. */
+export const MAX_OUTPUT_LINES = 80;
+const MAX_OUTPUT_CHARS = 8000;
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -80,10 +87,22 @@ export function toolDetail(input: unknown): string {
   return '';
 }
 
-function contentText(content: unknown): string {
+/** A tool result's text, its parts and lines kept. */
+function contentLines(content: unknown): string {
   if (typeof content === 'string') return content;
-  if (Array.isArray(content)) return content.map((c) => (isObj(c) ? str(c.text) ?? '' : '')).join(' ');
+  if (Array.isArray(content)) return content.map((c) => (isObj(c) ? str(c.text) ?? '' : '')).filter(Boolean).join('\n');
   return '';
+}
+
+/** A step's output as kept: trailing blank lines dropped, capped, the rest counted. Undefined when empty. */
+function outputText(raw: string): string | undefined {
+  const text = raw.replace(/\r\n/g, '\n').replace(/\s+$/, '');
+  if (!text.trim()) return undefined;
+  const lines = text.split('\n');
+  let kept = lines.slice(0, MAX_OUTPUT_LINES).join('\n');
+  if (kept.length > MAX_OUTPUT_CHARS) kept = `${kept.slice(0, MAX_OUTPUT_CHARS)}…`;
+  const left = lines.length - Math.min(lines.length, MAX_OUTPUT_LINES);
+  return left > 0 ? `${kept}\n… ${left} more line${left === 1 ? '' : 's'}` : kept;
 }
 
 function blocks(message: unknown): Json[] {
@@ -180,8 +199,18 @@ export class TranscriptBuilder {
   private fail(id: unknown, why: string): void {
     const at = str(id) ? this.toolAt.get(str(id)!) : undefined;
     const text = clip(why) || 'the tool failed';
-    if (at === undefined) { this.push({ kind: 'tool', name: 'tool', detail: '', failed: text }); return; }
-    this.replace(at, { ...(this.items[at] as Tool), failed: text });
+    // The full text too, when the one-line reason leaves some out (a stack, test output).
+    const full = why.replace(/\s+/g, ' ').trim() !== text ? outputText(why) : undefined;
+    if (at === undefined) { this.push({ kind: 'tool', name: 'tool', detail: '', failed: text, ...(full ? { output: full } : {}) }); return; }
+    this.replace(at, { ...(this.items[at] as Tool), failed: text, ...(full ? { output: full } : {}) });
+  }
+
+  /** Keep what a step returned on its row. */
+  private setOutput(id: unknown, raw: string): void {
+    const at = str(id) ? this.toolAt.get(str(id)!) : undefined;
+    const output = at === undefined ? undefined : outputText(raw);
+    if (at === undefined || !output) return;
+    this.replace(at, { ...(this.items[at] as Tool), output });
   }
 
   private notice(raw: unknown, severe: boolean): void {
@@ -230,7 +259,9 @@ export class TranscriptBuilder {
         return;
       case 'user':
         for (const b of blocks(e.message)) {
-          if (b.type === 'tool_result' && b.is_error === true) this.fail(b.tool_use_id, contentText(b.content));
+          if (b.type !== 'tool_result') continue;
+          if (b.is_error === true) this.fail(b.tool_use_id, contentLines(b.content));
+          else this.setOutput(b.tool_use_id, contentLines(b.content));
         }
         return;
       case 'result': {
@@ -255,6 +286,7 @@ export class TranscriptBuilder {
         return;
       case 'tool_result':
         if (e.status === 'error') this.fail(e.tool_id, errorText(e.error) || str(e.output) || '');
+        else this.setOutput(e.tool_id, str(e.output) ?? '');
         return;
       // ── Gemini CLI and OpenCode share these names ──
       case 'tool_use': {
@@ -262,6 +294,7 @@ export class TranscriptBuilder {
           const state = isObj(e.part.state) ? e.part.state : {};
           this.tool(e.part.tool, state.input, e.part.id);
           if (state.status === 'error') this.fail(e.part.id, errorText(state.error));
+          else if (state.status === 'completed') this.setOutput(e.part.id, str(state.output) ?? '');
           return;
         }
         this.tool(e.tool_name, e.parameters, e.tool_id);
@@ -299,7 +332,8 @@ export class TranscriptBuilder {
         return;
       case 'tool_execution_end':
         if (!this.toolAt.has(str(e.toolCallId) ?? '')) this.tool(e.toolName, e.args, e.toolCallId);
-        if (e.isError === true) this.fail(e.toolCallId, contentText(isObj(e.result) ? e.result.content : e.result) || errorText(e.result));
+        if (e.isError === true) this.fail(e.toolCallId, contentLines(isObj(e.result) ? e.result.content : e.result) || errorText(e.result));
+        else this.setOutput(e.toolCallId, contentLines(isObj(e.result) ? e.result.content : e.result));
         return;
       case 'agent_end':
         this.result(this.piStop?.ok ?? true, { reason: this.piStop?.reason });
@@ -323,6 +357,7 @@ export class TranscriptBuilder {
           const tail = (str(item.aggregated_output) ?? '').trim().split(/\r?\n/).slice(-2).join(' ');
           this.fail(id, `${code !== undefined ? `exit ${code}` : 'failed'}${tail ? `: ${tail}` : ''}`);
         }
+        if (phase === 'item.completed') this.setOutput(id, str(item.aggregated_output) ?? '');
         return;
       }
       case 'file_change': {
@@ -347,6 +382,37 @@ export class TranscriptBuilder {
         return;
     }
   }
+}
+
+/**
+ * `C:\proj` or `C:/proj`, any case: inside it a path reads relative (root and
+ * separator removed), and the folder itself reads as `.`.
+ */
+function rootPatterns(root: string | undefined): { inside: RegExp; self: RegExp } | undefined {
+  const trimmed = root?.replace(/[\\/]+$/, '');
+  if (!trimmed) return undefined;
+  const escaped = trimmed.split(/[\\/]/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]');
+  return { inside: new RegExp(`${escaped}[\\\\/]`, 'gi'), self: new RegExp(`${escaped}(?=[\\s'"\`,;)]|$)`, 'gi') };
+}
+
+/** Paths inside `root` written relative to it, so a step reads `src/order.js`, not a whole temp path. */
+export function relativePaths(text: string, root: string | undefined): string {
+  const p = rootPatterns(root);
+  return p ? text.replace(p.inside, '').replace(p.self, '.') : text;
+}
+
+/** The items with paths inside the project shown relative to it (the card page's view of a run). */
+export function withRelativePaths(items: readonly TranscriptItem[], root: string | undefined): readonly TranscriptItem[] {
+  if (!rootPatterns(root)) return items;
+  const rel = (t: string): string => relativePaths(t, root);
+  return items.map((item) => {
+    switch (item.kind) {
+      case 'tool': return { ...item, detail: rel(item.detail), ...(item.failed ? { failed: rel(item.failed) } : {}), ...(item.output ? { output: rel(item.output) } : {}) };
+      case 'agent': case 'output': case 'notice': return { ...item, text: rel(item.text) };
+      case 'verdict': return item.summary ? { ...item, summary: rel(item.summary) } : item;
+      default: return item;
+    }
+  });
 }
 
 /** The thread file's lines as chat items, in order. */

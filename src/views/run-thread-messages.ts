@@ -13,6 +13,13 @@ import { postToBoardHosts } from './board-hosts';
 /** How often an open thread is checked for new lines. */
 const POLL_MS = 700;
 
+/** The project folder: the page shows paths inside it relative to it. */
+function workspaceRoot(): string | undefined {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const api = require('vscode') as typeof import('vscode');
+  return api.workspace.workspaceFolders?.[0]?.uri.fsPath;
+}
+
 const watchers = new Map<string, ReturnType<typeof setInterval>>();
 
 function stop(cardId: string): void {
@@ -73,16 +80,17 @@ export function handleRunThreadMessage(message: { type: string; [key: string]: u
     // A disposed page cannot take messages: stop following for it.
     try { Promise.resolve(webview.postMessage(m)).catch(() => stop(cardId)); } catch { stop(cardId); }
   };
+  const root = workspaceRoot();
   const first = readThread(file, 0);
   let offset = first.offset;
-  post({ type: 'kanban:runThread', artifactId: cardId, lines: first.lines });
+  post({ type: 'kanban:runThread', artifactId: cardId, root, lines: first.lines });
   watchers.set(cardId, setInterval(() => {
     const next = readThread(file, offset);
     offset = next.offset;
     if (next.reset) {
       const all = readThread(file, 0);
       offset = all.offset;
-      post({ type: 'kanban:runThread', artifactId: cardId, lines: all.lines });
+      post({ type: 'kanban:runThread', artifactId: cardId, root, lines: all.lines });
     } else if (next.lines.length) {
       post({ type: 'kanban:runThreadAppend', artifactId: cardId, lines: next.lines });
     }

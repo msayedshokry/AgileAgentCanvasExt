@@ -67,7 +67,7 @@ describe("a card's runs as a conversation", () => {
       ev({ type: 'turn.failed', error: { message: '{"type":"error","status":400,"error":{"type":"invalid_request_error","message":"The \'gpt-6.1-sol\' model is not supported when using Codex with a ChatGPT account."}}' } }),
     ])).toEqual([
       { kind: 'notice', text: 'Codex is ignoring 1 unrecognized configuration setting.', severe: false },
-      { kind: 'tool', name: 'shell', detail: 'npm test', id: 'c1', failed: 'exit 1: ok 1 not ok 2 - graph' },
+      { kind: 'tool', name: 'shell', detail: 'npm test', id: 'c1', failed: 'exit 1: ok 1 not ok 2 - graph', output: 'ok 1\nnot ok 2 - graph' },
       { kind: 'tool', name: 'edit', detail: 'add src/graph.js', id: 'f1' },
       { kind: 'agent', text: 'Added the graph.' },
       { kind: 'result', ok: false, reason: "The 'gpt-6.1-sol' model is not supported when using Codex with a ChatGPT account." },

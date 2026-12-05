@@ -6,7 +6,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { vscode } from '../vscodeApi';
-import { isRunOpen, toTranscript, type TranscriptItem } from '@ext-src/workflow/harness/run-transcript';
+import { isRunOpen, toTranscript, withRelativePaths, type TranscriptItem } from '@ext-src/workflow/harness/run-transcript';
 import { AnswerQuestions } from './RunInsights';
 import './RunChat.css';
 
@@ -18,11 +18,14 @@ const STICK_PX = 64;
 /** The card's thread, live while the page is open. */
 export function useRunThread(artifactId: string): readonly TranscriptItem[] {
   const [lines, setLines] = useState<readonly string[]>([]);
+  // The project folder, so paths inside it read short ("src/order.js", not the full path).
+  const [root, setRoot] = useState<string | undefined>(undefined);
   useEffect(() => {
     setLines([]);
     const onMessage = (e: MessageEvent) => {
       const m = e.data;
       if (m?.artifactId !== artifactId || !Array.isArray(m.lines)) return;
+      if (typeof m.root === 'string') setRoot(m.root);
       if (m.type === 'kanban:runThread') setLines(m.lines);
       else if (m.type === 'kanban:runThreadAppend') setLines((prev) => [...prev, ...m.lines]);
     };
@@ -33,7 +36,7 @@ export function useRunThread(artifactId: string): readonly TranscriptItem[] {
       vscode.postMessage({ type: 'kanban:runThreadClose', artifactId });
     };
   }, [artifactId]);
-  return useMemo(() => toTranscript(lines), [lines]);
+  return useMemo(() => withRelativePaths(toTranscript(lines), root), [lines, root]);
 }
 
 type Tool = Extract<TranscriptItem, { kind: 'tool' }>;
@@ -77,13 +80,81 @@ function time(iso: string): string {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-function StepRow({ step }: { step: Tool }) {
+/** How many lines a step returned, counting the ones the transcript left out ("… 25 more lines"). */
+function outputLines(output: string): number {
+  const lines = output.split('\n');
+  const more = /^… (\d+) more lines?$/.exec(lines[lines.length - 1] ?? '');
+  return more ? lines.length - 1 + Number(more[1]) : lines.length;
+}
+
+type StepKind = 'read' | 'edit' | 'search' | 'run' | 'web' | 'tool';
+
+/** What kind of step a tool name is, across the CLIs' names for the same thing. */
+export function stepKind(name: string): StepKind {
+  const n = name.toLowerCase().replace(/[^a-z]/g, '');
+  if (/^(read|view|cat|ls|list|readfile|readmanyfiles|listdirectory|notebookread)$/.test(n)) return 'read';
+  if (/(edit|write|patch|create|replace|notebook)/.test(n)) return 'edit';
+  if (/web|fetch|url|http/.test(n)) return 'web';
+  if (/grep|glob|search|find|rg/.test(n)) return 'search';
+  if (/bash|shell|command|exec|run|terminal|powershell/.test(n)) return 'run';
+  return 'tool';
+}
+
+/** Small line icons, one per kind of step: drawn, so they match at any size. */
+const STEP_ICONS: Record<StepKind, ReactNode> = {
+  read: <><path d="M4 2h5l3 3v9H4z" /><path d="M9 2v3h3" /></>,
+  edit: <><path d="M3 13l1-3 7-7 2 2-7 7z" /><path d="M10 4l2 2" /></>,
+  search: <><circle cx="7" cy="7" r="4" /><path d="M10 10l3.5 3.5" /></>,
+  run: <><path d="M3 5l3 3-3 3" /><path d="M8 12h5" /></>,
+  web: <><circle cx="8" cy="8" r="5.5" /><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11" /></>,
+  tool: <><circle cx="8" cy="8" r="2" /><path d="M8 2.5v2M8 11.5v2M2.5 8h2M11.5 8h2" /></>,
+};
+
+function StepIcon({ kind }: { kind: StepKind }) {
   return (
-    <li className={`run-chat-step${step.failed ? ' run-chat-step--failed' : ''}`}>
-      <span className="run-chat-step-icon" aria-hidden="true">{step.failed ? '✗' : '›'}</span>
+    <svg
+      className="run-chat-step-icon"
+      data-kind={kind}
+      viewBox="0 0 16 16"
+      width="12"
+      height="12"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {STEP_ICONS[kind]}
+    </svg>
+  );
+}
+
+/**
+ * One step on one line: icon, tool, what it worked on, why it failed (cut to
+ * the line, whole on hover) and how much it returned. A step with output
+ * opens in place to show it.
+ */
+function StepRow({ step }: { step: Tool }) {
+  const className = `run-chat-step${step.failed ? ' run-chat-step--failed' : ''}`;
+  const lines = step.output ? outputLines(step.output) : 0;
+  const why = step.failed?.split('\n')[0];
+  const head = (
+    <>
+      <StepIcon kind={stepKind(step.name)} />
       <span className="run-chat-step-name">{step.name}</span>
-      {step.detail && <span className="run-chat-step-detail">{step.detail}</span>}
-      {step.failed && <span className="run-chat-step-why">{step.failed}</span>}
+      {step.detail && <span className="run-chat-step-detail" title={step.detail}>{step.detail}</span>}
+      {why && <span className="run-chat-step-why" title={step.failed}>{why}</span>}
+      {lines > 0 && <span className="run-chat-step-lines">{lines} line{lines === 1 ? '' : 's'}</span>}
+    </>
+  );
+  if (!step.output) return <li className={className}>{head}</li>;
+  return (
+    <li className={`${className} run-chat-step--more`}>
+      <details className="run-chat-step-more">
+        <summary>{head}<span className="run-chat-step-chevron" aria-hidden="true">›</span></summary>
+        <pre className="run-chat-step-output">{step.output}</pre>
+      </details>
     </li>
   );
 }
