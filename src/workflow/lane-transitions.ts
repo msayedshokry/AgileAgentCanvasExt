@@ -15,6 +15,7 @@ import { createLogger } from '../utils/logger';
 /** The agent review run on Review → Done (see `kanban.reviewOnApprove`). */
 const REVIEW_GUARD = 'aac-kanban-review-guard';
 const logger = createLogger('lane-transitions');
+import * as fs from 'fs';
 import * as vscode from 'vscode';
 import { ArtifactStore } from '../state/artifact-store';
 import { WorkflowExecutor } from './workflow-executor';
@@ -24,7 +25,7 @@ import { harnessEngine } from '../harness/policy-engine';
 import { describeBlockingFailures } from '../harness/blocking-reasons';
 import { terminalExecutor } from './terminal-executor';
 import { runViaLanguageModel } from './harness/headless-lm-run';
-import { readVerdictFile, resultFilePath, getOutputFolder, verdictReason } from './kanban-verdict';
+import { readVerdictFile, resultFilePath, getOutputFolder, verdictMatchesRun, verdictReason } from './kanban-verdict';
 import type { KanbanVerdict } from './kanban-verdict';
 import { getA2AOutboundClient } from '../acp/agent-bus/a2a-outbound-client';
 import { getKanbanMaxIterations, isKanbanAutoAdvanceEnabled } from './kanban-settings';
@@ -34,6 +35,15 @@ import type { ArtifactChanges } from '../types';
 
 /** The run a story dragged to In Progress gets (see TRANSITION_RULES). */
 const IMPLEMENT_WORKFLOW = 'aac-kanban-dev-executor';
+
+/** Delete a card's result file before a run, so an earlier run's verdict can't read as this one's. */
+function clearVerdictFile(artifactId: string, workflowId: string): void {
+  try {
+    fs.rmSync(resultFilePath(getOutputFolder(), artifactId, workflowId), { force: true });
+  } catch (err) {
+    logger.debug(`[E2] Could not clear the old verdict for ${artifactId}: ${errMsg(err)}`);
+  }
+}
 import { kanbanOrchestrator, kanbanProgress } from './kanban-orchestrator';
 import { verdictFailure } from './harness/agent-failure';
 
@@ -254,6 +264,7 @@ export class LaneTransitionEngine {
           // No chat session — run through the resolved harness (CLI, or the
           // VS Code language model when no CLI is installed).
           // Lock is released when the terminal closes via callback, NOT here.
+          clearVerdictFile(artifactId, terminalWorkflowId); // a previous drag's answer is not this run's
           const launch = await terminalExecutor.launchHarness(
             terminalWorkflowId,
             found.artifact,
@@ -360,6 +371,7 @@ export class LaneTransitionEngine {
     if (!concurrencyQueue.tryAcquire(artifactId, 'lane-transition', `verify-retry-${artifactId}-${Date.now()}`)) {
       return stopped(`Tests failed (${verify.command}) and another run holds the card`);
     }
+    clearVerdictFile(artifactId, workflowId); // the last attempt's answer must not read as this one's
     const launch = await terminalExecutor.launchHarness(workflowId, found.artifact, this.store, {
       lmRunner: () => runViaLanguageModel(this.executor, workflowId, found.artifact, this.store),
       revertStatusOnInterrupt: preDragStatus,
@@ -415,8 +427,9 @@ export class LaneTransitionEngine {
     void (async () => {
       let verdict: KanbanVerdict | undefined = verdictPromise ? await verdictPromise : undefined;
       while (!verdict && Date.now() - startedAt < timeoutMs) {
-        verdict = readVerdictFile(resultPath);
-        if (verdict) break;
+        // Every run of this card and workflow writes the same file: only this run's verdict counts.
+        const written = readVerdictFile(resultPath);
+        if (written && verdictMatchesRun(written, run?.runId)) { verdict = written; break; }
         const session = terminalExecutor.getTerminalSession(artifactId);
         if (!session) break; // terminal closed without writing a verdict
         await new Promise((r) => setTimeout(r, pollIntervalMs));

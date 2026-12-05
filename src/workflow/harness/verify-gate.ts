@@ -8,6 +8,36 @@
 // the shell like they would type it.
 
 import * as cp from 'child_process';
+import * as fs from 'fs';
+import * as path from 'path';
+
+/** `npm test`, `yarn test`, `pnpm run lint:ci -- --x`: the package script a plain command runs. */
+const PACKAGE_SCRIPT = /^(?:npm|pnpm|yarn)\s+(?:(test|t)\b|run(?:-script)?\s+([^\s&|;]+))/;
+
+/**
+ * Why `command` cannot run in `cwd`, or null when it can (or we can't tell).
+ * Only the case we can be sure of: a package manager running a script that
+ * package.json doesn't have (a project context guessed `npm test` for a folder
+ * with no package.json, like the bundled sample). Running it would fail every
+ * time and send the agent round in circles; other commands' errors are real.
+ */
+export function verifyCommandProblem(command: string, cwd: string): string | null {
+  const trimmed = command.trim();
+  if (/&&|\|\||[;|]/.test(trimmed)) return null; // a compound command: don't guess
+  const m = PACKAGE_SCRIPT.exec(trimmed);
+  if (!m) return null;
+  const script = m[1] ? 'test' : m[2];
+  const file = path.join(cwd, 'package.json');
+  if (!fs.existsSync(file)) return 'there is no package.json';
+  let scripts: unknown;
+  try {
+    scripts = (JSON.parse(fs.readFileSync(file, 'utf-8')) as { scripts?: unknown }).scripts;
+  } catch {
+    return 'package.json could not be read';
+  }
+  const has = !!scripts && typeof scripts === 'object' && typeof (scripts as Record<string, unknown>)[script] === 'string';
+  return has ? null : `package.json has no "${script}" script`;
+}
 
 export interface VerifyResult {
   readonly passed: boolean;

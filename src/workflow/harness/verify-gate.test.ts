@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import * as fs from 'fs';
 import * as os from 'os';
-import { runVerifyCommand, verifyFixRequest } from './verify-gate';
+import * as path from 'path';
+import { runVerifyCommand, verifyCommandProblem, verifyFixRequest } from './verify-gate';
 
 const node = JSON.stringify(process.execPath);
 
@@ -32,4 +34,37 @@ describe('runVerifyCommand', () => {
     setTimeout(() => ac.abort(), 300);
     expect((await p).passed).toBe(false);
   }, 20_000);
+});
+
+describe('verifyCommandProblem', () => {
+  const folder = (pkg?: unknown): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-verify-'));
+    if (pkg !== undefined) fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(pkg));
+    return dir;
+  };
+
+  it('npm test needs a package.json with a test script', () => {
+    expect(verifyCommandProblem('npm test', folder())).toBe('there is no package.json');
+    expect(verifyCommandProblem('npm test', folder({ name: 'x' }))).toBe('package.json has no "test" script');
+    expect(verifyCommandProblem('npm run test -- --ci', folder({ scripts: {} }))).toBe('package.json has no "test" script');
+    expect(verifyCommandProblem('yarn test', folder({ scripts: { test: 'vitest' } }))).toBeNull();
+    expect(verifyCommandProblem('pnpm test', folder({ scripts: { test: 'vitest' } }))).toBeNull();
+  });
+
+  it('a named script must exist too', () => {
+    expect(verifyCommandProblem('npm run test:unit', folder({ scripts: { test: 'x' } }))).toBe('package.json has no "test:unit" script');
+    expect(verifyCommandProblem('npm run test:unit', folder({ scripts: { 'test:unit': 'x' } }))).toBeNull();
+  });
+
+  it('leaves other commands to run (their own errors are real failures)', () => {
+    expect(verifyCommandProblem('pytest -q', folder())).toBeNull();
+    expect(verifyCommandProblem('cargo test', folder())).toBeNull();
+    expect(verifyCommandProblem('npm ci && npm test', folder({ scripts: { test: 'x' } }))).toBeNull();
+  });
+
+  it('an unreadable package.json is a problem, not a crash', () => {
+    const dir = folder();
+    fs.writeFileSync(path.join(dir, 'package.json'), '{ not json');
+    expect(verifyCommandProblem('npm test', dir)).toBe('package.json could not be read');
+  });
 });

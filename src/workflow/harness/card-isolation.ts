@@ -9,7 +9,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { execTool } from './git-cli';
 import { checkedOutBranch, commitLeftovers, isGitRepo, mergeWorktree, prepareWorktree, removeWorktree, type CardWorktree, type Git } from './card-worktree';
-import { runVerifyCommand, type VerifyResult } from './verify-gate';
+import { runVerifyCommand, verifyCommandProblem, type VerifyResult } from './verify-gate';
 import { verifyCommandFromContext } from './project-context';
 import { getOutputFolder } from '../kanban-verdict';
 import { createLogger } from '../../utils/logger';
@@ -72,6 +72,12 @@ export async function verifyCard(cwd: string, signal?: AbortSignal): Promise<Ver
     return undefined;
   }
   if (!command) return undefined;
+  // A command that cannot run here (npm test without a package.json) would fail every attempt.
+  const problem = verifyCommandProblem(command, cwd);
+  if (problem) {
+    logger.info(`[verify] skipped "${command}" in ${cwd}: ${problem}`);
+    return undefined;
+  }
   logger.info(`[verify] ${command} in ${cwd}`);
   return runVerifyCommand(command, cwd, minutes * 60_000, signal);
 }

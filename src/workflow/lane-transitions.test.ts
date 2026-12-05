@@ -224,6 +224,23 @@ describe('LaneTransitionEngine', () => {
       expect(warning).toContain('Tests still failing after 3 attempt(s): npm test');
     });
 
+    it("a retry never takes the previous attempt's verdict file as its own", async () => {
+      // Found on a real run: attempts 2 and 3 "finished" in 0 s with attempt 1's summary.
+      mocks.terminal.launchHarness
+        .mockResolvedValueOnce({ kind: 'cli', sessionId: 'session-1' })
+        .mockResolvedValueOnce({ kind: 'cli', sessionId: 'session-2' });
+      mocks.verdict.current = { verdict: 'COMPLETED', summary: 'attempt 1', runId: 'session-1' } as typeof mocks.verdict.current;
+      verifyMock.results = [failing, failing];
+      const store = fakeStore('ready-for-dev');
+      await new LaneTransitionEngine(store, fakeExecutor()).handleTransition('S-1', 'ready-for-dev', 'in-progress', 'story');
+      await flush();
+      expect(mocks.terminal.launchHarness).toHaveBeenCalledTimes(2);
+      // Attempt 2 wrote nothing: it ends UNKNOWN, and its tests are never run on attempt 1's word.
+      expect(verifyMock.cwds).toHaveLength(1);
+      expect(mocks.terminal.applyBoardVerdict).toHaveBeenLastCalledWith('S-1', expect.any(String),
+        expect.objectContaining({ verdict: 'UNKNOWN' }), expect.objectContaining({ runId: 'session-2' }));
+    });
+
     it('no known test command: the verdict stands as before', async () => {
       verifyMock.results = [undefined];
       const store = fakeStore('ready-for-dev');
