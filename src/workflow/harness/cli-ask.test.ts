@@ -36,6 +36,16 @@ describe('asking an agent CLI one question', { timeout: 30_000 }, () => {
     expect(result.ok && JSON.parse(result.text)).toEqual({ saw: true });
   });
 
+  it('keeps git from treating a folder above the private answer folder as the project', async () => {
+    // A git repo above the temp folder (a stray one in %TEMP%, or a dotfiles home) made
+    // OpenCode snapshot all of it before answering.
+    const where = script('where.js', `const r=require('child_process').spawnSync('git',['rev-parse','--show-toplevel'],{encoding:'utf8'});console.log(JSON.stringify({ ceiling: process.env.GIT_CEILING_DIRECTORIES || '', cwd: process.cwd(), inRepo: r.status === 0 }));`);
+    const result = await askCli({ adapter: fake('pointer', () => [where]), binary: 'node', prompt: 'x' });
+    const seen = result.ok ? JSON.parse(result.text) : {};
+    expect(path.resolve(seen.ceiling)).toBe(path.dirname(path.resolve(seen.cwd)));
+    expect(seen.inRepo).toBe(false);
+  });
+
   it('in a folder (a consult): takes only the answer file, never an error the CLI printed and exited 0 on', async () => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'aac-ask-in-'));
     try {

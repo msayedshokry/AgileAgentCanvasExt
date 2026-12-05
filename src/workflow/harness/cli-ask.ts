@@ -101,6 +101,12 @@ export interface CliRunOptions {
   readonly session?: { readonly id: string; readonly resume: boolean };
   /** The model the user picked for this agent (a team agent's own setting); absent: the CLI's default. */
   readonly model?: string;
+  /**
+   * The folder is a private scratch folder, not a project: stop git (and CLIs
+   * that use it, like OpenCode's snapshots) from taking a repo above it, such
+   * as a stray one in the temp folder or a dotfiles home, as the project.
+   */
+  readonly isolateGit?: boolean;
 }
 
 /** Run the CLI once (sandboxed unless told), in the background. Never throws. */
@@ -128,7 +134,8 @@ export function runCli(opts: CliRunOptions): Promise<CliRun> {
     opts.signal?.addEventListener('abort', onAbort);
     try {
       // Its own process group on posix, so a timeout can stop the whole tree.
-      child = cp.spawn(shell.exe, shell.args(line), { cwd: opts.workspaceDir, windowsHide: true, detached: platform !== 'win32' });
+      const env = opts.isolateGit ? { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(path.resolve(opts.workspaceDir)) } : undefined;
+      child = cp.spawn(shell.exe, shell.args(line), { cwd: opts.workspaceDir, windowsHide: true, detached: platform !== 'win32', ...(env ? { env } : {}) });
     } catch (err) {
       stderr = err instanceof Error ? err.message : String(err);
       finish(null, false, false);
@@ -237,7 +244,7 @@ export async function askCli(opts: CliAskOptions): Promise<CliAskResult> {
   try {
     const fullPrompt = withAnswerFile(opts.prompt, answerPath);
     fs.writeFileSync(promptFile, fullPrompt, 'utf-8');
-    const run = await runCli({ adapter: opts.adapter, binary: opts.binary, promptFile, resultPath: answerPath, workspaceDir: dir, timeoutMs, signal: opts.signal, platform: opts.platform });
+    const run = await runCli({ adapter: opts.adapter, binary: opts.binary, promptFile, resultPath: answerPath, workspaceDir: dir, timeoutMs, signal: opts.signal, platform: opts.platform, isolateGit: true });
     try { opts.onFinished?.({ run, workspaceDir: dir, promptChars: fullPrompt.length }); } catch { /* recording never fails the answer */ }
     return answerOf(opts.adapter, run, answerPath, timeoutMs);
   } catch (err) {

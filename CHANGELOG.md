@@ -30,6 +30,10 @@ Every save now checks the file against its schema and repairs what it can, wheth
 
 Clicking a row in Next Up, in Show Traceability, on a card's chip or the quick fix's **Open** now opens the item's form on the canvas. The JSON file opens only for an item the canvas has no card for.
 
+### Fixed: One-answer requests no longer pick up a repo above them
+
+Build with AI, Turn This Repo into a Board, plans and other one-answer requests run the agent in a private temporary folder. When a folder above it was a git repository (a home folder kept in git, or a stray one in the temp folder), OpenCode treated that whole repository as its project and spent minutes snapshotting it before answering. Git now stops at the private folder.
+
 ## 0.6.1
 
 ### Feature: Agents ask their teammates
