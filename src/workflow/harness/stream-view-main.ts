@@ -10,8 +10,14 @@ import { StreamView } from './stream-view';
 const logAt = process.argv.indexOf('--log');
 const logFile = logAt >= 0 ? process.argv[logAt + 1] : undefined;
 
-const view = new StreamView();
+const titleAt = process.argv.indexOf('--title');
+const title = titleAt >= 0 ? process.argv[titleAt + 1] : undefined;
+
+// The terminal runs in the card's folder: paths inside it print relative to it.
+const view = new StreamView({ root: process.cwd() });
 const write = (lines: string[]) => { if (lines.length) process.stdout.write(`${lines.join('\n')}\n`); };
+// A header naming the card, the agent and the step, then the run as it happens.
+if (title) write([`▶ ${title}`, '']);
 // Whole lines only, so the board's own lines in the same file never land mid-event.
 let partial = '';
 const log = (chunk: string, end = false) => {

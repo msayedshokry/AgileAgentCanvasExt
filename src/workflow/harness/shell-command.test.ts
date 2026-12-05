@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildCommandLine, detectShellKind, quoteArg } from './shell-command';
+import { buildCommandLine, clearedFirst, detectShellKind, quoteArg } from './shell-command';
 
 describe('detectShellKind', () => {
   it.each([
@@ -131,5 +131,14 @@ describe('typographic quotes and WSL', () => {
     expect(detectShellKind('C:\\Program Files\\Git\\bin\\bash.exe', 'win32')).toBe('posix');
     expect(buildCommandLine({ args: ['claude', '-p'], stdinFile: 'C:\\work\\my app\\prompt.md' }, 'wsl'))
       .toBe("claude -p < '/mnt/c/work/my app/prompt.md'");
+  });
+});
+
+describe('clearedFirst', () => {
+  it('clears the echoed launch line so the terminal starts with the run', () => {
+    expect(clearedFirst('& { pi -p }', 'powershell')).toBe('Clear-Host; & { pi -p }');
+    expect(clearedFirst('pi -p < x', 'cmd')).toBe('cls & pi -p < x');
+    expect(clearedFirst('pi -p < x', 'posix')).toBe('clear; pi -p < x');
+    expect(clearedFirst('wsl -e sh -c "x"', 'wsl')).toBe('clear; wsl -e sh -c "x"');
   });
 });

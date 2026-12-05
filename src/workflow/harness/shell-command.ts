@@ -161,3 +161,13 @@ function pipeSegment(pipeTo: LaunchSpec['pipeTo'], kind: ShellKind): { segment: 
   if (kind === 'posix' || kind === 'wsl') return { segment: ` | ${envPrefix(pipeTo.env, kind)}${call}`, lineEnv: {} };
   return { segment: ` | ${call}`, lineEnv: { ...pipeTo.env } };
 }
+
+/**
+ * The line with a clear-screen first: a card's terminal types its launch line,
+ * which is long and unreadable, so the run's own output starts on a clean screen.
+ */
+export function clearedFirst(cmdLine: string, kind: ShellKind): string {
+  if (kind === 'powershell') return `Clear-Host; ${cmdLine}`;
+  if (kind === 'cmd') return `cls & ${cmdLine}`;
+  return `clear; ${cmdLine}`;
+}

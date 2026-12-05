@@ -61,3 +61,44 @@ describe("the agent's event stream, readably", () => {
     expect(streamResult('plain text')).toBeUndefined();
   });
 });
+
+describe('the terminal stays short and says when the model is thinking', () => {
+  const piTool = (path: string, id = 'c1') => [
+    { type: 'tool_execution_start', toolCallId: id, toolName: 'read', args: { path } },
+    { type: 'tool_execution_end', toolCallId: id, toolName: 'read', isError: true, result: { content: [{ type: 'text', text: `ENOENT: no such file or directory, access '${path.replace(/\//g, '\\')}'` }] } },
+  ];
+
+  it('shows paths inside the project relative to it, in both slash styles', () => {
+    const view = new StreamView({ root: 'C:\\Users\\me\\proj' });
+    const out = [...view.feed(lines(...piTool('C:/Users/me/proj/src/order.js'))), ...view.end()];
+    expect(out.join('\n')).toContain('→ read src/order.js');
+    expect(out.join('\n')).toContain("access 'src\\order.js'");
+    expect(out.join('\n')).not.toContain('Users');
+  });
+
+  it('shows the project folder itself as "."', () => {
+    const view = new StreamView({ root: 'C:/Users/me/proj' });
+    const out = [...view.feed(lines(...piTool('C:/Users/me/proj'))), ...view.end()];
+    expect(out[0]).toBe('→ read .');
+  });
+
+  it('never prints two thinking lines in a row, even across an empty message', () => {
+    const view = new StreamView();
+    const thinking = { type: 'message_update', assistantMessageEvent: { type: 'thinking_start' } };
+    const out = view.feed(lines(thinking, { type: 'message_start', message: { role: 'assistant', content: [] } }, thinking));
+    expect(out.filter((l) => l === '· thinking…')).toHaveLength(1);
+  });
+
+  it('prints one "thinking" line per stretch of thinking', () => {
+    const view = new StreamView();
+    const thinking = { type: 'message_update', assistantMessageEvent: { type: 'thinking_start' } };
+    const out = [
+      ...view.feed(lines(thinking, thinking)),
+      // A step that gets printed (the next one has started), then thinking again.
+      ...view.feed(lines(...piTool('src/a.js', 'c1'), ...piTool('src/b.js', 'c2'))),
+      ...view.feed(lines(thinking)),
+    ];
+    expect(out.filter((l) => l === '· thinking…')).toHaveLength(2);
+    expect(out[0]).toBe('· thinking…');
+  });
+});

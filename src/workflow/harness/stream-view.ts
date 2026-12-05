@@ -34,26 +34,80 @@ function itemLines(item: TranscriptItem): string[] {
  * printed once nothing can change it any more (the next item has started),
  * except a tool that fails after it was printed, which gets its own line.
  */
+export interface StreamViewOptions {
+  /** The project folder: paths inside it print relative to it, so lines stay short. */
+  readonly root?: string;
+}
+
+/** A thinking block starting, in the event streams the board's CLIs print. */
+const THINKING_START = /"thinking_start"|"type":\s*"(?:thinking|reasoning)"/;
+export const THINKING_LINE = '· thinking…';
+
+/**
+ * `C:\proj` or `C:/proj`, any case: inside it a path prints relative (`root` +
+ * separator removed), and the folder itself prints as `.` (`self`).
+ */
+function rootPatterns(root: string | undefined): { inside: RegExp; self: RegExp } | undefined {
+  const trimmed = root?.replace(/[\\/]+$/, '');
+  if (!trimmed) return undefined;
+  const escaped = trimmed.split(/[\\/]/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]');
+  return { inside: new RegExp(`${escaped}[\\\\/]`, 'gi'), self: new RegExp(`${escaped}(?=[\\s'"\`,;)]|$)`, 'gi') };
+}
+
 export class StreamView {
   private pending = '';
   private readonly builder = new TranscriptBuilder();
   private printed = 0;
   /** Tool rows printed before they were known to fail. */
   private readonly printedTools = new Set<number>();
+  private readonly root: { inside: RegExp; self: RegExp } | undefined;
+  /** A thinking line was printed and no step has started since. */
+  private thinkingShown = false;
+  /** The last line printed, so a thinking line never follows another. */
+  private lastLine = '';
+
+  constructor(options: StreamViewOptions = {}) {
+    this.root = rootPatterns(options.root);
+  }
 
   feed(chunk: string): string[] {
     this.pending += chunk;
     const lines = this.pending.split(/\r?\n/);
     this.pending = lines.pop() ?? '';
-    for (const line of lines) this.builder.add(line);
-    return this.flush(this.builder.items.length - 1);
+    const notes: string[] = [];
+    for (const line of lines) {
+      if (!this.thinkingShown && THINKING_START.test(line)) {
+        notes.push(THINKING_LINE);
+        this.thinkingShown = true;
+      }
+      const before = this.builder.items.length;
+      this.builder.add(line);
+      if (this.builder.items.length > before) this.thinkingShown = false; // a new step: thinking may show again
+    }
+    return this.emit([...this.short(this.flush(this.builder.items.length - 1)), ...notes]);
   }
 
   /** Everything left, when the stream ends. */
   end(): string[] {
     if (this.pending) this.builder.add(this.pending);
     this.pending = '';
-    return this.flush(this.builder.items.length);
+    return this.emit(this.short(this.flush(this.builder.items.length)));
+  }
+
+  private short(lines: string[]): string[] {
+    const root = this.root;
+    return root ? lines.map((line) => line.replace(root.inside, '').replace(root.self, '.')) : lines;
+  }
+
+  /** Drops a thinking line right after another; remembers the last line. */
+  private emit(lines: string[]): string[] {
+    const out: string[] = [];
+    for (const line of lines) {
+      if (line === THINKING_LINE && this.lastLine === THINKING_LINE) continue;
+      out.push(line);
+      if (line !== '') this.lastLine = line;
+    }
+    return out;
   }
 
   private flush(upTo: number): string[] {

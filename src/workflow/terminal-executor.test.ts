@@ -628,7 +628,8 @@ describe('executeTerminalWorkflow — harness launch', () => {
             expect(sendTextMock).toHaveBeenCalledTimes(1);
             const cmd = sendTextMock.mock.calls[0][0] as string;
             expect(cmd.length).toBeLessThan(400);
-            expect(cmd).toMatch(/^pi --no-session --tools 'read,write,edit' -p < '?.*_terminal-output\/prompts\/EPIC-LONG-/);
+            // The echoed launch line is cleared first, so the terminal starts with the run.
+            expect(cmd).toMatch(/^clear; pi --no-session --tools 'read,write,edit' -p < '?.*_terminal-output\/prompts\/EPIC-LONG-/);
             expect(cmd).not.toContain(longBody.slice(0, 100));
 
             const session = executor.getTerminalSession('EPIC-LONG')!;
@@ -688,7 +689,7 @@ describe('executeTerminalWorkflow — harness launch', () => {
             const { sendTextMock } = makeTerminal();
             await new TerminalExecutor().executeTerminalWorkflow('dev-story', { id: 'S-2', type: 'story' }, {});
             const cmd = sendTextMock.mock.calls[0][0] as string;
-            expect(cmd).toMatch(/^gemini --approval-mode auto_edit -p 'Read the file .*_terminal-output\/prompts\/S-2-/);
+            expect(cmd).toMatch(/^clear; gemini --approval-mode auto_edit -p 'Read the file .*_terminal-output\/prompts\/S-2-/);
             expect(cmd).not.toContain('<');
         });
     });

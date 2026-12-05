@@ -438,7 +438,9 @@ Then('the sent command should not contain {string}', function (this: BmadWorld, 
 Then('the sent command should start with {string}', function (this: BmadWorld, expected: string) {
   const ctx = getCtx(this);
   assert.ok(ctx.sentCommand, 'Expected a sent command, but none was recorded');
-  assert.ok(ctx.sentCommand!.startsWith(expected),
+  // The terminal clears the echoed launch line first (shell-command.ts clearedFirst); the command follows.
+  const command = ctx.sentCommand!.replace(/^(?:Clear-Host; |cls & |clear; )/, '');
+  assert.ok(command.startsWith(expected),
     `Expected sent command to start with "${expected}", got "${ctx.sentCommand}"`);
 });
 

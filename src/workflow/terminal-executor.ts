@@ -27,7 +27,7 @@ import { createTerminalHealthChecks } from './terminal-health-checks';
 import { BOARD_MCP_SERVER, buildHarnessLaunch, type BoardMcpLaunch, type HarnessAdapter, type HarnessId, type StreamViewLaunch } from './harness/harness-adapters';
 import { type HarnessResolution } from './harness/harness-resolver';
 import { agentRunBlockReason, resolveBoardHarness, resolveEffectivePosture } from './harness/board-harness';
-import { buildCommandLine, detectShellKind, quoteArg, toWslPath, type ShellKind } from './harness/shell-command';
+import { buildCommandLine, clearedFirst, detectShellKind, quoteArg, toWslPath, type ShellKind } from './harness/shell-command';
 import { promptDir, stagePromptFile, disposePromptFile as disposeStagedPrompt } from './harness/prompt-staging';
 import { RunJournal } from './harness/run-journal';
 import { checkWatchdog, resolveWatchdogPolicy } from './harness/run-watchdog';
@@ -156,10 +156,10 @@ function loadProjectContext(outputFolder: string): string | undefined {
  * run shows each step as it happens (dist/stream-view.js, next to this bundle,
  * on VS Code's own runtime). Undefined where it is not built (tests).
  */
-function streamViewLaunch(threadFile: string | undefined): StreamViewLaunch | undefined {
+function streamViewLaunch(threadFile: string | undefined, title?: string): StreamViewLaunch | undefined {
   const script = path.join(__dirname, 'stream-view.js');
   if (!fs.existsSync(script)) return undefined;
-  return { command: process.execPath, args: [script, ...(threadFile ? ['--log', threadFile] : [])], env: { ELECTRON_RUN_AS_NODE: '1' } };
+  return { command: process.execPath, args: [script, ...(threadFile ? ['--log', threadFile] : []), ...(title ? ['--title', title] : [])], env: { ELECTRON_RUN_AS_NODE: '1' } };
 }
 
 /** Start the card's thread for this run (the card page's conversation); undefined if it cannot be written. */
@@ -835,7 +835,7 @@ export class TerminalExecutor implements vscode.Disposable {
       const model = assignee?.harness === adapter.id ? assignee.model : undefined;
       const inProcessNodeTests = shouldRunNodeTestsInProcess(process.platform, posture, nodeVersion);
       threadFile = openThread(artifactId, { sessionId, harness: adapter.label, workflowId });
-      const view = streamViewLaunch(threadFile);
+      const view = streamViewLaunch(threadFile, `${artifactId} · ${adapter.label} · ${workflowId}`);
       streamsEvents = !!view && !!adapter.streamArgs;
       const spec = buildHarnessLaunch(adapter, { binary, promptFile, resultPath, posture, workspaceDir, session, model, inProcessNodeTests, ...(board ? { board } : {}), ...(view ? { view } : {}) });
       cmdLine = buildCommandLine(spec, shellKind);
@@ -902,7 +902,7 @@ export class TerminalExecutor implements vscode.Disposable {
 
       // Write the CLI command to the shell via pty
       try {
-        ptyBackend.write(artifactId, withCwd(cmdLine, options?.cwd, shellKind) + '\n');
+        ptyBackend.write(artifactId, clearedFirst(withCwd(cmdLine, options?.cwd, shellKind), shellKind) + '\n');
       } catch (err) {
         logger.error(`[TerminalExecutor] Failed to write command to pty: ${errMsg(err)}`);
       }
@@ -1038,6 +1038,7 @@ export class TerminalExecutor implements vscode.Disposable {
     // harness-adapters.ts), so ConPTY paste limits and PS 5.1 argv mangling
     // cannot corrupt it.
     try {
+      cmdLine = clearedFirst(cmdLine, shellKind);
       terminal.sendText(cmdLine, true);
     } catch (err) {
       logger.error(

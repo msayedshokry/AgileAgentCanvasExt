@@ -305,9 +305,10 @@ export function AgentSessionsPanel() {
                       )}
                       <button
                         className="agent-session-action-btn"
-                        onClick={() => send('openTraceForSession', { sessionId: row.id })}
+                        onClick={() => send('openTraceForSession', { sessionId: row.id, artifactId: row.artifactId })}
+                        title={row.artifactId ? `Open ${row.artifactId} on the board: every step of this run, as a conversation` : 'Open this session\'s trace'}
                       >
-                        View trace
+                        {row.artifactId ? 'Conversation' : 'View trace'}
                       </button>
                       <button
                         className="agent-session-action-btn agent-session-action-btn--danger"

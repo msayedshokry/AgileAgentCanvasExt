@@ -21,6 +21,7 @@ import { agentHealthMonitor } from '../workflow/agent-health-monitor';
 import { kanbanProgress } from '../workflow/kanban-orchestrator';
 import { terminalExecutor } from '../workflow/terminal-executor';
 import { webviewAssetUri } from './webview-asset-uri';
+import { traceTarget } from './agent-sessions-trace';
 
 const logger = createLogger('agent-sessions-view-provider');
 
@@ -206,7 +207,7 @@ export class AgentSessionsViewProvider implements vscode.WebviewViewProvider, vs
           await this.handleOpenTerminal(message.artifactId);
           break;
         case 'openTraceForSession':
-          await this.handleOpenTrace(message.sessionId);
+          await this.handleOpenTrace(message.sessionId, message.artifactId);
           break;
         case 'discardSession':
           this.handleDiscardSession(message.sessionId, message.source);
@@ -366,12 +367,15 @@ export class AgentSessionsViewProvider implements vscode.WebviewViewProvider, vs
   }
 
   /** Delegate to the existing trace viewer command for a consistent UX. */
-  private async handleOpenTrace(sessionId: string | undefined): Promise<void> {
-    if (!sessionId) {
+  private async handleOpenTrace(sessionId: string | undefined, artifactId: unknown): Promise<void> {
+    const target = traceTarget(sessionId, typeof artifactId === 'string' ? artifactId : undefined);
+    if (!target) {
       vscode.window.showInformationMessage('No session ID available.');
       return;
     }
-    vscode.commands.executeCommand('agileagentcanvas.openTraceViewer', sessionId);
+    // A card's run reads best as its conversation: each step the agent took, live.
+    if (target.kind === 'card') await vscode.commands.executeCommand('agileagentcanvas.openStoryOnBoard', target.artifactId);
+    else await vscode.commands.executeCommand('agileagentcanvas.openTraceViewer', target.sessionId);
   }
 
   /**
