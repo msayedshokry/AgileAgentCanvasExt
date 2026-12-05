@@ -66,7 +66,6 @@ export function createNeedsYouToasts(deps: ToastDeps): { update: (list: readonly
     if (choice === SHOW) {
       await vscode.commands.executeCommand('agileagentcanvas.showNeedsYou');
     } else if (choice === OPEN) {
-      await vscode.commands.executeCommand('agileagentcanvas.agenticKanban.focus');
       deps.focusCard(batch[0].cardId ?? batch[0].artifactId);
     } else if (choice === APPROVE) {
       const ok = await deps.approve(batch[0].artifactId);

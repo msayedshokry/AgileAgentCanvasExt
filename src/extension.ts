@@ -97,6 +97,7 @@ import { initialiseSkillRepoManager } from './state/skill-repo-manager';
 import { USER_CATALOGUE_SETTING } from './state/constants';
 import { IdeaStore } from './state/idea-store';
 import { errMsg } from './utils/error';
+import { focusCardWhenMounted } from './views/board-hosts';
 import { webviewAssetUri } from './views/webview-asset-uri';
 import { onLatestNextUpRows } from './validation/next-up-latest';
 
@@ -229,11 +230,26 @@ export function activate(context: vscode.ExtensionContext) {
     const artifactsTreeProvider = new ArtifactsTreeProvider(artifactStore);
     const wizardStepsProvider = new WizardStepsProvider(artifactStore);
     const agenticKanbanProvider = new AgenticKanbanViewProvider(context.extensionUri, artifactStore, context.workspaceState);
+    /**
+     * Show a card on the board: the canvas opens (or comes to the front) on Agents
+     * with the card's page. A board not on screen yet gets it when it mounts.
+     */
+    const revealCard = (artifactId: string): void => {
+        const message = { type: 'kanban:focusCard', artifactId };
+        focusCardWhenMounted(artifactId);
+        if (openCanvasPanels.length === 0) {
+            queueForNewPanel(message);
+            void openQueuedPanel().then(undefined, (err) => logger.warn(`Could not open the canvas for ${artifactId}: ${errMsg(err)}`));
+            return;
+        }
+        openCanvasPanels[0].reveal();
+        agenticKanbanProvider.broadcast(message);
+    };
     // What waits on the user (stopped runs, approvals, paused stories, autopilots):
     // a status-bar count, and the board's Inbox kept in sync.
     registerNeedsYou(
         context,
-        (artifactId) => agenticKanbanProvider.broadcast({ type: 'kanban:focusCard', artifactId }),
+        revealCard,
         (items) => agenticKanbanProvider.broadcast({ type: 'kanban:inbox', items }),
     );
     // The process's next steps, listed in the board's Inbox.
@@ -245,9 +261,9 @@ export function activate(context: vscode.ExtensionContext) {
     // Live "what is the agent doing" line on running cards.
     context.subscriptions.push(agentProgress.event((p) => agenticKanbanProvider.broadcast({ type: 'kanban:progress', ...p })));
     // Developer hub: project context, metrics, release notes, GitHub Issues sync, story CodeLens.
-    registerDevHubCommands(context, artifactStore, (artifactId) => agenticKanbanProvider.broadcast({ type: 'kanban:focusCard', artifactId }));
+    registerDevHubCommands(context, artifactStore, revealCard);
     // One key for the next useful thing: what waits on you, the top Next Up item, or a new board/task.
-    registerDoNext(context, artifactStore, (artifactId) => agenticKanbanProvider.broadcast({ type: 'kanban:focusCard', artifactId }));
+    registerDoNext(context, artifactStore, revealCard);
     // An existing codebase becomes a first board without a PRD.
     registerRepoToBoard(context, artifactStore);
     // A card from one line of text (Ctrl+Alt+Q), and from code in the editor.

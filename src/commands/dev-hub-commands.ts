@@ -258,10 +258,8 @@ export function registerDevHubCommands(
     vscode.commands.registerCommand('agileagentcanvas.showEngineeringMetrics', () => showMetrics()),
     vscode.commands.registerCommand('agileagentcanvas.generateReleaseNotes', () => generateReleaseNotes(store)),
     vscode.commands.registerCommand('agileagentcanvas.syncGitHubIssues', () => syncGitHubIssues(context, store)),
-    vscode.commands.registerCommand('agileagentcanvas.openStoryOnBoard', async (id: string) => {
-      await vscode.commands.executeCommand('agileagentcanvas.agenticKanban.focus');
-      focusCard(id);
-    }),
+    // The board lives in the canvas: focusCard opens it there (the dedicated board view is hidden).
+    vscode.commands.registerCommand('agileagentcanvas.openStoryOnBoard', (id: string) => focusCard(id)),
     vscode.languages.registerCodeLensProvider({ scheme: 'file' }, lens),
     vscode.workspace.onDidSaveTextDocument(() => lens.refresh()),
   );

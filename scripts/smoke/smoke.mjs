@@ -26,6 +26,11 @@ const reopen = process.argv.includes('--reopen');
 const cardMode = process.argv.includes('--card');
 // --retry-test (with --card): once the first verdict is in, add an acceptance test the agent hasn't seen, so a retry must follow.
 const retryTest = process.argv.includes('--retry-test');
+// --embedded: the board's embedded terminal (node-pty), so the card page's Terminal tab is the live one.
+const embedded = process.argv.includes('--embedded');
+// --hold <seconds> (with --card): keep VS Code open that long after the run, to look at the card page.
+const holdAt = process.argv.indexOf('--hold');
+const holdSeconds = holdAt >= 0 ? Number(process.argv[holdAt + 1]) || 0 : 0;
 const harnessAt = process.argv.indexOf('--harness');
 const harness = harnessAt >= 0 ? process.argv[harnessAt + 1] : undefined;
 const perfAt = process.argv.indexOf('--perf');
@@ -52,6 +57,7 @@ fs.writeFileSync(path.join(root, 'user', 'User', 'settings.json'), JSON.stringif
   'telemetry.telemetryLevel': 'off', 'chat.disableAIFeatures': true, 'extensions.ignoreRecommendations': true,
   // --harness <id>: the board's agent for this run (e.g. opencode, pi with --repo); its own model settings apply.
   ...(harness ? { 'agileagentcanvas.agents.harness': harness } : {}),
+  ...(embedded ? { 'agileagentcanvas.agenticKanban.embeddedTerminal': true } : {}),
 }, null, 2));
 const outFile = path.join(root, 'result.json');
 
@@ -87,11 +93,11 @@ const launch = (runMode, resultFile) => new Promise(resolve => {
     `--user-data-dir=${path.join(root, 'user')}`, `--extensions-dir=${path.join(root, 'ext')}`,
     `--extensionDevelopmentPath=${repo}`, `--extensionTestsPath=${path.join(repo, 'scripts', 'smoke', 'run-smoke.js')}`,
   ], {
-    env: { ...process.env, PATH: pathWithFake, Path: pathWithFake, AAC_SMOKE_OUT: resultFile, AAC_SMOKE_MODE: runMode, AAC_FAKE_GH_LOG: ghLog, ...(retryTest ? { AAC_SMOKE_RETRY_TEST: '1' } : {}), AAC_FAKE_GH_STATE: path.join(root, 'gh-state.json'),...(repoMode ? {} : { AAC_SMOKE_GH: fakeGh }), ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
+    env: { ...process.env, PATH: pathWithFake, Path: pathWithFake, AAC_SMOKE_OUT: resultFile, AAC_SMOKE_MODE: runMode, AAC_FAKE_GH_LOG: ghLog, ...(retryTest ? { AAC_SMOKE_RETRY_TEST: '1' } : {}), ...(holdSeconds ? { AAC_SMOKE_HOLD_S: String(holdSeconds) } : {}), AAC_FAKE_GH_STATE: path.join(root, 'gh-state.json'),...(repoMode ? {} : { AAC_SMOKE_GH: fakeGh }), ...(jira ? { AAC_SMOKE_JIRA: jira.url } : {}) },
     stdio: 'inherit', shell: process.platform === 'win32' && !cdpPort,
   });
   // --repo on a local model can take ~10 minutes for the draft alone.
-  const timer = setTimeout(() => child.kill(), cardMode ? 1_800_000 : repoMode ? 900_000 : 600_000);
+  const timer = setTimeout(() => child.kill(), cardMode ? 1_800_000 + holdSeconds * 1000 : repoMode ? 900_000 : 600_000);
   child.on('exit', status => { clearTimeout(timer); resolve({ status }); });
   child.on('error', error => { clearTimeout(timer); resolve({ status: null, error }); });
 });

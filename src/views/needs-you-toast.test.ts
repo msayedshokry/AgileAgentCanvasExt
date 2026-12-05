@@ -122,7 +122,7 @@ describe('createNeedsYouToasts', () => {
     const { toasts, focusCard } = setup();
     toasts.update([item('Q-1', 'question', { cardId: 'S-9' })]);
     await vi.advanceTimersByTimeAsync(BATCH_MS);
-    expect(h.commands).toEqual(['agileagentcanvas.agenticKanban.focus']);
+    expect(h.commands).toEqual([]);
     expect(focusCard).toHaveBeenCalledWith('S-9');
   });
 });

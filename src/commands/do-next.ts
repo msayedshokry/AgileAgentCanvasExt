@@ -69,7 +69,6 @@ export function registerDoNext(
     });
     switch (action.kind) {
       case 'needs-you':
-        await vscode.commands.executeCommand('agileagentcanvas.agenticKanban.focus');
         focusCard(action.item.cardId ?? action.item.artifactId);
         void vscode.window.setStatusBarMessage(`${action.item.artifactId}: ${action.item.reason}`, 5000);
         return;

@@ -80,7 +80,7 @@ describe('agileagentcanvas.doNext', () => {
   it('focuses the waiting card on the board', async () => {
     h.waiting = [{ ...waiting, cardId: 'S-9' }];
     await run();
-    expect(h.executed).toEqual([['agileagentcanvas.agenticKanban.focus', undefined]]);
+    expect(h.executed).toEqual([]); // the card opens in the canvas (focusCard), not the hidden board view
     expect(focusCard).toHaveBeenCalledWith('S-9');
   });
 

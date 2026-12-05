@@ -25,6 +25,20 @@ export const onBoardMounted = mounted.event;
 export function boardMounted(webview: vscode.Webview): void {
   addBoardHost(webview);
   mounted.fire(webview);
+  // A card asked for before the board was on screen (the canvas was closed, or on Plan).
+  if (pendingFocus && Date.now() < pendingFocus.until) {
+    try { void webview.postMessage({ type: 'kanban:focusCard', artifactId: pendingFocus.artifactId }); } catch { /* disposed */ }
+  }
+  pendingFocus = undefined;
+}
+
+/** How long a card asked for waits for a board to mount. */
+const FOCUS_WAIT_MS = 15_000;
+let pendingFocus: { artifactId: string; until: number } | undefined;
+
+/** Open this card on the next board that mounts (soon), as well as on any board already showing. */
+export function focusCardWhenMounted(artifactId: string): void {
+  pendingFocus = { artifactId, until: Date.now() + FOCUS_WAIT_MS };
 }
 
 export function addBoardHost(webview: vscode.Webview): void {

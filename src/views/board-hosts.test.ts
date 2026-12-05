@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { addBoardHost, boardHostCount, clearBoardHosts, onBoardHostAdded, postToBoardHosts } from './board-hosts';
+import { addBoardHost, boardHostCount, boardMounted, clearBoardHosts, focusCardWhenMounted, onBoardHostAdded, postToBoardHosts } from './board-hosts';
 
 const webview = (post: (m: unknown) => unknown = () => true) => ({ postMessage: vi.fn(post) }) as never as import('vscode').Webview;
 
@@ -34,5 +34,24 @@ describe('board hosts', () => {
     postToBoardHosts({ type: 'x' });
     await new Promise((r) => setTimeout(r, 0));
     expect(boardHostCount()).toBe(1);
+  });
+
+  it('opens a card asked for before the board was on screen, once, when it mounts', () => {
+    const tab = webview();
+    focusCardWhenMounted('S-1.3');
+    boardMounted(tab);
+    boardMounted(tab); // switching views again does not reopen it
+    const post = tab.postMessage as unknown as ReturnType<typeof vi.fn>;
+    expect(post.mock.calls.filter(([m]) => (m as { type: string }).type === 'kanban:focusCard')).toEqual([[{ type: 'kanban:focusCard', artifactId: 'S-1.3' }]]);
+  });
+
+  it('forgets a card asked for long ago', () => {
+    vi.useFakeTimers();
+    focusCardWhenMounted('S-1.3');
+    vi.advanceTimersByTime(60_000);
+    const tab = webview();
+    boardMounted(tab);
+    expect((tab.postMessage as unknown as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 });

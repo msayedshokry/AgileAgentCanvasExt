@@ -155,7 +155,12 @@ export async function handleAgenticKanbanMessage(
   // Any webview that talks to the board gets its live updates (see board-hosts.ts).
   if (webview && (message.type.startsWith('kanban:') || message.type === 'agenticKanban:refresh')) addBoardHost(webview);
   if (message.type === 'kanban:boardMounted') {
-    if (webview) boardMounted(webview);
+    if (webview) {
+      boardMounted(webview);
+      // The terminal backend from the start: with the embedded terminal on, runs open in it
+      // (not VS Code's panel), and the board learns it can show a card's terminal live.
+      getTerminalRouter(webview);
+    }
     return true;
   }
 

@@ -107,6 +107,10 @@ async function run() {
       (d.content && d.content.status !== undefined ? d.content : d).status = 'ready-for-dev';
       fs.writeFileSync(f, JSON.stringify(d, null, 2));
       await sleep(4000);
+      // The card's page open on the board before the run, as a person watching would have it
+      // (and, with --embedded, so the run opens in the board's embedded terminal).
+      await vscode.commands.executeCommand('agileagentcanvas.openStoryOnBoard', storyId).then(undefined, () => undefined);
+      await sleep(4000);
       const t = Date.now();
       const sent = await board({ type: 'kanban:statusChanged', artifactId: storyId, fromStatus: 'ready-for-dev', toStatus: 'in-progress', artifactType: 'story' });
       const result = sent.find(m => m && m.type === 'transitionResult');
@@ -166,6 +170,9 @@ async function run() {
       if (!passing && status !== 'ready-for-dev') throw new Error(`tests fail but the card is ${status} (the run was taken at its word)`);
       return `npm test ${passing ? 'passes' : 'fails'}; card ${status}; failure sent to the agent: ${fix ? fix.failing_criterion : 'none needed'}; changed: ${changes.map(c => `${c.kind} ${c.file}`).join(', ') || 'nothing'}`;
     });
+    // --hold: time to look at the card page (its Conversation, Chat and Terminal) before VS Code closes.
+    const hold = Number(process.env.AAC_SMOKE_HOLD_S || 0);
+    if (hold > 0) await sleep(hold * 1000);
     fs.writeFileSync(process.env.AAC_SMOKE_OUT, JSON.stringify(out, null, 2));
     return;
   }

@@ -155,7 +155,6 @@ export function registerNeedsYou(
         { title: 'Cards waiting on you', placeHolder: 'Pick a card to open it on the board' },
       );
       if (!pick) return;
-      await vscode.commands.executeCommand('agileagentcanvas.agenticKanban.focus');
       focusCard(pick.id);
       if (tracker.dismiss(pick.id)) changed();
     }),
